@@ -1082,6 +1082,13 @@ function createMockPool() {
       const rows = db.transactions.filter(t => t.type === 'DEPOSIT' && t.status === 'PENDING').slice(0, 200);
       return { rows, rowCount: rows.length };
     }
+    if (low.startsWith("select txn_id,user_id,method,amount,sender_account,recipient_name,payout_ref,created_at from transactions where type='withdrawal' and status='pending'")) {
+      const rows = db.transactions
+        .filter(t => t.type === 'WITHDRAWAL' && t.status === 'PENDING')
+        .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+        .slice(0, 25);
+      return { rows: rows.map(r => ({ ...r })), rowCount: rows.length };
+    }
     if (low.startsWith("select * from transactions where type='withdrawal' and status='pending'")) {
       const rows = db.transactions.filter(t => t.type === 'WITHDRAWAL' && t.status === 'PENDING').slice(0, 200);
       return { rows, rowCount: rows.length };
@@ -1183,7 +1190,20 @@ function createMockPool() {
         if (t) { t.status = 'CANCELLED'; t.remarks = 'Cancelled by player'; t.updated_at = new Date(); }
         return { rows: [], rowCount: t ? 1 : 0 };
       }
-      if (low.startsWith("update transactions set status='approved'") && params.length === 4) {
+      if (low.startsWith("update transactions set status='approved'") && low.includes("processed_by='autoverify'") && low.includes('returning')) {
+        const [remarks, payoutRef, agName, txnId] = params;
+        const t = db.transactions.find(x => x.txn_id === txnId && x.type === 'WITHDRAWAL' && x.status === 'PENDING');
+        if (!t) return { rows: [], rowCount: 0 };
+        t.status = 'APPROVED';
+        t.remarks = remarks;
+        t.processed_by = 'AutoVerify';
+        if (payoutRef) t.payout_ref = payoutRef;
+        t.payout_verified = true;
+        if (agName) t.agent_assigned = agName;
+        t.updated_at = new Date();
+        return { rows: [{ user_id: t.user_id, amount: t.amount, method: t.method }], rowCount: 1 };
+      }
+      if (low.startsWith("update transactions set status='approved'") && !low.includes('returning') && params.length === 4) {
         const [remarks, actor, txnId, bankRef] = params;
         if (bankRef && db.transactions.some(x => x.bank_txn_id === bankRef && x.txn_id !== txnId)) throw dupErr();
         const t = db.transactions.find(x => x.txn_id === txnId);

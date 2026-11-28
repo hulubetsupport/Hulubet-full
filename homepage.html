@@ -4549,15 +4549,19 @@ function shareInviteLink() {
   haptic('medium');
   const link = getDirectMiniAppInviteLink();
   const rb = Number(bonusStatusCache?.referralBonus ?? 10);
-  const msg = `Play Aviator & Sports on HuluBet and get a welcome bonus! Invite bonus ${rb} ETB: ${link}`;
-  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(msg)}`;
-  try { navigator.clipboard?.writeText(link).catch(() => {}); } catch (_) {}
+  const promoText =
+    `🔥 HuluBet ተመልሷል! ሁላችሁንም በቦነስ ሊያንበሸብሽ መጥቷል! 🎉\n` +
+    `🎁 የእንኳን ደህና መጡ ቦነስ፣ በየቀኑ ነፃ Lucky Spin፣ 10% Cashback እና በAviator፣ JetX፣ Fast Keno እና Live Sports ይጫወቱ!\n` +
+    `💸 በዚህ ሊንክ ሲገቡ +${rb} ETB የመጋበዣ ቦነስ ወዲያውኑ ያገኛሉ 👇`;
+  const fullMsg = `${promoText}\n${link}`;
+  const shareUrl = `https://t.me/share/url?text=${encodeURIComponent(fullMsg)}`;
+  try { navigator.clipboard?.writeText(fullMsg).catch(() => {}); } catch (_) {}
   if (tg?.openTelegramLink) {
     tg.openTelegramLink(shareUrl);
   } else if (navigator.share) {
-    navigator.share({ title: 'HuluBet Referral Invite', text: msg, url: link }).catch(() => {});
+    navigator.share({ title: 'HuluBet Bonus Invite', text: promoText, url: link }).catch(() => {});
   } else {
-    toast("Referral link copied! Share with friends for +" + rb + " ETB", 'success');
+    toast("Referral message & link copied! Share with friends for +" + rb + " ETB", 'success');
   }
 }
 

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Classic Keno</title>
   <script src="/game-bridge.js"></script>
+  <script src="/demo-players.js"></script>
   <style>
     :root {
       --bg-dark: #140305;
@@ -1856,12 +1857,20 @@
     }
 
     let latestWins = [];
-    const DEMO_TOP_BETS = [
-      { user: 'x***p', picks: [4, 5, 6], amount: 100, bg: '#78350f', status: 'Waiting' },
-      { user: 'x***p', picks: [23, 24, 34], amount: 100, bg: '#78350f', status: 'Waiting' },
-      { user: 'v***b', picks: [51, 61, 71], amount: 100, bg: '#78350f', status: 'Waiting' },
-      { user: 'x***p', picks: [19, 71, 72], amount: 100, bg: '#78350f', status: 'Waiting' }
-    ];
+    let demoCommunityRoundId = 0;
+    let demoCommunityTickets = [];
+
+    function ensureClassicDemoTickets(rId) {
+      const targetId = Number(rId || activeRoundId || 1);
+      if (targetId === demoCommunityRoundId && demoCommunityTickets.length) return;
+      demoCommunityRoundId = targetId;
+      if (window.HuluDemoPlayers) {
+        demoCommunityTickets = window.HuluDemoPlayers.generateKenoDemoTickets({ roundId: `ck_${targetId}`, count: 185 });
+      }
+      const totalAmt = demoCommunityTickets.reduce((s, t) => s + Number(t.amount || 0), 0);
+      const sumEl = document.getElementById('liveSummaryTotal');
+      if (sumEl && totalAmt > 0) sumEl.textContent = `${totalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
+    }
 
     async function loadLatestWins() {
       const d = await api('/api/public/feed?game=ClassicKeno');
@@ -1872,38 +1881,43 @@
     }
 
     function renderCommunityBets() {
-      const items = latestWins.length
-        ? latestWins.slice(0, 6).map((w, idx) => ({
-            user: String(w.user || 'u***r'),
-            picks: [(idx * 7 + 4) % 79 + 1, (idx * 13 + 15) % 79 + 1, (idx * 19 + 29) % 79 + 1],
-            amount: Math.max(2, Math.round(Number(w.win || 100) / Math.max(1, Number(w.mult || 1)))),
-            bg: ['#78350f', '#9a3412', '#1e3a8a', '#166534'][idx % 4],
-            wonText: `Won +${Number(w.win || 0).toFixed(2)} ETB`
-          }))
-        : DEMO_TOP_BETS;
+      ensureClassicDemoTickets(activeRoundId);
+      const realItems = latestWins.slice(0, 15).map((w, idx) => ({
+        user: String(w.user || 'A***r'),
+        picks: [(idx * 7 + 4) % 79 + 1, (idx * 13 + 15) % 79 + 1, (idx * 19 + 29) % 79 + 1],
+        amount: Math.max(2, Math.round(Number(w.win || 100) / Math.max(1, Number(w.mult || 1)))),
+        bg: ['#78350f', '#9a3412', '#1e3a8a', '#166534'][idx % 4],
+        wonText: `Won +${Number(w.win || 0).toFixed(2)} ETB`
+      }));
+      const drawnSet = currentRoundDraw.length ? new Set(currentRoundDraw) : null;
+      const items = [...realItems, ...demoCommunityTickets].slice(0, 200);
 
       latestBetsList.innerHTML = items.map(item => {
         const slots = Array.from({ length: 10 }, (_, i) => {
           const n = item.picks[i];
-          return n !== undefined ? `<div class="pick-slot">${n}</div>` : `<div class="pick-slot empty"></div>`;
+          const isHit = n !== undefined && drawnSet && drawnSet.has(n);
+          return n !== undefined ? `<div class="pick-slot ${isHit ? 'hit' : ''}">${n}</div>` : `<div class="pick-slot empty"></div>`;
         }).join('');
+        const tagCls = item.wonText ? 'won' : (item.lostText ? 'lost' : 'waiting');
+        const tagLabel = item.wonText || item.lostText || 'Waiting';
         return `
           <div class="ticket-row">
             <div class="ticket-header">
               <div class="ticket-user-label">
-                <span class="user-badge-circle" style="background:${item.bg};">${esc(item.user[0] || 'U').toUpperCase()}</span>
+                <span class="user-badge-circle" style="background:${item.bg || '#1e3a8a'};">${esc(item.user[0] || 'U').toUpperCase()}</span>
                 <span>${esc(item.user)}</span>
               </div>
             </div>
             <div class="ticket-slots-10">${slots}</div>
             <div class="ticket-footer">
               <span class="stake-pill">${item.amount} ETB</span>
-              <span class="status-tag ${item.wonText ? 'won' : 'waiting'}">${item.wonText || 'Waiting'}</span>
+              <span class="status-tag ${tagCls}">${tagLabel}</span>
             </div>
           </div>`;
       }).join('');
     }
     setInterval(() => { if (!document.hidden) loadLatestWins(); }, 30000);
+    renderCommunityBets();
 
     async function loadResultsTab() {
       const d = await api('/api/classic-keno/results?limit=10');
@@ -2014,6 +2028,8 @@
         liveCommunityCount = 1800 + ((g.roundId * 53) % 1400);
         if (tabBtnLive) tabBtnLive.textContent = `Live ${liveCommunityCount}`;
         document.getElementById('liveSummaryMeta').textContent = `${liveCommunityCount} Bets · 80s`;
+        ensureClassicDemoTickets(g.roundId);
+        renderCommunityBets();
         if (myRoundTickets.length > 0 && myRoundTickets[0].roundId !== g.roundId) {
           myRoundTickets = [];
           pendingRoundPayout = 0;
@@ -2119,6 +2135,17 @@
         } else {
           showToast('No win this time', 'nowin');
         }
+      }
+      if (Array.isArray(demoCommunityTickets) && demoCommunityTickets.length && Array.isArray(drawn)) {
+        const dSet = new Set(drawn);
+        demoCommunityTickets.forEach(t => {
+          const hits = (t.picks || []).filter(n => dSet.has(n)).length;
+          const mult = ((paytableData || {})[String((t.picks || []).length)] || [])[hits] || 0;
+          const win = Math.round(Number(t.amount || 0) * mult * 100) / 100;
+          if (win > 0) { t.wonText = `Won +${win.toFixed(0)} ETB`; t.lostText = ''; }
+          else { t.wonText = ''; t.lostText = 'Settled'; }
+        });
+        renderCommunityBets();
       }
 
       // Show clean "ROUND <id> / Get ready!" hero briefly like ref 160913

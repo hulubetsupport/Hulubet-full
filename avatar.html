@@ -6,6 +6,7 @@
   <title>Aviator</title>
   <script src="/socket.io/socket.io.js"></script>
   <script src="/game-bridge.js"></script>
+  <script src="/demo-players.js"></script>
   <style>
     :root {
       --bg-black: #000000;
@@ -1441,6 +1442,10 @@
           document.getElementById(`lblSub${i}`).innerText = `${(panels[i].stake * currentMultiplier).toFixed(2)} ETB`;
         }
       }
+      if (activeTabName === 'all' && now - demoLastMultRenderMs >= 320) {
+        demoLastMultRenderMs = now;
+        renderFeedList();
+      }
 
       renderCanvasScene(elapsedSec);
       animFrameId = requestAnimationFrame(frame);
@@ -1544,7 +1549,7 @@
       addHistoryPill(crashPoint);
     }
 
-    prevRoundBets = [...liveRoomBets];
+    prevRoundBets = getMergedCrashBets(liveRoomBets, 'CRASHED', crashPoint || currentMultiplier, crashPoint || currentMultiplier);
 
     const hadBet = panels.some(p => Boolean(p.betId));
     panels.forEach((p, i) => {
@@ -1567,6 +1572,7 @@
     if (s.waitMs) waitTotalMs = Number(s.waitMs);
     if (s.playersCount) playersOnline = Number(s.playersCount);
     if (Array.isArray(s.bets)) liveRoomBets = s.bets;
+    ensureDemoCrashRoster(s.roundId || currentRoundId);
 
     if (isInitialState && Array.isArray(s.history) && s.history.length) {
       const ticker = document.getElementById("historyTicker");
@@ -1591,6 +1597,7 @@
 
     const roundChanged = s.roundId && s.roundId !== currentRoundId;
     currentRoundId = s.roundId || currentRoundId;
+    if (roundChanged) ensureDemoCrashRoster(currentRoundId);
 
     if (s.phase === 'WAITING') {
       if (roundChanged) {
@@ -1830,7 +1837,27 @@
      ===================================================================== */
   let activeTabName = 'all';
   let topSortMode = 'x';
+  let demoCrashRoundId = '';
+  let demoCrashRoster = [];
+  let demoLastMultRenderMs = 0;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function ensureDemoCrashRoster(roundId) {
+    const rid = String(roundId || currentRoundId || `av_${Math.floor(Date.now() / 15000)}`);
+    if (rid === demoCrashRoundId && demoCrashRoster.length) return;
+    demoCrashRoundId = rid;
+    if (window.HuluDemoPlayers) {
+      demoCrashRoster = window.HuluDemoPlayers.generateCrashDemoRoster({ roundId: rid, count: 185 });
+    }
+  }
+
+  function getMergedCrashBets(realBets, phase, multVal, crashPt) {
+    ensureDemoCrashRoster(currentRoundId);
+    const demoEval = window.HuluDemoPlayers
+      ? window.HuluDemoPlayers.evaluateCrashDemoBets(demoCrashRoster, { phase, currentMultiplier: multVal, crashPoint: crashPt })
+      : [];
+    return [...(Array.isArray(realBets) ? realBets : []), ...demoEval];
+  }
 
   function addHistoryPill(mult) {
     const v = parseFloat(mult);
@@ -1895,26 +1922,26 @@
 
   function renderFeedList() {
     const list = document.getElementById("betsListFeed");
-    list.innerHTML = "";
+    if (!list) return;
 
     let data = [];
     if (activeTabName === 'all') {
-      data = [...liveRoomBets];
+      data = getMergedCrashBets(liveRoomBets, gameState, currentMultiplier, currentMultiplier);
     } else if (activeTabName === 'prev') {
-      data = prevRoundBets.length ? [...prevRoundBets] : [...topWinsFeed];
+      data = prevRoundBets.length ? [...prevRoundBets] : getMergedCrashBets([], 'CRASHED', 3.25, 3.25);
     } else {
-      data = [...topWinsFeed].sort((a, b) =>
+      const demoTop = getMergedCrashBets([], 'CRASHED', 14.5, 14.5).filter(d => d.status === 'WON');
+      data = [...topWinsFeed, ...demoTop].sort((a, b) =>
         topSortMode === 'x' ? (Number(b.multiplier) - Number(a.multiplier)) : (Number(b.payout) - Number(a.payout))
       );
     }
 
+    const visibleRows = data.slice(0, 200);
     let total = 0;
-    data.slice(0, 40).forEach(r => {
+    const html = visibleRows.map(r => {
       const won = r.status === 'WON' && Number(r.payout) > 0;
       if (won) total += Number(r.payout);
-      const row = document.createElement("div");
-      row.className = `bet-row-item ${won ? 'cashed' : ''}`;
-      row.innerHTML = `
+      return `<div class="bet-row-item ${won ? 'cashed' : ''}">
         <div class="player-col">
           <svg class="avatar-icon-svg" viewBox="0 0 24 24"><path d="M12 2a5 5 0 1 0 5 5 5 5 0 0 0-5-5zm0 12c-5.33 0-8 2.67-8 4v2h16v-2c0-1.33-2.67-4-8-4z"/></svg>
           <span>${esc(r.player || r.username || 'Player')}</span>
@@ -1922,20 +1949,18 @@
         <div class="bet-amt-col">${Number(r.wager || 0).toFixed(2)}</div>
         <div class="mult-col">${won ? Number(r.multiplier).toFixed(2) + 'x' : '-'}</div>
         <div class="win-amt-col">${won ? '+' + Number(r.payout).toFixed(2) : '-'}</div>
-      `;
-      list.appendChild(row);
-    });
+      </div>`;
+    }).join('');
 
-    if (!data.length) {
-      list.innerHTML = '<div style="text-align:center;padding:18px;color:#64748b;font-size:11px;font-weight:700;">Place a bet to join this live multiplayer round</div>';
-    }
+    list.innerHTML = html || '<div style="text-align:center;padding:18px;color:#64748b;font-size:11px;font-weight:700;">Place a bet to join this live multiplayer round</div>';
 
-    const totalBetsNum = Math.max(data.length, playersOnline);
-    document.getElementById("lblBetsCount").innerText = `${data.length}/${totalBetsNum} Bets`;
+    const totalBetsNum = Math.max(visibleRows.length, playersOnline);
+    const cashedCount = visibleRows.filter(r => r.status === 'WON').length;
+    document.getElementById("lblBetsCount").innerText = `${visibleRows.length}/${totalBetsNum} Bets`;
     document.getElementById("lblTotalWin").innerText = total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const bar = document.getElementById("betsProgressFill");
     if (bar) {
-      const pct = totalBetsNum > 0 ? Math.max(12, Math.min(100, Math.round((data.length / totalBetsNum) * 100))) : 25;
+      const pct = visibleRows.length > 0 ? Math.max(14, Math.min(100, Math.round(((cashedCount || visibleRows.length) / totalBetsNum) * 100))) : 25;
       bar.style.width = pct + "%";
     }
   }

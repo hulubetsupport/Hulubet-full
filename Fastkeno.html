@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>FAST KENO</title>
 <script src="/game-bridge.js"></script>
+<script src="/demo-players.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap');
 
@@ -641,41 +642,42 @@ let resultHoldUntilMs = 0;
 
 let dynamicAllCount = 2480;
 let dynamicLiveTickets = [], simTicketSeq = 100;
-const PLAYER_NAMES = ["y***o", "r***p", "c***3", "5***a", "7***7", "b***h", "d***k", "j***v", "a***m"];
-const STAKE_AMOUNTS = [500, 500, 400, 316, 250, 200, 150, 100, 50, 20, 10];
 
 function computeBaseRoundBets(rId) {
   return 2100 + ((rId * 37) % 1500);
 }
 
-function createPlayerTicket() {
+function createPlayerTicket(rId) {
   simTicketSeq++;
-  const name = PLAYER_NAMES[Math.floor(Math.random() * PLAYER_NAMES.length)];
-  const pickCount = Math.floor(Math.random() * 3) + 2;
+  if (window.HuluDemoPlayers) {
+    const one = window.HuluDemoPlayers.generateKenoDemoTickets({ roundId: `${rId || 'fk'}_${simTicketSeq}`, count: 1 })[0];
+    if (one) return { ...one, id: `sim_${simTicketSeq}` };
+  }
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const f = letters[simTicketSeq % letters.length];
+  const l = letters[(simTicketSeq * 7) % letters.length].toLowerCase();
   const pool = Array.from({ length: 80 }, (_, i) => i + 1).sort(() => Math.random() - .5);
   return {
     id: `sim_${simTicketSeq}`,
-    user: name,
-    picks: pool.slice(0, pickCount),
-    amount: STAKE_AMOUNTS[Math.floor(Math.random() * STAKE_AMOUNTS.length)],
+    user: `${f}***${l}`,
+    picks: pool.slice(0, 3),
+    amount: 25 + ((simTicketSeq * 15) % 275),
     status: 'Waiting'
   };
 }
 
 function sortLiveTicketsDesc() {
   dynamicLiveTickets.sort((a, b) => Number(b.amount) - Number(a.amount));
-  if (dynamicLiveTickets.length > 8) dynamicLiveTickets = dynamicLiveTickets.slice(0, 8);
+  if (dynamicLiveTickets.length > 200) dynamicLiveTickets = dynamicLiveTickets.slice(0, 200);
 }
 
-function initPlayerFeed() {
-  dynamicLiveTickets = [
-    { id: 'sim_1', user: 'y***o', picks: [29, 39, 69], amount: 500, status: 'Waiting' },
-    { id: 'sim_2', user: 'y***o', picks: [39, 69, 9], amount: 500, status: 'Waiting' },
-    { id: 'sim_3', user: 'y***o', picks: [12, 22, 2], amount: 400, status: 'Waiting' },
-    { id: 'sim_4', user: 'r***p', picks: [10, 19, 12], amount: 316, status: 'Waiting' },
-    { id: 'sim_5', user: 'c***3', picks: [8, 9, 10], amount: 150, status: 'Waiting' },
-    { id: 'sim_6', user: '5***a', picks: [44, 17, 58], amount: 50, status: 'Waiting' }
-  ];
+function initPlayerFeed(roundId) {
+  const rid = roundId || (typeof getGlobalRound === 'function' ? getGlobalRound().roundId : Date.now());
+  if (window.HuluDemoPlayers) {
+    dynamicLiveTickets = window.HuluDemoPlayers.generateKenoDemoTickets({ roundId: rid, count: 185 });
+  } else {
+    dynamicLiveTickets = Array.from({ length: 160 }, () => createPlayerTicket(rid));
+  }
   sortLiveTicketsDesc();
   renderPlayerFeed();
 }
@@ -684,10 +686,12 @@ function renderPlayerFeed() {
   const c = $('live-dynamic-tickets-container');
   if (!c) return;
   sortLiveTicketsDesc();
+  const drawnCount = $('drawn-tray')?.children?.length || 0;
+  const drawnSet = isDrawingPhase ? new Set(currentRoundDrawnBalls.slice(0, drawnCount)) : null;
   c.innerHTML = dynamicLiveTickets.map(t => {
     const slots = Array.from({ length: 10 }, (_, i) => {
       const p = t.picks[i];
-      const hit = p !== undefined && isDrawingPhase && currentRoundDrawnBalls.slice(0, $('drawn-tray')?.children?.length || 0).includes(p);
+      const hit = p !== undefined && drawnSet && drawnSet.has(p);
       return p !== undefined ? `<div class="ticket-slot ${hit ? 'hit' : ''}" id="dslot_${t.id}_${p}">${p}</div>` : '<div class="ticket-slot empty"></div>';
     }).join('');
     const stClass = String(t.status).startsWith('WON') ? 'status-won' : (t.status === 'Settled' ? 'status-lost' : 'status-waiting');
@@ -1036,7 +1040,7 @@ setInterval(async () => {
       myActiveTickets = [];
       pendingRoundPayout = 0;
       renderActiveUserTickets();
-      initPlayerFeed();
+      initPlayerFeed(round.roundId);
       $('btn-bet').disabled = false;
       if (hadActiveTickets) refreshBalance();
 
@@ -1052,8 +1056,8 @@ setInterval(async () => {
     if (remSec % 2 === 0) {
       dynamicAllCount += Math.floor(Math.random() * 25) + 6;
       if ($('lbl-all-count')) $('lbl-all-count').textContent = dynamicAllCount.toLocaleString();
-      if (dynamicLiveTickets.length < 8 && Math.random() < 0.6) {
-        dynamicLiveTickets.push(createPlayerTicket());
+      if (dynamicLiveTickets.length < 200 && Math.random() < 0.7) {
+        dynamicLiveTickets.push(createPlayerTicket(round.roundId));
         sortLiveTicketsDesc();
         renderPlayerFeed();
       }
@@ -1334,18 +1338,20 @@ async function loadPublicLeaders() {
   const tbody = $('leaders-tbody');
   if (!tbody) return;
 
-  const demoFallback = [
-    { user: 'b***w', game: 'Keno', win: 30000 },
-    { user: 'y***o', game: 'Keno', win: 24500 },
-    { user: 'i***s', game: 'Keno', win: 18000 },
-    { user: 'w***j', game: 'Keno', win: 12000 },
-    { user: 'k***e', game: 'Keno', win: 8500 },
-    { user: 'a***m', game: 'Keno', win: 6200 },
-    { user: 'd***k', game: 'Keno', win: 4800 },
-    { user: '09***1', game: 'Keno', win: 3500 },
-    { user: 'm***e', game: 'Keno', win: 2400 },
-    { user: 's***k', game: 'Keno', win: 1800 }
-  ];
+  const demoFallback = window.HuluDemoPlayers
+    ? window.HuluDemoPlayers.generateDemoLeaderboard({ game: 'Keno', count: 10 })
+    : [
+        { user: 'A***j', game: 'Keno', win: 29400 },
+        { user: 'h***o', game: 'Keno', win: 23800 },
+        { user: 'B***n', game: 'Keno', win: 18200 },
+        { user: 'm***t', game: 'Keno', win: 14500 },
+        { user: 'K***e', game: 'Keno', win: 9600 },
+        { user: 'd***r', game: 'Keno', win: 7400 },
+        { user: 'S***a', game: 'Keno', win: 5200 },
+        { user: 'z***w', game: 'Keno', win: 3900 },
+        { user: 'G***l', game: 'Keno', win: 2650 },
+        { user: 't***k', game: 'Keno', win: 1850 }
+      ];
 
   try {
     const d = await api('/api/public/feed');

@@ -447,18 +447,22 @@ async function verifyWithGateway(ref, amount, claimMeta = null) {
   const body = await smsVerifier.verifyPaymentDirect(ref, amount, '', claimMeta);
   return { ok: true, body, raw: '' };
 }
-async function verifyWithdrawalWithGateway({ txnId, method, amount, recipientAccount, customerName, ref, actor, readOnly = false }) {
+async function verifyWithdrawalWithGateway({ txnId, method, amount, recipientAccount, customerName, ref, since, actor, readOnly = false }) {
   if (USE_EXTERNAL_VERIFI) {
     if (!ENV.VERIFI_TOKEN) throw new Biz('VERIFI_TOKEN is not configured for External Verify Server', 503);
     const ep = readOnly ? '/api/check-withdrawal' : '/api/verify-withdrawal';
     const u = new URL(`${VERIFY_BASE_URL}${ep}`);
     u.searchParams.set('token', ENV.VERIFI_TOKEN);
     if (amount !== undefined && amount !== null && Number.isFinite(Number(amount))) u.searchParams.set('amount', String(amount));
-    if (txnId) u.searchParams.set('withdrawal_id', String(txnId));
+    if (txnId) {
+      u.searchParams.set('withdrawal_id', String(txnId));
+      u.searchParams.set('txn_id', String(txnId));
+    }
     if (customerName) u.searchParams.set('name', String(customerName));
     if (ref) u.searchParams.set('ref', String(ref));
     if (method) u.searchParams.set('bank', String(method));
     if (recipientAccount) u.searchParams.set('account', String(recipientAccount));
+    if (since) u.searchParams.set('since', String(since));
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
     try {
       const r = await fetch(u, { signal: ctl.signal }), text = await r.text();
@@ -468,7 +472,7 @@ async function verifyWithdrawalWithGateway({ txnId, method, amount, recipientAcc
       let body = {}; try { body = JSON.parse(text); } catch (e) {}
       const stRaw = String(body.status || '');
       const stLow = stRaw.toLowerCase();
-      const isMatched = r.ok && (stLow === 'verified' || stLow === 'found' || body.verified === true);
+      const isMatched = r.ok && (stLow === 'payout_verified' || stLow === 'verified' || (readOnly && stLow === 'found') || body.verified === true);
       return {
         matched: isMatched,
         status: stRaw || (r.ok ? 'Not_Found' : `HTTP_${r.status}`),
@@ -486,10 +490,70 @@ async function verifyWithdrawalWithGateway({ txnId, method, amount, recipientAcc
       };
     } finally { clearTimeout(timer); }
   }
-  return smsVerifier.matchWithdrawalSms({ txnId, method, amount, recipientAccount, customerName, ref, actor, readOnly });
+  return smsVerifier.matchWithdrawalSms({ txnId, method, amount, recipientAccount, customerName, ref, since, actor, readOnly });
 }
 const gatewayVerified = b => !!b && (String(b.status || '').toLowerCase() === 'verified' || b.verified === true);
 const gatewayAmount = b => { const n = Number(b && (b.amount ?? (b.data && b.data.amount))); return Number.isFinite(n) && n > 0 ? n : null; };
+
+const AUTO_WITHDRAWAL_POLL_MS = Math.max(200, Math.min(60000, Number(ENV.AUTO_WITHDRAWAL_POLL_MS || 20000) || 20000));
+let autoWithdrawalBusy = false;
+async function processAutoPaidWithdrawals() {
+  if (!schemaReady || autoWithdrawalBusy) return 0;
+  if (USE_EXTERNAL_VERIFI && !ENV.VERIFI_TOKEN) return 0;
+  autoWithdrawalBusy = true;
+  let paidCount = 0;
+  try {
+    const pendingRes = await pool.query(
+      `SELECT txn_id,user_id,method,amount,sender_account,recipient_name,payout_ref,created_at FROM transactions WHERE type='WITHDRAWAL' AND status='PENDING' ORDER BY created_at ASC LIMIT 25`
+    );
+    for (const row of pendingRes.rows) {
+      try {
+        const customerName = await resolveWithdrawalCustomerName(row.user_id, '', row);
+        const sinceIso = row.created_at ? new Date(row.created_at).toISOString() : '';
+        const matched = await verifyWithdrawalWithGateway({
+          txnId: row.txn_id,
+          method: row.method,
+          amount: row.amount,
+          recipientAccount: row.sender_account,
+          customerName,
+          ref: row.payout_ref || '',
+          since: sinceIso,
+          actor: 'AutoVerify',
+          readOnly: false
+        });
+        const stLow = String(matched?.status || '').toLowerCase();
+        const confirmed = Boolean(matched?.matched) && (stLow === 'payout_verified' || stLow === 'verified');
+        if (!confirmed) continue;
+
+        const upd = await pool.query(
+          `UPDATE transactions SET status='APPROVED',remarks=$1,processed_by='AutoVerify',payout_ref=COALESCE(NULLIF($2,''),payout_ref),payout_verified=TRUE,agent_assigned=COALESCE(NULLIF($3,''),agent_assigned),updated_at=NOW() WHERE txn_id=$4 AND type='WITHDRAWAL' AND status='PENDING' RETURNING user_id,amount,method`,
+          [
+            `Auto-paid via ${matched.bank || row.method} (${matched.ref || 'Verified'})`,
+            matched.ref || '',
+            matched.agentName || '',
+            row.txn_id
+          ]
+        );
+        if (upd.rowCount === 1) {
+          paidCount++;
+          cacheInvalidate('admin:dashboard');
+          await pool.query(
+            `INSERT INTO admin_actions (actor,action,detail,ip) VALUES ($1,$2,$3,$4)`,
+            ['AutoVerify', 'auto-approve-withdrawal', `${row.txn_id} ref=${matched.ref || ''} (${matched.agentName || 'Owner'})`, 'auto-poller']
+          ).catch(() => {});
+          notify(row.user_id, `Your withdrawal of ${fmt(row.amount)} ETB was automatically paid out via ${row.method}.`);
+        }
+      } catch (e) {
+        if (e?.status !== 503) console.warn('auto-withdrawal verify:', row.txn_id, e.message);
+      }
+    }
+  } catch (e) {
+    console.warn('auto-withdrawal poll:', e.message);
+  } finally {
+    autoWithdrawalBusy = false;
+  }
+  return paidCount;
+}
 
 async function loadActivePaymentAccounts() {
   return cache.getOrLoad('public:accounts', 10000, async () => {
@@ -514,6 +578,7 @@ app.get('/', (_q, res) => res.sendFile(path.join(__dirname, 'homepage.html'), { 
 app.get(['/admin', '/betadmin', '/betadmin.html', '/agent', '/agent-admin'], (_q, res) => res.sendFile(path.join(__dirname, 'betadmin.html'), { maxAge: 60 * 1000 }));
 app.get('/homepage.html', (_q, res) => res.sendFile(path.join(__dirname, 'homepage.html'), { maxAge: 60 * 1000 }));
 app.get('/game-bridge.js', (_q, res) => res.sendFile(path.join(__dirname, 'game-bridge.js'), { maxAge: 300 * 1000 }));
+app.get('/demo-players.js', (_q, res) => res.sendFile(path.join(__dirname, 'lib', 'demo-players.js'), { maxAge: 300 * 1000 }));
 app.use('/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: '7d' }));
 
 // ---------------------------------------------------------------- public
@@ -2391,5 +2456,6 @@ ensureSchema()
   .finally(() => {
     schemaReady = true;
     smsVerifier.startCbeBackgroundResolver();
+    setInterval(() => processAutoPaidWithdrawals().catch(() => {}), AUTO_WITHDRAWAL_POLL_MS).unref();
     server.listen(PORT, '0.0.0.0', () => console.log(`Hulu Bet server on 0.0.0.0:${PORT}`));
   });

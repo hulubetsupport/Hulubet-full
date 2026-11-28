@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Roulette</title>
   <script src="/game-bridge.js"></script>
+  <script src="/demo-players.js"></script>
   <style>
     :root {
       --bg-dark: #0b141e;
@@ -1606,9 +1607,14 @@ let ledgerTab = 'live', liveWins = [], sessionBets = [], savedBets = [];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const COIN = '<span class="br-coin" style="display:inline-flex; width:11px; height:11px; font-size:6px;">Br</span>';
 
+let demoRouletteRows = [];
 function renderLedger() {
   const tbody = document.getElementById('ledgerBody');
-  const rows = ledgerTab === 'live' ? liveWins.map(w => ({ user: w.user, wager: w.win / (w.mult || 1), mult: w.mult || 0, payout: w.win, isWin: true }))
+  if (ledgerTab === 'live' && !demoRouletteRows.length && window.HuluDemoPlayers) {
+    demoRouletteRows = window.HuluDemoPlayers.generateRouletteDemoBets({ count: 165 });
+  }
+  const realLive = liveWins.map(w => ({ user: w.user, wager: w.win / (w.mult || 1), mult: w.mult || 0, payout: w.win, isWin: true }));
+  const rows = ledgerTab === 'live' ? [...realLive, ...demoRouletteRows].slice(0, 200)
     : ledgerTab === 'myBets' ? sessionBets : savedBets;
   tbody.innerHTML = rows.length ? rows.map(r => `<tr><td>${esc(r.user)}</td><td>${Number(r.wager).toFixed(1)} ${COIN}</td><td>${Number(r.mult || 0).toFixed(2)} x</td><td class="${r.isWin ? 'col-payout-win' : ''}">${Number(r.payout).toFixed(2)} ${COIN}</td></tr>`).join('')
     : '<tr><td colspan="4" style="text-align:center;opacity:.6;padding:14px">' + (ledgerTab === 'live' ? 'No big wins yet' : 'No bets yet') + '</td></tr>';
