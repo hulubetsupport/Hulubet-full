@@ -2143,11 +2143,11 @@ body.is-tg-app .browser-back-pill { display: none !important; }
       </div>
 
       <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;">
-        <label style="font-size:11px;font-weight:800;color:var(--text-white);">
-          <i class="fa-solid fa-receipt" style="color:var(--emerald-primary);"></i> Transaction Reference (Txn ID):
+        <label for="depositRefInput" style="font-size:11px;font-weight:800;color:var(--text-white);">
+          <i class="fa-solid fa-receipt" style="color:var(--emerald-primary);"></i> Reference, Receipt Link, or Full SMS:
         </label>
-        <input type="text" id="depositRefInput" class="verify-input-field" placeholder="e.g. DJC5Q7Q5UV or FT..." maxlength="35">
-        <small style="color:var(--text-muted);font-size:10.5px;">Paste the SMS confirmation reference number to verify automatically.</small>
+        <textarea id="depositRefInput" class="verify-input-field" rows="3" placeholder="Reference, receipt link, or paste the full SMS" maxlength="2000" style="resize:vertical;min-height:76px;line-height:1.4;"></textarea>
+        <small style="color:var(--text-muted);font-size:10.5px;">CBE (FT..., mbreciept.cbe.com.et/v2-..., or full SMS) · Telebirr (Txn ID, receipt link, or full SMS).</small>
       </div>
 
       <button type="button" class="btn-emerald-huge" id="btnVerifyDeposit" onclick="verifyAndSubmitPayment()">
@@ -3905,64 +3905,108 @@ function goToPaymentDetailsStep() {
   }
   document.getElementById('qrCodeImg').src = acc.qr;
   document.getElementById('depositRefInput').value = '';
+  depositVerifyRunId++;
+  const verifyBtn = document.getElementById('btnVerifyDeposit');
+  if (verifyBtn) {
+    verifyBtn.disabled = false;
+    verifyBtn.innerHTML = `<i class="fa-solid fa-shield-halved"></i> Verify &amp; Auto-Credit`;
+  }
 
   navigateToTab('payment-details');
 }
 
+function extractPaymentRef(input) {
+  const t = String(input || '').trim();
+  let m = t.match(/\b(FT[A-Z0-9]{8,15})\b/i);
+  if (m) return { type: 'ft', ref: m[1].toUpperCase() };
+  m = t.match(/\b(v2-[A-Za-z0-9_-]{6,})/i);
+  if (m) return { type: 'v2', ref: 'v2-' + m[1].replace(/^v2-/i, '') }; // v2 is case-sensitive: never change its case
+  m = t.match(/receipt\/([A-Z0-9]{8,14})\b/i)
+   || t.match(/transaction\s*(?:number|no|id)\s*(?:is)?[\s:]*([A-Z0-9]{10,12})\b/i);
+  if (m) return { type: 'tb', ref: m[1].toUpperCase() };
+  if (/^[A-Za-z0-9]{8,14}$/.test(t)) return { type: 'tb', ref: t.toUpperCase() };
+  return null; // show: "Reference not found. Paste the reference, link, or full SMS."
+}
+
+let depositVerifyRunId = 0;
 async function verifyAndSubmitPayment() {
   const amt = Number(document.getElementById('depositAmountInput').value);
   const prov = document.getElementById('depMethod').value;
-  const ref = document.getElementById('depositRefInput').value.trim();
+  const rawInput = document.getElementById('depositRefInput').value;
   const acc = getSelectedDepositAccount(prov);
 
-  if (!ref) return toast("Please paste your transaction reference (Txn ID)!", 'warning');
+  if (!String(rawInput || '').trim()) {
+    return toast("Reference not found. Paste the reference, link, or full SMS.", 'warning');
+  }
+  const extracted = extractPaymentRef(rawInput);
+  if (!extracted) {
+    return toast("Reference not found. Paste the reference, link, or full SMS.", 'error');
+  }
 
+  const runId = ++depositVerifyRunId;
   const btn = document.getElementById('btnVerifyDeposit');
   btn.disabled = true;
-  btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Verifying with ${prov}...`;
+
+  const MAX_PENDING_RETRIES = 6;
+  const RETRY_DELAY_MS = 6000;
 
   try {
-    const vd = await api('/api/cashier/verify-deposit', {
-      method: 'POST',
-      body: JSON.stringify({ amount: amt, method: prov, ref, accountId: acc?.id || selectedDepositAccountId || null })
-    });
+    for (let attempt = 0; attempt <= MAX_PENDING_RETRIES; attempt++) {
+      if (runId !== depositVerifyRunId || currentActiveTab !== 'payment-details') return;
+      btn.innerHTML = attempt === 0
+        ? `<i class="fa-solid fa-spinner fa-spin"></i> Verifying ${escHtml(extracted.ref)}...`
+        : `<i class="fa-solid fa-spinner fa-spin"></i> Resolving / Pending (${attempt}/${MAX_PENDING_RETRIES})...`;
 
-    if (vd.success && vd.credited) {
-      haptic('success');
-      if (vd.newBalance != null) currentBalance = Number(vd.newBalance);
-      else currentBalance = (currentBalance || 0) + amt + Number(vd.bonusAwarded || 0);
-      if (Number(vd.bonusAwarded || 0) > 0) {
-        bonusBal += Number(vd.bonusAwarded);
-        wagerLeft += Number(vd.bonusWagerReq || 0);
-      }
-      firstDepCompleted = true;
-      updateBalanceDisplay();
-      syncDatabaseBalance(true);
-      refreshBonusStatus(true);
-      toast(vd.message || `Successfully credited ${amt} ETB!`, 'success');
-      navigateToTab('casino');
-    } else if (vd.success && vd.pending) {
-      toast(vd.message || "Payment verified and queued for cashier approval.", 'info');
-      navigateToTab('casino');
-    } else {
-      const d = await api('/api/cashier/deposit', {
+      const vd = await api('/api/cashier/verify-deposit', {
         method: 'POST',
         body: JSON.stringify({
           amount: amt,
           method: prov,
-          accountId: acc?.id || selectedDepositAccountId || null,
-          agentAssigned: acc?.ownerLabel || 'Owner',
-          bankRef: ref
+          ref: extracted.ref,
+          accountId: acc?.id || selectedDepositAccountId || null
         })
       });
-      toast(d.success ? "Deposit request submitted for cashier verification." : (d.message || vd.message || "Could not submit deposit."), d.success ? 'info' : 'error');
-      if (d.success) navigateToTab('casino');
+
+      if (vd.success && vd.credited) {
+        haptic('success');
+        if (vd.newBalance != null) currentBalance = Number(vd.newBalance);
+        else currentBalance = (currentBalance || 0) + amt + Number(vd.bonusAwarded || 0);
+        if (Number(vd.bonusAwarded || 0) > 0) {
+          bonusBal += Number(vd.bonusAwarded);
+          wagerLeft += Number(vd.bonusWagerReq || 0);
+        }
+        firstDepCompleted = true;
+        updateBalanceDisplay();
+        syncDatabaseBalance(true);
+        refreshBonusStatus(true);
+        toast(vd.message || `Successfully credited ${amt} ETB!`, 'success');
+        navigateToTab('casino');
+        return;
+      }
+
+      if (vd.success && vd.pending) {
+        toast(vd.message || "Payment verified and queued for cashier approval.", 'info');
+        navigateToTab('casino');
+        return;
+      }
+
+      const st = String(vd.status || '').toLowerCase();
+      const isRetryable = st === 'pending' || st === 'resolving' || vd.retryable === true;
+      if (isRetryable && attempt < MAX_PENDING_RETRIES) {
+        await new Promise(r => setTimeout(r, RETRY_DELAY_MS));
+        continue;
+      }
+
+      toast(vd.message || "Could not verify deposit.", isRetryable ? 'info' : 'error');
+      return;
     }
   } catch (err) {
     toast("Connection error, please try again.", 'error');
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = `<i class="fa-solid fa-shield-halved"></i> Verify &amp; Auto-Credit`;
+    if (runId === depositVerifyRunId) {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-shield-halved"></i> Verify &amp; Auto-Credit`;
+    }
   }
 }
 

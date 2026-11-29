@@ -32,6 +32,7 @@ const { registerSportsbook } = require('./Sportserver');
 const { createSmsVerifyService, parsers: smsParsers } = require('./lib/sms-verify-server');
 const { normalizePeriod, periodCutoffMs, parseAdminRange, buildBestWinsPeriods, applyBestWinsShowcaseBaseline, buildUserHistorySummary } = require('./lib/stats-engine');
 const { registerBroadcastRoutes } = require('./lib/broadcast');
+const { extractPaymentRef } = require('./lib/payment-ref');
 
 const ENV = process.env;
 const HAS_DB = Boolean(ENV.DATABASE_URL);
@@ -95,10 +96,10 @@ const AGENTS = ['Agent1hulubet', 'Agent2hulubet'];
 const PAY_METHODS = ['Telebirr', 'CBE'];
 
 // ---------------------------------------------------------------- helpers
-class Biz extends Error { constructor(m, code = 400) { super(m); this.code = code; } }
+class Biz extends Error { constructor(m, code = 400, extra = null) { super(m); this.code = code; this.extra = extra; } }
 const h = fn => async (req, res) => {
   try { await fn(req, res); } catch (e) {
-    if (e instanceof Biz) return res.status(e.code).json({ success: false, message: e.message });
+    if (e instanceof Biz) return res.status(e.code).json({ success: false, message: e.message, ...(e.extra || {}) });
     if (e.code === '23505') {
       const cName = String(e.constraint || '').toLowerCase();
       const det = String(e.detail || '').toLowerCase();
@@ -445,6 +446,7 @@ async function verifyWithGateway(ref, amount, claimMeta = null) {
     const u = new URL(VERIFI_URL);
     u.searchParams.set('token', ENV.VERIFI_TOKEN); u.searchParams.set('ref', ref); u.searchParams.set('amount', String(amount));
     if (claimMeta?.username) u.searchParams.set('username', String(claimMeta.username));
+    if (claimMeta?.txnId) u.searchParams.set('txn_id', String(claimMeta.txnId));
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 35000);
     try {
       const r = await fetch(u, { signal: ctl.signal }), text = await r.text();
@@ -1122,15 +1124,20 @@ app.post('/api/cashier/deposit', userAuth, limit('dep', 20, 60e3), h(async (req,
   res.json({ success: true, txnId: id, agent, targetAccount: targetAcc });
 }));
 
-app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 12, 600e3), h(async (req, res) => {
+app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(async (req, res) => {
   const method = PAY_METHODS.includes(req.body.method) ? req.body.method : 'Telebirr';
   const targetAcc = await resolveTargetAccount(method, req.body.accountId);
   const rawInput = String(req.body.ref || '').trim();
-  const parsedInput = smsParsers.parseVerifyInput(rawInput, rawInput);
-  const raw = parsedInput ? parsedInput.value : rawInput;
-  const ref = raw.toUpperCase(), amt = r2(req.body.amount), uid = req.tg.id;
-  if (!/^[A-Za-z0-9_-]{6,64}$/.test(raw)) throw new Biz('Enter the transaction reference or receipt link from your payment message');
-  if (!(amt >= CONFIG.MIN_DEP && amt <= CONFIG.MAX_DEP)) throw new Biz(`Deposit must be between ${CONFIG.MIN_DEP} and ${CONFIG.MAX_DEP} ETB`);
+  const extracted = extractPaymentRef(rawInput);
+  if (!extracted) {
+    throw new Biz('Reference not found. Paste the reference, link, or full SMS.', 400, { status: 'InvalidReference', retryable: false });
+  }
+  const raw = extracted.ref;
+  const ref = extracted.type === 'v2' ? raw : raw.toUpperCase(); // v2 is case-sensitive: never change its case
+  const amt = r2(req.body.amount), uid = req.tg.id;
+  if (!(amt >= CONFIG.MIN_DEP && amt <= CONFIG.MAX_DEP)) {
+    throw new Biz(`Deposit must be between ${CONFIG.MIN_DEP} and ${CONFIG.MAX_DEP} ETB`, 400, { status: 'InvalidAmount', retryable: false });
+  }
   if (USE_EXTERNAL_VERIFI && !ENV.VERIFI_TOKEN) throw new Biz('Automatic verification is not available right now. Use "Send Deposit Request".', 503);
   const u = await pool.query('SELECT status FROM users WHERE user_id=$1', [uid]);
   if (!u.rows.length) throw new Biz('User not found', 404);
@@ -1140,6 +1147,7 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 12, 600e3), h(
 
   // Reserve the reference BEFORE asking the gateway: the unique index guarantees one claim per payment, even with parallel requests.
   let id = newId('DEP');
+  let existedAsPending = false;
   const initialAgent = targetAcc?.ownerLabel || 'Owner';
   try {
     await pool.query(
@@ -1150,60 +1158,108 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 12, 600e3), h(
   } catch (e) {
     if (e.code !== '23505') throw e;
     const ex = (await pool.query(`SELECT txn_id,user_id,status FROM transactions WHERE bank_txn_id=$1`, [ref])).rows[0];   // his own pending request with this reference: use it
-    if (!ex || ex.user_id !== uid || ex.status !== 'PENDING') throw new Biz('This payment reference was already used.', 409);
+    if (!ex || ex.user_id !== uid || ex.status !== 'PENDING') {
+      throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+    }
     const up = await pool.query(`UPDATE transactions SET status='VERIFYING',amount=$1,net_amount=$1,method=$2,agent_assigned=$4,remarks='Checking payment',processed_by='AUTO' WHERE txn_id=$3 AND status='PENDING'`, [amt, method, ex.txn_id, initialAgent]);
-    if (!up.rowCount) throw new Biz('This payment reference was already used.', 409);
+    if (!up.rowCount) throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
     id = ex.txn_id;
+    existedAsPending = true;
   }
   const release = (why) => pool.query(`UPDATE transactions SET status='FAILED',bank_txn_id=NULL,remarks=$1,updated_at=NOW() WHERE txn_id=$2 AND status='VERIFYING'`, [why, id]).catch(() => {});
+  const releasePending = (why) => existedAsPending
+    ? pool.query(`UPDATE transactions SET status='PENDING',remarks=$1,processed_by=NULL,updated_at=NOW() WHERE txn_id=$2 AND status='VERIFYING'`, [why, id]).catch(() => {})
+    : pool.query(`DELETE FROM transactions WHERE txn_id=$1 AND status='VERIFYING'`, [id]).catch(() => {});
 
   let g;
   try { g = await verifyWithGateway(raw, amt, { userId: uid, username: req.tg.username || req.tg.name || uid, txnId: id }); }
   catch (e) { await release('Gateway unreachable'); if (e instanceof Biz) throw e; throw new Biz('Could not reach the payment checker. Please try again in a minute.', 503); }
   if (!gatewayVerified(g.body)) {
     const st = String(g.body?.status || '');
-    if (st === 'AlreadyUsed') {
+    const stLow = st.toLowerCase();
+    if (stLow === 'alreadyused') {
       await release('Reference already claimed in SMS ledger');
-      throw new Biz('This payment reference was already used.', 409);
+      throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
     }
-    if (st === 'Invalid_Transaction_Type') {
+    if (stLow === 'invalid_transaction_type') {
       await release('Invalid transaction type (ATM/Airtime/Bill)');
-      throw new Biz('This transaction is an ATM, Airtime, or Bill payment and cannot be used for deposits.', 400);
+      throw new Biz('This transaction is an ATM, Airtime, or Bill payment and cannot be used for deposits.', 400, { status: 'Invalid_Transaction_Type', retryable: false });
     }
-    if (st === 'InvalidAmount' && Number.isFinite(Number(g.body?.actual))) {
-      const actual = Number(g.body.actual);
-      await release(`Amount differs (${actual})`);
-      throw new Biz(`The payment amount (${actual} ETB) does not match the amount you entered.`, 400);
+    if (stLow === 'invalidamount') {
+      const actual = Number(g.body?.actual);
+      const msg = Number.isFinite(actual)
+        ? `The payment amount (${actual} ETB) does not match the amount you entered.`
+        : 'The payment amount does not match the amount you entered.';
+      await release(Number.isFinite(actual) ? `Amount differs (${actual})` : 'Amount differs');
+      throw new Biz(msg, 400, { status: 'InvalidAmount', retryable: false });
     }
-    if (st === 'Resolving') {
-      await release('CBE receipt resolving');
-      throw new Biz('CBE receipt is still resolving its FT number. Please wait 30 seconds and try again.', 404);
+    if (stLow === 'resolving') {
+      await releasePending('CBE receipt resolving');
+      throw new Biz('CBE receipt is still resolving its FT number. Retrying automatically...', 404, { status: 'Resolving', retryable: true });
+    }
+    if (stLow === 'pending') {
+      await releasePending('Payment pending confirmation');
+      throw new Biz('Payment is still pending confirmation. Retrying automatically...', 404, { status: 'Pending', retryable: true });
     }
     await release('Payment not found');
-    throw new Biz('Payment not found yet. Check the reference and amount, wait a minute and try again.', 404);
+    throw new Biz('Payment not found yet. Check the reference and amount, wait a minute and try again.', 404, { status: st || 'NotFound', retryable: false });
   }
   const gAmt = gatewayAmount(g.body);
-  if (gAmt !== null && Math.abs(gAmt - amt) > 0.01) { await release(`Amount differs (${gAmt})`); throw new Biz(`The payment amount (${gAmt} ETB) does not match the amount you entered.`, 400); }
+  if (gAmt !== null && Math.abs(gAmt - amt) > 0.01) {
+    await release(`Amount differs (${gAmt})`);
+    throw new Biz(`The payment amount (${gAmt} ETB) does not match the amount you entered.`, 400, { status: 'InvalidAmount', retryable: false });
+  }
 
   const verifiedAgent = String(g.body?.agent_name || g.body?.agent || initialAgent || 'Owner').slice(0, 64);
+  const returnedRef = String(g.body?.ref_no || '').trim().toUpperCase();
+  const finalBankRef = returnedRef || ref;
 
   if (amt > AUTO_DEP_MAX) {
-    await pool.query(`UPDATE transactions SET status='PENDING',agent_assigned=$2,remarks='Verified by gateway, waiting for cashier (large amount)',updated_at=NOW() WHERE txn_id=$1 AND status='VERIFYING'`, [id, verifiedAgent]);
-    notifyAdmins(`VERIFIED DEPOSIT NEEDS APPROVAL ${id}\n${fmt(amt)} ETB via ${method} (${verifiedAgent}), ref ${ref}\nPlayer: @${req.tg.username || '-'} (${uid})`);
-    return res.json({ success: true, pending: true, txnId: id, agent: verifiedAgent, message: 'Payment verified. Large deposits are approved by the cashier shortly.' });
+    try {
+      await tx(async c => {
+        if (finalBankRef !== ref) {
+          const dup = await c.query(`SELECT txn_id FROM transactions WHERE bank_txn_id=$1 AND txn_id<>$2`, [finalBankRef, id]);
+          if (dup.rows.length) throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+        }
+        await c.query(`UPDATE transactions SET status='PENDING',agent_assigned=$2,bank_txn_id=$3,remarks='Verified by gateway, waiting for cashier (large amount)',updated_at=NOW() WHERE txn_id=$1 AND status='VERIFYING'`, [id, verifiedAgent, finalBankRef]);
+      });
+    } catch (e) {
+      if (e.code === '23505' || (e instanceof Biz && e.code === 409)) {
+        await release('Duplicate reference after gateway verification');
+        throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+      }
+      throw e;
+    }
+    notifyAdmins(`VERIFIED DEPOSIT NEEDS APPROVAL ${id}\n${fmt(amt)} ETB via ${method} (${verifiedAgent}), ref ${finalBankRef}\nPlayer: @${req.tg.username || '-'} (${uid})`);
+    return res.json({ success: true, pending: true, txnId: id, refNo: finalBankRef, agent: verifiedAgent, message: 'Payment verified. Large deposits are approved by the cashier shortly.' });
   }
-  const out = await tx(async c => {
-    const t = (await c.query(`SELECT * FROM transactions WHERE txn_id=$1 AND status='VERIFYING' FOR UPDATE`, [id])).rows[0];
-    if (!t) throw new Biz('This deposit was already processed');
-    const dep = await applyDepositCredit(c, uid, amt, id, 'DEPOSIT_AUTO', 'AUTO');
-    await c.query(`UPDATE transactions SET status='APPROVED',agent_assigned=$2,remarks='Auto-verified by gateway',processed_by='AUTO',updated_at=NOW() WHERE txn_id=$1`, [id, verifiedAgent]);
-    return dep;
-  });
+
+  let out;
+  try {
+    out = await tx(async c => {
+      const t = (await c.query(`SELECT * FROM transactions WHERE txn_id=$1 AND status='VERIFYING' FOR UPDATE`, [id])).rows[0];
+      if (!t) throw new Biz('This deposit was already processed', 409, { status: 'AlreadyUsed', retryable: false });
+      if (finalBankRef !== ref) {
+        const dup = await c.query(`SELECT txn_id FROM transactions WHERE bank_txn_id=$1 AND txn_id<>$2`, [finalBankRef, id]);
+        if (dup.rows.length) throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+      }
+      const dep = await applyDepositCredit(c, uid, amt, id, 'DEPOSIT_AUTO', 'AUTO');
+      await c.query(`UPDATE transactions SET status='APPROVED',agent_assigned=$2,bank_txn_id=$3,remarks='Auto-verified by gateway',processed_by='AUTO',updated_at=NOW() WHERE txn_id=$1`, [id, verifiedAgent, finalBankRef]);
+      return dep;
+    });
+  } catch (e) {
+    if (e.code === '23505' || (e instanceof Biz && e.code === 409)) {
+      await release('Duplicate reference after gateway verification');
+      throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+    }
+    throw e;
+  }
   if (out.bonusAmt > 0) vaultAdd({ bonus: out.bonusAmt });
   cacheInvalidate('admin:dashboard');
   res.json({
     success: true,
     txnId: id,
+    refNo: finalBankRef,
     credited: amt,
     agent: verifiedAgent,
     bonusAwarded: out.bonusAmt,
