@@ -31,6 +31,7 @@ const { mountAllGames, CRASH_GAMES } = require('./games');
 const { registerSportsbook } = require('./Sportserver');
 const { createSmsVerifyService, parsers: smsParsers } = require('./lib/sms-verify-server');
 const { normalizePeriod, periodCutoffMs, parseAdminRange, buildBestWinsPeriods, applyBestWinsShowcaseBaseline, buildUserHistorySummary } = require('./lib/stats-engine');
+const { registerBroadcastRoutes } = require('./lib/broadcast');
 
 const ENV = process.env;
 const HAS_DB = Boolean(ENV.DATABASE_URL);
@@ -68,7 +69,7 @@ if (HAS_DB) pool.on('error', e => console.error('pg idle client error:', e.messa
 const cache = createTtlCache({ maxEntries: 300 });
 const cacheInvalidate = p => cache.invalidate(p);
 const rateTracker = createRateTracker({ maxKeys: 10000 });
-const chatBuffer = createChatBuffer(30);
+const chatBuffer = createChatBuffer(30, 120000);
 let schemaReady = false;
 let chatSendCount = 0;
 
@@ -98,7 +99,16 @@ class Biz extends Error { constructor(m, code = 400) { super(m); this.code = cod
 const h = fn => async (req, res) => {
   try { await fn(req, res); } catch (e) {
     if (e instanceof Biz) return res.status(e.code).json({ success: false, message: e.message });
-    if (e.code === '23505') return res.status(409).json({ success: false, message: 'Duplicate reference (already used)' });
+    if (e.code === '23505') {
+      const cName = String(e.constraint || '').toLowerCase();
+      const det = String(e.detail || '').toLowerCase();
+      const isBankRef = cName.includes('bank_ref') || cName.includes('bank_txn') || cName.includes('ledger_ref') || det.includes('bank_txn_id') || det.includes('(ref)');
+      console.warn('[23505]', req.method, req.originalUrl, e.constraint || '', e.detail || '');
+      return res.status(409).json({
+        success: false,
+        message: isBankRef ? 'Duplicate reference (already used)' : 'Duplicate record conflict — please try again'
+      });
+    }
     console.error('[ERR]', req.method, req.originalUrl, e.code || '', e.message); res.status(500).json({ success: false, message: 'Server error, please try again' });
   }
 };
@@ -332,8 +342,9 @@ async function ensureSchema() {
     `ALTER TABLE casino_vault ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()`,
     `INSERT INTO casino_vault (id,vault_balance) VALUES (1,200000.00) ON CONFLICT DO NOTHING`,
     `INSERT INTO system_settings (key,value) VALUES ('owner_wallet_balance','0') ON CONFLICT (key) DO NOTHING`,
+    `ALTER TABLE transactions ALTER COLUMN bank_txn_id DROP DEFAULT`,
     `UPDATE transactions SET bank_txn_id=NULL WHERE bank_txn_id=''`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS uq_txn_bank_ref ON transactions (bank_txn_id) WHERE bank_txn_id IS NOT NULL`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_txn_bank_ref ON transactions (bank_txn_id) WHERE bank_txn_id IS NOT NULL AND bank_txn_id <> ''`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_promo_user_code ON promo_redemptions (user_id, code)`,
     `CREATE INDEX IF NOT EXISTS idx_bets_user ON universal_bets (user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_bets_created ON universal_bets (created_at DESC)`,
@@ -576,6 +587,7 @@ async function loadActivePaymentAccounts() {
 // ---------------------------------------------------------------- static frontend + modular games + sportsbook + telegram bot
 app.get('/', (_q, res) => res.sendFile(path.join(__dirname, 'homepage.html'), { maxAge: 60 * 1000 }));
 app.get(['/admin', '/betadmin', '/betadmin.html', '/agent', '/agent-admin'], (_q, res) => res.sendFile(path.join(__dirname, 'betadmin.html'), { maxAge: 60 * 1000 }));
+app.get(['/broadcast', '/broadcast.html'], (_q, res) => res.sendFile(path.join(__dirname, 'broadcast.html'), { maxAge: 60 * 1000 }));
 app.get('/homepage.html', (_q, res) => res.sendFile(path.join(__dirname, 'homepage.html'), { maxAge: 60 * 1000 }));
 app.get('/game-bridge.js', (_q, res) => res.sendFile(path.join(__dirname, 'game-bridge.js'), { maxAge: 300 * 1000 }));
 app.get('/demo-players.js', (_q, res) => res.sendFile(path.join(__dirname, 'lib', 'demo-players.js'), { maxAge: 300 * 1000 }));
@@ -848,7 +860,8 @@ app.post('/api/bonus/claim-cashback', userAuth, limit('claimcb', 15, 60e3), h(as
 
 async function hydrateChatBuffer() {
   try {
-    const r = await pool.query(`SELECT id,user_id,username,message,created_at FROM chat_messages ORDER BY id DESC LIMIT 30`);
+    await pool.query(`DELETE FROM chat_messages WHERE created_at < NOW() - INTERVAL '2 minutes'`).catch(() => {});
+    const r = await pool.query(`SELECT id,user_id,username,message,created_at FROM chat_messages WHERE created_at >= NOW() - INTERVAL '2 minutes' ORDER BY id DESC LIMIT 30`);
     chatBuffer.seed(r.rows.reverse().map(m => ({
       id: m.id,
       userId: m.user_id,
@@ -858,6 +871,12 @@ async function hydrateChatBuffer() {
     })));
   } catch (_) {}
 }
+
+setInterval(() => {
+  if (!schemaReady) return;
+  chatBuffer.pruneExpired();
+  pool.query(`DELETE FROM chat_messages WHERE created_at < NOW() - INTERVAL '2 minutes'`).catch(() => {});
+}, 30000).unref();
 
 app.get('/api/chat/messages', limit('chatread', 120, 60e3), h(async (_req, res) => {
   if (!chatBuffer.isHydrated()) await hydrateChatBuffer();
@@ -873,8 +892,8 @@ app.post('/api/chat/send', userAuth, limit('chat', 15, 60e3), h(async (req, res)
     [req.tg.id, uname.slice(0, 48), clean]
   );
   chatSendCount += 1;
-  if (chatSendCount % 25 === 0) {
-    pool.query(`DELETE FROM chat_messages WHERE id NOT IN (SELECT id FROM chat_messages ORDER BY id DESC LIMIT 100)`).catch(() => {});
+  if (chatSendCount % 10 === 0) {
+    pool.query(`DELETE FROM chat_messages WHERE created_at < NOW() - INTERVAL '2 minutes' OR id NOT IN (SELECT id FROM chat_messages ORDER BY id DESC LIMIT 100)`).catch(() => {});
   }
   const row = r.rows[0] || { id: Date.now(), user_id: req.tg.id, username: uname, message: clean, created_at: new Date() };
   const msgObj = {
@@ -891,15 +910,25 @@ app.post('/api/chat/send', userAuth, limit('chat', 15, 60e3), h(async (req, res)
 
 app.get('/api/public/feed', limit('feed', 240, 60e3), h(async (req, res) => {
   const game = CRASH_GAMES.includes(req.query.game) ? req.query.game : 'JetX';
+  const liveMgr = gameShared?.crashEngine?.rooms?.get(game);
+  const liveCrashes = liveMgr && Array.isArray(liveMgr.room?.history) && liveMgr.room.history.length
+    ? liveMgr.room.history.slice(0, 20).map(x => Number(x.crashPoint)).filter(Number.isFinite)
+    : null;
   const payload = await cache.getOrLoad(`feed:${game}`, 5000, async () => {
     const [w, c] = await Promise.all([
       pool.query(`SELECT username,game_name,payout,multiplier FROM universal_bets WHERE status='WON' AND payout>=100 ORDER BY created_at DESC LIMIT 15`),
-      pool.query(`SELECT game_data FROM universal_bets WHERE game_name=$1 AND status IN ('WON','LOST') ORDER BY created_at DESC LIMIT 30`, [game])
+      liveCrashes ? Promise.resolve({ rows: [] }) : pool.query(`SELECT game_data FROM universal_bets WHERE game_name=$1 AND status IN ('WON','LOST') ORDER BY created_at DESC LIMIT 30`, [game])
     ]);
-    const seen = new Set(), crashes = [];
-    for (const r of c.rows) { const g = parseJson(r.game_data); if (g.roundId && !seen.has(g.roundId)) { seen.add(g.roundId); crashes.push(g.crashPoint); } if (crashes.length >= 15) break; }
+    let crashes = liveCrashes || [];
+    if (!crashes.length) {
+      const seen = new Set();
+      for (const r of c.rows) { const g = parseJson(r.game_data); if (g.roundId && !seen.has(g.roundId)) { seen.add(g.roundId); crashes.push(g.crashPoint); } if (crashes.length >= 15) break; }
+    }
     return { success: true, wins: w.rows.map(r => ({ user: mask(r.username), game: r.game_name, win: num(r.payout), mult: num(r.multiplier) })), crashes };
   });
+  if (liveCrashes && liveCrashes.length) {
+    return res.json({ ...payload, crashes: liveCrashes });
+  }
   res.json(payload);
 }));
 
@@ -1022,6 +1051,7 @@ const appCtx = {
 const { shared: gameShared, settleAllStale } = mountAllGames(app, appCtx, __dirname);
 const sportsbook = registerSportsbook(app, appCtx);
 registerTelegramBot(app, { pool, env: ENV, config: CONFIG, notify });
+registerBroadcastRoutes(app, { pool, env: ENV, admin, h, Biz, alog });
 
 // Safety net: settle rounds whose player disappeared + enforce 12-hour audit & retention cleanup
 async function expireDeposits() {
@@ -1243,8 +1273,8 @@ app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req,
     const note = 'Awaiting admin payout' + (flags.length ? ' | REVIEW: ' + flags.join(', ') : '');
     const newBal = r2(bal - amt), id = newId('WTH');
     await c.query('UPDATE users SET balance=$1 WHERE user_id=$2', [newBal, req.tg.id]);
-    await c.query(`INSERT INTO transactions (txn_id,user_id,username,type,method,amount,net_amount,sender_account,recipient_name,status,remarks)
-      VALUES ($1,$2,$3,'WITHDRAWAL',$4,$5,$5,$6,$7,'PENDING',$8)`, [id, req.tg.id, u.telegram_username, method, amt, acc, firstName, note]);
+    await c.query(`INSERT INTO transactions (txn_id,user_id,username,type,method,amount,net_amount,bank_txn_id,sender_account,recipient_name,status,remarks)
+      VALUES ($1,$2,$3,'WITHDRAWAL',$4,$5,$5,NULL,$6,$7,'PENDING',$8)`, [id, req.tg.id, u.telegram_username, method, amt, acc, firstName, note]);
     await audit(c, req.tg.id, 'WITHDRAWAL_HOLD', amt, bal, newBal, id);
     return { id, newBal, note, uname: u.telegram_username, firstName };
   });

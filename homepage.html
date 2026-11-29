@@ -2508,8 +2508,8 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     </div>
   </div>
 
-  <!-- FIRST-TIME OPEN BOTTOM-SHEET CHANNEL JOIN & WELCOME MODAL (WITHOUT PROMO CODE) -->
-  <div class="modal-overlay" id="modalFirstOpenCards" style="align-items:flex-end;z-index:355;" onclick="dismissFirstOpenCards()">
+  <!-- REQUIRED OFFICIAL CHANNEL JOIN MODAL (Shown after closing startup Invite 10 Birr popup) -->
+  <div class="modal-overlay" id="modalFirstOpenCards" style="align-items:flex-end;z-index:355;">
     <div class="ch-welcome-sheet" onclick="event.stopPropagation()">
       <div class="ch-drag-handle" aria-hidden="true"></div>
       <div class="ch-header-row">
@@ -2519,26 +2519,25 @@ body.is-tg-app .browser-back-pill { display: none !important; }
           <span class="ch-tg-mini" aria-hidden="true"><i class="fa-brands fa-telegram"></i></span>
         </div>
         <div style="min-width:0;flex:1;">
-          <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:#f97316;text-transform:uppercase;">Official Telegram Channel</div>
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:#f97316;text-transform:uppercase;">Required Channel Step</div>
           <div style="font-family:'Outfit';font-size:16.5px;font-weight:900;color:#fff;line-height:1.2;margin-top:2px;">HuluBet Official</div>
           <div style="font-size:12px;color:#94a3b8;margin-top:1px;">@HuluBetOfficial</div>
         </div>
-        <button type="button" class="ch-close-btn" aria-label="Close welcome sheet" onclick="dismissFirstOpenCards()">✕</button>
       </div>
 
       <div style="font-family:'Outfit';font-size:21px;font-weight:900;color:#fff;line-height:1.25;margin-bottom:6px;">
-        Welcome to HuluBet Community
+        Join @HuluBetOfficial to Continue
       </div>
-      <p style="font-size:13px;color:#cbd5e1;line-height:1.45;margin:0 0 20px;">
-        Join our official Telegram channel for 20% First Deposit alerts, instant ETB cashout news, and daily live winners.
+      <p style="font-size:13px;color:#cbd5e1;line-height:1.45;margin:0 0 18px;">
+        Please join our official Telegram channel (@HuluBetOfficial) for instant cashout alerts, daily winners &amp; bonus drops before entering.
       </p>
 
-      <button type="button" class="ch-join-cta" onclick="dismissFirstOpenCards(); window.open('https://t.me/HuluBetOfficial','_blank')">
+      <button type="button" class="ch-join-cta" id="btnChJoinChannel" onclick="handleRequiredChannelJoinClick()">
         <i class="fa-solid fa-paper-plane"></i>
-        <span>Join channel</span>
+        <span>Join @HuluBetOfficial</span>
       </button>
 
-      <button type="button" class="ch-not-now-btn" onclick="dismissFirstOpenCards()">NOT NOW</button>
+      <button type="button" class="ch-not-now-btn" id="btnChContinueApp" onclick="confirmRequiredChannelJoin()" style="opacity:0.5;cursor:not-allowed;" disabled>I Have Joined — Enter App</button>
     </div>
   </div>
 
@@ -3406,14 +3405,27 @@ const openPromoModal = () => {
   openModal('modalPromo');
 };
 let startupInviteFlowPending = false;
+let requiredChannelClicked = false;
 const openInvitePromoModal = (isStartup = false) => {
   startupInviteFlowPending = Boolean(isStartup);
   try { sessionStorage.setItem('hulubet_invite_promo_seen', '1'); } catch (_) {}
   openModal('modalInvitePromo');
 };
 function closeInvitePromoModal() {
+  const shouldShowChannel = startupInviteFlowPending;
   startupInviteFlowPending = false;
   closeModal('modalInvitePromo');
+  if (shouldShowChannel) {
+    requiredChannelClicked = false;
+    const contBtn = document.getElementById('btnChContinueApp');
+    if (contBtn) {
+      contBtn.disabled = true;
+      contBtn.style.opacity = '0.5';
+      contBtn.style.cursor = 'not-allowed';
+    }
+    openModal('modalFirstOpenCards');
+    return;
+  }
   if (!currentLoadedGame && currentActiveTab !== 'casino') {
     navigateToTab('casino');
   }
@@ -3421,6 +3433,27 @@ function closeInvitePromoModal() {
 function triggerDirectInviteFromModal() {
   closeInvitePromoModal();
   shareInviteLink();
+}
+function handleRequiredChannelJoinClick() {
+  requiredChannelClicked = true;
+  const contBtn = document.getElementById('btnChContinueApp');
+  if (contBtn) {
+    contBtn.disabled = false;
+    contBtn.style.opacity = '1';
+    contBtn.style.cursor = 'pointer';
+    contBtn.style.color = '#fb923c';
+  }
+  const url = 'https://t.me/HuluBetOfficial';
+  if (tg?.openTelegramLink) tg.openTelegramLink(url);
+  else window.open(url, '_blank');
+}
+function confirmRequiredChannelJoin() {
+  if (!requiredChannelClicked) {
+    toast('Please join @HuluBetOfficial first', 'info');
+    return;
+  }
+  try { localStorage.setItem('hulubet_channel_joined_v1', '1'); } catch (_) {}
+  dismissFirstOpenCards();
 }
 
 /* ========================================================
@@ -4469,14 +4502,39 @@ async function spinFortuneWheel() {
    LIVE CHAT
 ======================================================== */
 const seenChatIds = new Set();
+const CHAT_TTL_MS = 120000;
+function pruneExpiredChatMessages() {
+  const feed = document.getElementById('chatMsgFeed');
+  if (!feed) return;
+  const cutoff = Date.now() - CHAT_TTL_MS;
+  feed.querySelectorAll('[data-chat-ts]').forEach(el => {
+    const ts = Number(el.dataset.chatTs || 0);
+    if (ts && ts < cutoff) el.remove();
+  });
+  if (!feed.children.length && feed.dataset.empty !== '1') {
+    feed.dataset.empty = '1';
+    const empty = document.createElement('div');
+    empty.style.cssText = 'color:var(--text-muted);font-size:11px;text-align:center;padding:16px;';
+    empty.textContent = 'No active messages (chat messages auto-delete after 2 minutes).';
+    feed.appendChild(empty);
+  }
+}
+setInterval(() => {
+  const modal = document.getElementById('modalLiveChat');
+  if (modal && modal.style.display === 'flex') pruneExpiredChatMessages();
+}, 10000);
+
 function appendChatMessage(msg, scroll = true) {
   const feed = document.getElementById('chatMsgFeed');
   if (!feed || !msg) return;
+  const msgTs = msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now();
+  if (Number.isFinite(msgTs) && msgTs < Date.now() - CHAT_TTL_MS) return;
   if (msg.id && seenChatIds.has(msg.id)) return;
   if (msg.id) seenChatIds.add(msg.id);
   if (feed.dataset.empty === '1') { feed.innerHTML = ''; delete feed.dataset.empty; }
 
   const row = document.createElement('div');
+  row.dataset.chatTs = String(Number.isFinite(msgTs) ? msgTs : Date.now());
   row.style.cssText = 'background:#0e1524;padding:8px 10px;border-radius:10px;font-size:11.5px;border:1px solid rgba(255,255,255,0.05);';
   const author = document.createElement('b');
   author.style.color = String(msg.userId) === String(USER_ID) ? 'var(--emerald-primary)' : 'var(--gold-primary)';
@@ -4492,19 +4550,21 @@ function appendChatMessage(msg, scroll = true) {
 async function loadChatHistory() {
   const feed = document.getElementById('chatMsgFeed');
   if (!feed) return;
-  const d = await api('/api/chat/messages', { cacheTtlMs: 10000 });
+  const d = await api('/api/chat/messages', { cacheTtlMs: 5000, force: true });
   if (!d.success) return;
   seenChatIds.clear();
   feed.innerHTML = '';
-  if (!d.messages || !d.messages.length) {
+  const cutoff = Date.now() - CHAT_TTL_MS;
+  const fresh = (d.messages || []).filter(m => !m.createdAt || new Date(m.createdAt).getTime() >= cutoff);
+  if (!fresh.length) {
     feed.dataset.empty = '1';
     const empty = document.createElement('div');
     empty.style.cssText = 'color:var(--text-muted);font-size:11px;text-align:center;padding:16px;';
-    empty.textContent = 'No messages yet. Say hello to the community!';
+    empty.textContent = 'No messages yet. Messages auto-delete after 2 minutes.';
     feed.appendChild(empty);
     return;
   }
-  d.messages.forEach(m => appendChatMessage(m, false));
+  fresh.forEach(m => appendChatMessage(m, false));
   feed.scrollTop = feed.scrollHeight;
 }
 
@@ -4573,13 +4633,7 @@ function maybeShowFirstOpenCards() {
   try {
     const qs = new URLSearchParams(window.location.search);
     if (qs.get('skipOnboarding') === '1') return;
-    const key = 'hulubet_app_open_count_v1';
-    const count = Number(localStorage.getItem(key) || '0') + 1;
-    localStorage.setItem(key, String(count));
-    // Show alternating (1 on, 1 off): 1st open -> yes, 2nd -> no, 3rd -> yes, 4th -> no
-    if (count % 2 === 1) {
-      openInvitePromoModal(true);
-    }
+    openInvitePromoModal(true);
   } catch (_) {}
 }
 

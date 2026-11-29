@@ -1323,12 +1323,21 @@ const V = {
       new Date(r.periodEnd || r.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
       esc(r.game), r.bets, `${r.won} / ${r.lost}`, etb(r.wagered), etb(r.payout), etb(r.profit), badge(r.rtp + '%', 'in'), r.players
     ])) : empty('No 12-hour archived reports yet.')}</div>`;
+  },
+  Broadcast() {
+    return `<div class="c" style="padding:10px">
+      <div class="toolbar" style="margin-bottom:8px">
+        <div><h2 style="margin:0">Telegram Broadcast Center</h2><p class="k" style="margin:2px 0 0">Send text, photo, inline button, or scheduled broadcasts to all or selected bot users.</p></div>
+        <a href="/broadcast.html" target="_blank" rel="noopener noreferrer" class="a m" style="text-decoration:none">Open Full Page ↗</a>
+      </div>
+      <iframe id="broadcastFrame" src="/broadcast.html" style="width:100%;min-height:82vh;border:0;border-radius:14px;background:#080c12" onload="try{this.contentWindow.postMessage({type:'ADMIN_AUTH',pin:PIN,actor:ACTOR},window.location.origin)}catch(_){}"></iframe>
+    </div>`;
   }
 };
 
 const ADMIN_NAV = [
   ['Overview', '📊'], ['Deposits', '📥'], ['Withdrawals', '💸'], ['Accounts & SMS', '🏦'], ['Players', '👥'],
-  ['Bets', '🎲'], ['Sports', '⚽'], ['12h Audit', '🗄️'], ['Promo', '🎁'], ['Settings', '⚙️'], ['Audit', '🧾']
+  ['Bets', '🎲'], ['Sports', '⚽'], ['12h Audit', '🗄️'], ['Promo', '🎁'], ['Broadcast', '📢'], ['Settings', '⚙️'], ['Audit', '🧾']
 ];
 const AGENT_NAV = [
   ['AgentQueue', '💸', 'Pending Queue'],

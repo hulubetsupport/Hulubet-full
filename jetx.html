@@ -586,9 +586,9 @@ function applyCrashVisuals(cp, roundId) {
   md.classList.add('crashed');
   $('receiving-badge').style.display = 'none';
 
-  if (roundId && roundId !== lastPushedRoundId && Number.isFinite(mult)) {
+  if (roundId && !pushedJetxRoundIds.has(roundId) && Number.isFinite(mult)) {
     lastPushedRoundId = roundId;
-    pushHistory(mult);
+    pushHistory(mult, roundId);
   }
   if (tab === 'players') renderTab();
 
@@ -617,8 +617,23 @@ function applyRoomSnapshot(s, isInitial) {
     if (tab === 'players') renderTab();
   }
 
-  if (isInitial && Array.isArray(s.history) && s.history.length) {
-    feed.crashes = s.history.map(h => Number(h.crashPoint)).slice(0, 20);
+  if (Array.isArray(s.history) && s.history.length && (isInitial || !feed.crashes.length)) {
+    const seenIds = new Set();
+    const ordered = [];
+    for (const h of s.history) {
+      const rid = h && h.roundId ? String(h.roundId) : '';
+      const val = Number(h && h.crashPoint);
+      if (!Number.isFinite(val)) continue;
+      if (rid) {
+        if (seenIds.has(rid)) continue;
+        seenIds.add(rid);
+      }
+      ordered.push(val);
+      if (ordered.length >= 20) break;
+    }
+    feed.crashes = ordered;
+    pushedJetxRoundIds.clear();
+    seenIds.forEach(id => pushedJetxRoundIds.add(id));
     renderHistoryBar();
     lastPushedRoundId = s.history[0].roundId || '';
   }
@@ -676,7 +691,7 @@ function joinCrashRoom() {
       if (!t || t.game !== 'JetX' || gameState !== 'FLYING') return;
       mult = Number(t.mult || mult);
       const serverStart = performance.now() - Number(t.elapsedMs || 0);
-      if (Math.abs(serverStart - flightStart) > 140) flightStart = serverStart;
+      if (Math.abs(serverStart - flightStart) > 35) flightStart = serverStart;
     });
     socket.on('crash:bets', d => {
       if (!d || d.game !== 'JetX') return;
@@ -695,7 +710,7 @@ function joinCrashRoom() {
     });
     socket.on('crash:players', d => {
       if (!d || d.game !== 'JetX') return;
-      setOnlineUsers(d.playersCount || 1);
+      setOnlineUsers(Math.max(Number(d.playersCount || 1), demoJetxRoster.length));
     });
     socket.on('crash:balance', d => {
       if (!d || !Number.isFinite(Number(d.newBalance))) return;
@@ -944,21 +959,31 @@ function ensureDemoJetxRoster(rid) {
   }
 }
 
+const pushedJetxRoundIds = new Set();
 const pillCls = n => n >= 10 ? 'high' : (n >= 1.5 ? 'med' : 'low');
 function renderHistoryBar() {
   $('history-bar').innerHTML = feed.crashes.slice(0, 20).map(v => `<span class="history-pill ${pillCls(+v)}">${(+v).toFixed(2)}x</span>`).join('');
 }
-function pushHistory(v) {
-  feed.crashes.unshift(v);
+function pushHistory(v, roundId) {
+  const num = Number(v);
+  if (!Number.isFinite(num)) return;
+  if (roundId) {
+    if (pushedJetxRoundIds.has(roundId)) return;
+    pushedJetxRoundIds.add(roundId);
+  }
+  feed.crashes.unshift(num);
   feed.crashes = feed.crashes.slice(0, 20);
   renderHistoryBar();
 }
 
 async function loadFeed() {
   const r = await api('/api/public/feed?game=JetX');
-  if (r && r.crashes) {
-    feed = { wins: r.wins || [], crashes: r.crashes || [] };
-    renderHistoryBar();
+  if (r) {
+    feed.wins = r.wins || [];
+    if (Array.isArray(r.crashes) && r.crashes.length && feed.crashes.length === 0 && !lastPushedRoundId) {
+      feed.crashes = r.crashes.slice(0, 20);
+      renderHistoryBar();
+    }
     if (tab !== 'players') renderTab();
   }
 }
@@ -971,10 +996,22 @@ function saveBet(b) { myBets.unshift({ ...b, time: Date.now() }); myBets = myBet
 const table = (head, rows, emptyText) => rows.length ? `<table class="feed-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : `<div class="empty">${emptyText}</div>`;
 
 let jetxChatMsgs = [];
+const JETX_CHAT_TTL_MS = 120000;
+function pruneJetxChat() {
+  const cutoff = Date.now() - JETX_CHAT_TTL_MS;
+  const next = jetxChatMsgs.filter(m => !m.createdAt || new Date(m.createdAt).getTime() >= cutoff);
+  const changed = next.length !== jetxChatMsgs.length;
+  jetxChatMsgs = next.slice(-30);
+  return changed;
+}
+setInterval(() => {
+  if (!document.hidden && tab === 'chat' && pruneJetxChat()) renderTab();
+}, 10000);
 async function loadJetxChat() {
   const r = await api('/api/chat/messages');
   if (r && r.success && Array.isArray(r.messages)) {
     jetxChatMsgs = r.messages.slice(-30);
+    pruneJetxChat();
     if (tab === 'chat') renderTab();
   }
 }
@@ -986,6 +1023,7 @@ async function sendJetxChat() {
   const r = await api('/api/chat/send', { method: 'POST', body: JSON.stringify({ message: txt }) });
   if (r && r.success && r.msg) {
     jetxChatMsgs.push(r.msg);
+    pruneJetxChat();
     renderTab();
   } else if (r && r.message) {
     toast(r.message, 'error');
@@ -1001,8 +1039,12 @@ function renderTab() {
     const demoEval = window.HuluDemoPlayers
       ? window.HuluDemoPlayers.evaluateCrashDemoBets(demoJetxRoster, { phase: phaseNow, currentMultiplier: mult, crashPoint: mult })
       : [];
-    const mergedPlayers = [...roundPlayers, ...demoEval].slice(0, 200);
-    c.innerHTML = table(['User', 'Bet', 'Collect', 'Win'], mergedPlayers.map(w => {
+    const mergedPlayers = [...roundPlayers, ...demoEval]
+      .sort((a, b) => Number(b.wager || 0) - Number(a.wager || 0))
+      .slice(0, 200);
+    const simCount = mergedPlayers.filter(w => w.isDemo).length;
+    const metaBar = `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#0e131d;border-bottom:1px solid #1a2333;font-size:.7rem;color:#94a3b8;"><span>Total Bettors: <b style="color:#fff;">${mergedPlayers.length}</b></span><span>Bot Simulated: <b style="color:var(--accent-yellow);">${simCount}</b></span></div>`;
+    c.innerHTML = metaBar + table(['User', 'Bet', 'Collect', 'Win'], mergedPlayers.map(w => {
       const won = w.status === 'WON' && Number(w.payout) > 0;
       return `
       <tr>
@@ -1023,9 +1065,10 @@ function renderTab() {
         <td class="col-win" style="color:${b.won ? 'var(--win-green)' : '#6b7280'}">${b.won ? Number(b.payout).toFixed(2) + ' ETB' : '--'}</td>
       </tr>`), 'No bets yet');
   } else if (tab === 'chat') {
+    pruneJetxChat();
     if (!jetxChatMsgs.length) loadJetxChat();
     const rows = jetxChatMsgs.map(m => `<div style="padding:5px 8px;border-bottom:1px solid #131924;font-size:.74rem;"><b style="color:var(--accent-yellow);">${esc(m.username || 'Player')}:</b> <span style="color:#dbe4f0;">${esc(m.message || '')}</span></div>`).join('');
-    c.innerHTML = `<div style="display:flex;flex-direction:column;height:100%;"><div style="flex:1;overflow-y:auto;padding:4px 6px;">${rows || '<div class="empty">Say hello to JetX players</div>'}</div><div style="display:flex;gap:6px;padding:6px 8px;border-top:1px solid #1a2333;background:#0e131d;"><input id="jetx-chat-input" type="text" maxlength="160" placeholder="Write a message..." style="flex:1;background:#161e2b;border:1px solid #28344b;border-radius:6px;padding:6px 8px;color:#fff;font-size:.75rem;outline:none;"><button type="button" onclick="sendJetxChat()" style="background:var(--accent-yellow);color:#11141c;border:none;border-radius:6px;padding:0 12px;font-weight:800;font-size:.74rem;cursor:pointer;">Send</button></div></div>`;
+    c.innerHTML = `<div style="display:flex;flex-direction:column;height:100%;"><div style="flex:1;overflow-y:auto;padding:4px 6px;">${rows || '<div class="empty">Say hello to JetX players (auto-clears after 2m)</div>'}</div><div style="display:flex;gap:6px;padding:6px 8px;border-top:1px solid #1a2333;background:#0e131d;"><input id="jetx-chat-input" type="text" maxlength="160" placeholder="Write a message..." style="flex:1;background:#161e2b;border:1px solid #28344b;border-radius:6px;padding:6px 8px;color:#fff;font-size:.75rem;outline:none;"><button type="button" onclick="sendJetxChat()" style="background:var(--accent-yellow);color:#11141c;border:none;border-radius:6px;padding:0 12px;font-weight:800;font-size:.74rem;cursor:pointer;">Send</button></div></div>`;
   } else {
     const n = myBets.length, st = myBets.reduce((a, b) => a + b.bet, 0), wn = myBets.reduce((a, b) => a + b.payout, 0);
     const cr = feed.crashes.map(Number), avg = cr.length ? cr.reduce((a, b) => a + b, 0) / cr.length : 0;

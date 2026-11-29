@@ -190,6 +190,7 @@ function createCrashEngine(ctx) {
             });
           }
         } else if (step.event === 'CRASHED') {
+          if (hasPlayers) io.to(chan).emit('crash:phase', step.snapshot);
           if (step.autoWins && step.autoWins.length) {
             for (const w of step.autoWins) {
               await persistWinner(w, gameName);
@@ -203,7 +204,6 @@ function createCrashEngine(ctx) {
               if (b.userId) cacheInvalidate(`userhist:${b.userId}:`);
             }
           }
-          if (hasPlayers) io.to(chan).emit('crash:phase', step.snapshot);
         } else if (step.event === 'NEW_ROUND') {
           if (hasPlayers) io.to(chan).emit('crash:phase', step.snapshot);
         }

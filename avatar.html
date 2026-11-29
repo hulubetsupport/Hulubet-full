@@ -1420,11 +1420,14 @@
   function startFlyingVisuals(elapsedMs) {
     if (waitAnimId) clearInterval(waitAnimId);
     gameState = "FLYING";
-    flightStartPerf = performance.now() - Math.max(0, Number(elapsedMs || 0));
+    const safeElapsedMs = Math.max(0, Number(elapsedMs || 0));
+    flightStartPerf = performance.now() - safeElapsedMs;
+    currentMultiplier = calcMultiplier(safeElapsedMs / 1000);
     document.getElementById("waitingBanner").style.display = "none";
     document.getElementById("lblCrashedStatus").style.display = "none";
     const multTxt = document.getElementById("lblMultiplier");
     multTxt.className = "hud-mult-val";
+    multTxt.innerText = currentMultiplier.toFixed(2) + "x";
 
     runAnimationLoop();
     panels.forEach((_, idx) => updatePanelButton(idx));
@@ -1537,19 +1540,22 @@
     if (gameState !== "CRASHED") AUDIO.crash();
     gameState = "CRASHED";
 
+    const finalCrash = Number.isFinite(Number(crashPoint)) ? Number(crashPoint) : currentMultiplier;
+    currentMultiplier = finalCrash;
     document.getElementById("waitingBanner").style.display = "none";
     const multTxt = document.getElementById("lblMultiplier");
-    multTxt.innerText = Number(crashPoint || currentMultiplier).toFixed(2) + "x";
+    multTxt.innerText = finalCrash.toFixed(2) + "x";
     multTxt.classList.add("crashed");
     document.getElementById("lblCrashedStatus").style.display = "block";
-    document.getElementById("prevRoundMultiplier").innerText = Number(crashPoint || currentMultiplier).toFixed(2) + "x";
+    document.getElementById("prevRoundMultiplier").innerText = finalCrash.toFixed(2) + "x";
+    renderCanvasScene(0);
 
-    if (roundId && roundId !== lastPushedRoundId && Number.isFinite(Number(crashPoint))) {
+    if (roundId && !pushedRoundIds.has(roundId) && Number.isFinite(finalCrash)) {
       lastPushedRoundId = roundId;
-      addHistoryPill(crashPoint);
+      addHistoryPill(finalCrash, roundId);
     }
 
-    prevRoundBets = getMergedCrashBets(liveRoomBets, 'CRASHED', crashPoint || currentMultiplier, crashPoint || currentMultiplier);
+    prevRoundBets = getMergedCrashBets(liveRoomBets, 'CRASHED', finalCrash, finalCrash);
 
     const hadBet = panels.some(p => Boolean(p.betId));
     panels.forEach((p, i) => {
@@ -1574,12 +1580,8 @@
     if (Array.isArray(s.bets)) liveRoomBets = s.bets;
     ensureDemoCrashRoster(s.roundId || currentRoundId);
 
-    if (isInitialState && Array.isArray(s.history) && s.history.length) {
-      const ticker = document.getElementById("historyTicker");
-      ticker.innerHTML = '<div class="history-more-btn" onclick="openHistoryModal()">...</div>';
-      document.getElementById("modalHistoryGrid").innerHTML = '';
-      s.history.slice(0, 20).slice().reverse().forEach(h => addHistoryPill(h.crashPoint));
-      lastPushedRoundId = s.history[0].roundId || "";
+    if (Array.isArray(s.history) && s.history.length && (isInitialState || !historyEntries.length)) {
+      setHistoryEntries(s.history);
     }
 
     if (isInitialState && Array.isArray(s.myBets)) {
@@ -1636,7 +1638,7 @@
         if (!t || t.game !== 'Aviator' || gameState !== 'FLYING') return;
         currentMultiplier = Number(t.mult || currentMultiplier);
         const serverStartPerf = performance.now() - Number(t.elapsedMs || 0);
-        if (Math.abs(serverStartPerf - flightStartPerf) > 140) {
+        if (Math.abs(serverStartPerf - flightStartPerf) > 35) {
           flightStartPerf = serverStartPerf;
         }
       });
@@ -1859,31 +1861,60 @@
     return [...(Array.isArray(realBets) ? realBets : []), ...demoEval];
   }
 
-  function addHistoryPill(mult) {
+  let historyEntries = [];
+  const pushedRoundIds = new Set();
+
+  function renderHistoryTicker() {
+    const ticker = document.getElementById("historyTicker");
+    const modalGrid = document.getElementById("modalHistoryGrid");
+    if (!ticker || !modalGrid) return;
+    const pillsHtml = historyEntries.slice(0, 25).map(item => {
+      const v = Number(item.crashPoint);
+      const cls = v >= 10 ? 'pill-magenta' : v >= 2 ? 'pill-purple' : 'pill-blue';
+      return `<span class="mult-pill ${cls}">${v.toFixed(2)}x</span>`;
+    }).join('');
+    ticker.innerHTML = pillsHtml + '<div class="history-more-btn" onclick="openHistoryModal()">...</div>';
+    modalGrid.innerHTML = pillsHtml;
+  }
+
+  function setHistoryEntries(list) {
+    const seen = new Set();
+    const clean = [];
+    for (const h of (Array.isArray(list) ? list : [])) {
+      const rid = h && typeof h === 'object' ? String(h.roundId || '') : '';
+      const val = parseFloat(h && typeof h === 'object' ? h.crashPoint : h);
+      if (!Number.isFinite(val)) continue;
+      if (rid) {
+        if (seen.has(rid)) continue;
+        seen.add(rid);
+      }
+      clean.push({ roundId: rid, crashPoint: val });
+      if (clean.length >= 25) break;
+    }
+    historyEntries = clean;
+    pushedRoundIds.clear();
+    clean.forEach(item => { if (item.roundId) pushedRoundIds.add(item.roundId); });
+    if (clean[0] && clean[0].roundId) lastPushedRoundId = clean[0].roundId;
+    renderHistoryTicker();
+  }
+
+  function addHistoryPill(mult, roundId) {
     const v = parseFloat(mult);
     if (!Number.isFinite(v)) return;
-    const ticker = document.getElementById("historyTicker");
-    const pill = document.createElement("span");
-    pill.className = `mult-pill ${v >= 10 ? 'pill-magenta' : v >= 2 ? 'pill-purple' : 'pill-blue'}`;
-    pill.innerText = v.toFixed(2) + "x";
-    ticker.insertBefore(pill, ticker.firstChild);
-    if (ticker.children.length > 25) ticker.removeChild(ticker.children[ticker.children.length - 2]);
-
-    const modalGrid = document.getElementById("modalHistoryGrid");
-    const mPill = document.createElement("span");
-    mPill.className = pill.className;
-    mPill.innerText = pill.innerText;
-    modalGrid.insertBefore(mPill, modalGrid.firstChild);
+    if (roundId) {
+      if (pushedRoundIds.has(roundId)) return;
+      pushedRoundIds.add(roundId);
+    }
+    historyEntries.unshift({ roundId: roundId || '', crashPoint: v });
+    historyEntries = historyEntries.slice(0, 25);
+    renderHistoryTicker();
   }
 
   async function loadFeed() {
     const res = await api('/api/public/feed?game=Aviator');
     if (res && res.success) {
-      if (res.crashes && res.crashes.length > 0 && document.getElementById("historyTicker").children.length <= 1) {
-        const ticker = document.getElementById("historyTicker");
-        ticker.innerHTML = '<div class="history-more-btn" onclick="openHistoryModal()">...</div>';
-        document.getElementById("modalHistoryGrid").innerHTML = '';
-        res.crashes.slice(0, 20).slice().reverse().forEach(c => addHistoryPill(c));
+      if (res.crashes && res.crashes.length > 0 && historyEntries.length === 0 && !lastPushedRoundId) {
+        setHistoryEntries(res.crashes.slice(0, 20));
       }
       topWinsFeed = Array.isArray(res.wins) ? res.wins.map(w => ({
         username: w.user || 'User',
@@ -1926,9 +1957,11 @@
 
     let data = [];
     if (activeTabName === 'all') {
-      data = getMergedCrashBets(liveRoomBets, gameState, currentMultiplier, currentMultiplier);
+      data = getMergedCrashBets(liveRoomBets, gameState, currentMultiplier, currentMultiplier)
+        .sort((a, b) => Number(b.wager || 0) - Number(a.wager || 0));
     } else if (activeTabName === 'prev') {
-      data = prevRoundBets.length ? [...prevRoundBets] : getMergedCrashBets([], 'CRASHED', 3.25, 3.25);
+      data = (prevRoundBets.length ? [...prevRoundBets] : getMergedCrashBets([], 'CRASHED', 3.25, 3.25))
+        .sort((a, b) => Number(b.wager || 0) - Number(a.wager || 0));
     } else {
       const demoTop = getMergedCrashBets([], 'CRASHED', 14.5, 14.5).filter(d => d.status === 'WON');
       data = [...topWinsFeed, ...demoTop].sort((a, b) =>
@@ -1937,6 +1970,7 @@
     }
 
     const visibleRows = data.slice(0, 200);
+    const simCount = visibleRows.filter(r => r.isDemo).length;
     let total = 0;
     const html = visibleRows.map(r => {
       const won = r.status === 'WON' && Number(r.payout) > 0;
@@ -1956,7 +1990,7 @@
 
     const totalBetsNum = Math.max(visibleRows.length, playersOnline);
     const cashedCount = visibleRows.filter(r => r.status === 'WON').length;
-    document.getElementById("lblBetsCount").innerText = `${visibleRows.length}/${totalBetsNum} Bets`;
+    document.getElementById("lblBetsCount").innerText = `${visibleRows.length}/${totalBetsNum} Bets (${simCount} Sim)`;
     document.getElementById("lblTotalWin").innerText = total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const bar = document.getElementById("betsProgressFill");
     if (bar) {
