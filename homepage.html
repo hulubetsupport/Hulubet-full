@@ -1210,6 +1210,84 @@ body, html {
 .toast-error .toast-progress { background: var(--red-accent); }
 .toast-warning .toast-progress { background: var(--gold-primary); }
 .toast-info .toast-progress { background: var(--cyan-accent); }
+.toast-action-btn {
+  margin-top: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 240, 118, 0.45);
+  background: rgba(0, 240, 118, 0.14);
+  color: var(--emerald-primary);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.wd-info-details-btn {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 210, 255, 0.4);
+  background: rgba(0, 210, 255, 0.12);
+  color: var(--cyan-accent);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.terms-pill-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.terms-pill {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  border-radius: 10px;
+  padding: 8px 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+}
+.terms-pill.active {
+  border-color: rgba(0, 240, 118, 0.5);
+  background: rgba(0, 240, 118, 0.12);
+  color: var(--emerald-primary);
+}
+.terms-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.terms-card-head { display: flex; align-items: center; gap: 10px; }
+.terms-card-ico {
+  width: 36px; height: 36px; border-radius: 10px; border: 1px solid;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 15px;
+}
+.terms-card-title { font-family: 'Outfit', sans-serif; font-size: 14.5px; font-weight: 900; color: #fff; }
+.terms-card-title-am { font-size: 12.5px; font-weight: 800; color: var(--gold-primary); margin-top: 1px; }
+.terms-lang-block {
+  background: rgba(8, 12, 20, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 11px;
+  padding: 10px 11px;
+}
+.terms-lang-am { border-color: rgba(245, 180, 0, 0.18); background: rgba(245, 180, 0, 0.04); }
+.terms-lang-tag {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--emerald-primary);
+  margin-bottom: 5px;
+}
+.terms-lang-tag-am { color: var(--gold-primary); }
+.terms-list { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #cbd5e1; line-height: 1.48; }
 
 @keyframes toastSpringIn {
   from { opacity: 0; transform: translateY(-14px) scale(0.94); }
@@ -2076,7 +2154,7 @@ body.is-tg-app .browser-back-pill { display: none !important; }
       </div>
 
       <div style="font-size:11px;font-weight:800;color:var(--text-muted);">Amount (min 50 ETB)</div>
-      <input type="number" id="depositAmountInput" style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:14px;color:#fff;font-size:16px;font-weight:800;outline:none;" placeholder="Enter Amount" min="50" value="300" oninput="updateDepositBonusPreview()">
+      <input type="number" id="depositAmountInput" style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:14px;color:#fff;font-size:16px;font-weight:800;outline:none;" placeholder="Enter Amount" min="50" value="100" oninput="updateDepositBonusPreview()">
       <div id="depBonusPreviewTxt" style="font-size:11.5px;font-weight:700;color:var(--gold-primary);margin-top:-4px;"></div>
 
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
@@ -2268,8 +2346,12 @@ body.is-tg-app .browser-back-pill { display: none !important; }
           <span><i class="fa-solid fa-ticket" style="color:var(--emerald-primary);margin-right:10px;"></i> Redeem Promo Code</span>
           <i class="fa-solid fa-chevron-right" style="color:var(--text-dim);"></i>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px;min-height:52px;cursor:pointer;" onclick="openSupportModal()">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px;min-height:52px;border-bottom:1px solid var(--border-subtle);cursor:pointer;" onclick="openSupportModal()">
           <span><i class="fa-solid fa-headset" style="color:var(--cyan-accent);margin-right:10px;"></i> Support &amp; Community</span>
+          <i class="fa-solid fa-chevron-right" style="color:var(--text-dim);"></i>
+        </div>
+        <div id="profTermsRow" style="display:flex;justify-content:space-between;align-items:center;padding:14px;min-height:52px;cursor:pointer;" onclick="openTermsPage()">
+          <span><i class="fa-solid fa-file-contract" style="color:var(--gold-primary);margin-right:10px;"></i> Terms &amp; Conditions · ውሎች እና ሁኔታዎች</span>
           <i class="fa-solid fa-chevron-right" style="color:var(--text-dim);"></i>
         </div>
       </div>
@@ -2293,6 +2375,30 @@ body.is-tg-app .browser-back-pill { display: none !important; }
           <a href="https://t.me/HuluBetOfficial" target="_blank" rel="noopener" style="color:#fb923c;font-weight:800;text-decoration:none;"><i class="fa-brands fa-telegram" style="margin-right:4px;"></i>@HuluBetOfficial</a>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ========================================================
+       SCREEN 9: TERMS & CONDITIONS (ENGLISH + AMHARIC)
+  ======================================================== -->
+  <div class="screen-view" id="tab-terms">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px;border-bottom:1px solid var(--border-subtle);">
+      <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:900;cursor:pointer;" onclick="navigateToTab('profile')">
+        <i class="fa-solid fa-arrow-left"></i> Terms &amp; Conditions
+      </div>
+      <i class="fa-solid fa-xmark" style="font-size:18px;color:var(--text-muted);cursor:pointer;" onclick="navigateToTab('profile')"></i>
+    </div>
+    <div style="padding:12px;display:flex;flex-direction:column;gap:12px;">
+      <div style="background:linear-gradient(135deg,rgba(0,240,118,0.12),rgba(245,180,0,0.08));border:1px solid rgba(255,255,255,0.09);border-radius:14px;padding:12px;">
+        <div style="font-family:'Outfit';font-size:16px;font-weight:900;color:#fff;">HuluBet Rules, Wagering &amp; Withdrawals</div>
+        <div style="font-size:12px;color:var(--gold-primary);font-weight:700;margin-top:2px;">የHuluBet ደንቦች፣ የውርርድ መስፈርት እና የገንዘብ ማውጣት ሁኔታዎች</div>
+      </div>
+      <div class="terms-pill-bar" role="group" aria-label="Language filter">
+        <button type="button" class="terms-pill active" id="termsLangBoth" onclick="setTermsLang('both')">EN + አማርኛ</button>
+        <button type="button" class="terms-pill" id="termsLangEn" onclick="setTermsLang('en')">English Only</button>
+        <button type="button" class="terms-pill" id="termsLangAm" onclick="setTermsLang('am')">አማርኛ ብቻ</button>
+      </div>
+      <div id="termsContentMount" style="display:flex;flex-direction:column;gap:10px;"></div>
     </div>
   </div>
 
@@ -2599,6 +2705,7 @@ body.is-tg-app .browser-back-pill { display: none !important; }
 <!-- ========================================================
      MASTER JAVASCRIPT LOGIC
 ======================================================== -->
+<script src="/terms-view.js"></script>
 <script>
 const DEFAULT_REMOTE_SERVER = "https://hulubetserver.app.aletcloud.com";
 function validateBackendUrl(raw) {
@@ -2962,14 +3069,16 @@ function dismissToastEl(el) {
   setTimeout(() => el.remove(), 220);
 }
 
-function toast(msg, type = '') {
+function toast(msg, type = '', opts = null) {
   const box = document.getElementById('toast-container');
   const txt = String(msg || '').trim();
   if (!box || !txt) return;
+  const hasAction = Boolean(opts && opts.actionLabel && typeof opts.onAction === 'function');
+  const dedupeKey = txt + (hasAction ? '|' + opts.actionLabel : '');
   const now = Date.now();
-  const prevAt = _toastSeenAt.get(txt) || 0;
+  const prevAt = _toastSeenAt.get(dedupeKey) || 0;
   if (now - prevAt < 2200) return;
-  _toastSeenAt.set(txt, now);
+  _toastSeenAt.set(dedupeKey, now);
 
   while (box.children.length >= 3) box.firstElementChild.remove();
 
@@ -2981,14 +3090,29 @@ function toast(msg, type = '') {
     warning: 'fa-solid fa-bolt',
     info: 'fa-solid fa-bell'
   };
+  const durationMs = Math.max(2500, Number(opts?.durationMs || (hasAction ? 6500 : 3050)));
 
   const t = document.createElement('div');
   t.className = `clean-toast toast-${kind === 'win' ? 'success' : kind}`;
   t.innerHTML = `
     <div class="toast-icon-badge"><i class="${iconMap[kind] || iconMap.success}"></i></div>
-    <div class="toast-body"><div class="toast-msg">${escHtml(txt)}</div></div>
-    <div class="toast-progress"></div>
+    <div class="toast-body">
+      <div class="toast-msg">${escHtml(txt)}</div>
+      ${hasAction ? `<button type="button" class="toast-action-btn"><i class="fa-solid fa-circle-info"></i> ${escHtml(opts.actionLabel)}</button>` : ''}
+    </div>
+    <div class="toast-progress" style="animation-duration:${durationMs}ms;"></div>
   `;
+
+  if (hasAction) {
+    const actBtn = t.querySelector('.toast-action-btn');
+    if (actBtn) {
+      actBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        dismissToastEl(t);
+        opts.onAction();
+      });
+    }
+  }
 
   let startY = 0;
   let startX = 0;
@@ -3009,7 +3133,7 @@ function toast(msg, type = '') {
 
   box.appendChild(t);
   haptic(kind === 'error' ? 'light' : 'medium');
-  setTimeout(() => dismissToastEl(t), 3050);
+  setTimeout(() => dismissToastEl(t), durationMs);
 }
 
 function updateDepositBonusPreview() {
@@ -3075,12 +3199,16 @@ function updateBalanceDisplay() {
 
   const wdInfo = document.getElementById('wdInfo');
   if (wdInfo) {
+    const msgs = window.HuluTerms?.buildBilingualMessages({
+      wagerReqMult, depositOddReq, wagerLeft, depositOddsLeft
+    });
     if (!hasDep) {
-      wdInfo.innerText = wagerLeft > 0
-        ? `Bonus play requires ${wagerReqMult}x wagering (${wagerLeft.toFixed(2)} ETB left) to withdraw.`
-        : `Bonus wagering completed! Available cashout: ${realAvail.toFixed(2)} ETB`;
+      const infoTxt = wagerLeft > 0
+        ? (msgs?.wageringToast || `Bonus play requires ${wagerReqMult}x wagering (${wagerLeft.toFixed(2)} ETB left) & first deposit before withdrawing.`)
+        : (msgs?.firstDepositRequiredToast || 'First deposit required before withdrawal.');
+      wdInfo.innerHTML = `${escHtml(infoTxt)}<div><button type="button" class="wd-info-details-btn" onclick="openTermsPage('${wagerLeft > 0 ? 'wagering' : 'first-deposit'}')"><i class="fa-solid fa-circle-info"></i> ${escHtml(msgs?.seeMoreLabel || 'See more details · ዝርዝር ይመልከቱ')}</button></div>`;
     } else if (depositOddsLeft > 0) {
-      wdInfo.innerText = `Play ${depositOddsLeft.toFixed(2)} more odds (${depositOddReq} odd rule) to unlock withdrawal. Real cashout balance: ${realAvail.toFixed(2)} ETB`;
+      wdInfo.innerHTML = `${escHtml(msgs?.depositOddsToast || `Play ${depositOddsLeft.toFixed(2)} more odds (${depositOddReq} odd rule) to unlock withdrawal.`)} <div style="margin-top:3px;color:var(--text-muted);">Real cashout balance: ${realAvail.toFixed(2)} ETB</div>`;
     } else {
       wdInfo.innerText = locked > 0
         ? `Available real cashout: ${realAvail.toFixed(2)} ETB (play through ${locked.toFixed(2)} ETB remaining bonus credit first)`
@@ -3397,6 +3525,41 @@ const openModal = id => { haptic('light'); document.getElementById(id).style.dis
 const closeModal = id => { haptic('light'); document.getElementById(id).style.display = 'none'; };
 const openWithdrawDrawer = () => { syncDatabaseBalance(); refreshBonusStatus(); openModal('modalWithdrawDrawer'); };
 const openSupportModal = () => openModal('modalSupport');
+let termsLangMode = 'both';
+function renderTermsPageContent() {
+  const mount = document.getElementById('termsContentMount');
+  if (!mount || !window.HuluTerms) return;
+  mount.innerHTML = window.HuluTerms.renderTermsHtml({
+    wagerReqMult,
+    depositOddReq,
+    firstDepBonusMin,
+    firstDepBonusPct,
+    minDep: 50,
+    minWd: 100
+  }, termsLangMode);
+  const bBoth = document.getElementById('termsLangBoth');
+  const bEn = document.getElementById('termsLangEn');
+  const bAm = document.getElementById('termsLangAm');
+  if (bBoth) bBoth.classList.toggle('active', termsLangMode === 'both');
+  if (bEn) bEn.classList.toggle('active', termsLangMode === 'en');
+  if (bAm) bAm.classList.toggle('active', termsLangMode === 'am');
+}
+function setTermsLang(mode) {
+  haptic('light');
+  termsLangMode = mode === 'en' || mode === 'am' ? mode : 'both';
+  renderTermsPageContent();
+}
+function openTermsPage(sectionId = '') {
+  const wdModal = document.getElementById('modalWithdrawDrawer');
+  if (wdModal) wdModal.style.display = 'none';
+  renderTermsPageContent();
+  navigateToTab('terms');
+  if (sectionId) {
+    setTimeout(() => {
+      document.getElementById('terms-sec-' + sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }
+}
 const openLuckyWheelModal = () => { refreshBonusStatus(); openModal('modalLuckyWheel'); };
 const openLiveChatModal = () => { openModal('modalLiveChat'); loadChatHistory(); };
 const openPromoModal = () => {
@@ -4017,7 +4180,7 @@ function setWdPreset(val) {
 function setWdMax() {
   haptic('light');
   const hasDep = totalDepositedBal > 0 || firstDepCompleted;
-  const maxAvail = (!hasDep && wagerLeft > 0) || (hasDep && depositOddsLeft > 0)
+  const maxAvail = (!hasDep || depositOddsLeft > 0)
     ? 0
     : Math.max(0, (currentBalance || 0) - lockedBonusBal);
   document.getElementById('withdrawAmountInput').value = Math.floor(maxAvail);
@@ -4033,11 +4196,30 @@ async function submitWithdrawOrder() {
   if (!amount || amount < 100) return toast("Minimum cashout is 100 ETB", 'warning');
   if (!account) return toast("Account or Phone number required", 'warning');
   const hasDep = totalDepositedBal > 0 || firstDepCompleted;
+  const msgs = window.HuluTerms?.buildBilingualMessages({
+    wagerReqMult, depositOddReq, wagerLeft, depositOddsLeft
+  });
+  const seeMoreLabel = msgs?.seeMoreLabel || 'See more details · ዝርዝር ይመልከቱ';
   if (!hasDep && wagerLeft > 0) {
-    return toast(`Bonus play requires ${wagerReqMult}x wagering (${wagerLeft.toFixed(2)} ETB left) before withdrawing`, 'error');
+    return toast(
+      msgs?.wageringToast || `Bonus play requires ${wagerReqMult}x wagering (${wagerLeft.toFixed(2)} ETB left) & first deposit before withdrawing`,
+      'error',
+      { actionLabel: seeMoreLabel, onAction: () => openTermsPage('wagering'), durationMs: 6500 }
+    );
+  }
+  if (!hasDep) {
+    return toast(
+      msgs?.firstDepositRequiredToast || 'First deposit required before withdrawal.',
+      'error',
+      { actionLabel: seeMoreLabel, onAction: () => openTermsPage('first-deposit'), durationMs: 6500 }
+    );
   }
   if (hasDep && depositOddsLeft > 0) {
-    return toast(`Deposited funds require playing ${depositOddReq} odds (${depositOddsLeft.toFixed(2)} odds left) before withdrawing`, 'error');
+    return toast(
+      msgs?.depositOddsToast || `Deposited funds require playing ${depositOddReq} odds (${depositOddsLeft.toFixed(2)} odds left) before withdrawing`,
+      'error',
+      { actionLabel: seeMoreLabel, onAction: () => openTermsPage('wagering'), durationMs: 6500 }
+    );
   }
   if (currentBalance !== null && amount > Math.max(0, currentBalance - lockedBonusBal)) {
     return toast("Insufficient withdrawable balance", 'error');
@@ -4055,7 +4237,17 @@ async function submitWithdrawOrder() {
   btn.disabled = false;
   btn.innerText = "Confirm Cashout";
 
-  if (!d.success) return toast(d.message || "Cashout failed", 'error');
+  if (!d.success) {
+    const mLow = String(d.message || '').toLowerCase();
+    if (d.code === 'FIRST_DEPOSIT_REQUIRED' || mLow.includes('first deposit') || mLow.includes('wagering') || mLow.includes('odds')) {
+      return toast(d.message || "Cashout failed", 'error', {
+        actionLabel: seeMoreLabel,
+        onAction: () => openTermsPage(mLow.includes('first deposit') ? 'first-deposit' : 'wagering'),
+        durationMs: 6500
+      });
+    }
+    return toast(d.message || "Cashout failed", 'error');
+  }
 
   haptic('success');
   currentBalance = d.newBalance != null ? d.newBalance : (currentBalance - amount);

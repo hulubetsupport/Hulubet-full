@@ -33,6 +33,7 @@ const { createSmsVerifyService, parsers: smsParsers } = require('./lib/sms-verif
 const { normalizePeriod, periodCutoffMs, parseAdminRange, buildBestWinsPeriods, applyBestWinsShowcaseBaseline, buildUserHistorySummary } = require('./lib/stats-engine');
 const { registerBroadcastRoutes } = require('./lib/broadcast');
 const { extractPaymentRef } = require('./lib/payment-ref');
+const { FIRST_DEPOSIT_REQUIRED_MSG, ADMIN_NO_FIRST_DEP_MSG, attachFirstDepositInfo, checkUserFirstDeposit } = require('./lib/withdrawal-guard');
 
 const ENV = process.env;
 const HAS_DB = Boolean(ENV.DATABASE_URL);
@@ -593,6 +594,7 @@ app.get(['/broadcast', '/broadcast.html'], (_q, res) => res.sendFile(path.join(_
 app.get('/homepage.html', (_q, res) => res.sendFile(path.join(__dirname, 'homepage.html'), { maxAge: 60 * 1000 }));
 app.get('/game-bridge.js', (_q, res) => res.sendFile(path.join(__dirname, 'game-bridge.js'), { maxAge: 300 * 1000 }));
 app.get('/demo-players.js', (_q, res) => res.sendFile(path.join(__dirname, 'lib', 'demo-players.js'), { maxAge: 300 * 1000 }));
+app.get('/terms-view.js', (_q, res) => res.sendFile(path.join(__dirname, 'lib', 'terms-content.js'), { maxAge: 300 * 1000 }));
 app.use('/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: '7d' }));
 
 // ---------------------------------------------------------------- public
@@ -1306,6 +1308,8 @@ app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req,
   if (!/^[0-9+\-\s]{8,20}$/.test(acc)) throw new Biz('Enter a valid phone / account number');
   const out = await tx(async c => {
     const u = await lockUser(c, req.tg.id), bal = num(u.balance);
+    const fd = await checkUserFirstDeposit(c, req.tg.id, u);
+    if (!fd.ok) throw new Biz(FIRST_DEPOSIT_REQUIRED_MSG, 400, { code: 'FIRST_DEPOSIT_REQUIRED' });
     const check = evaluateWithdrawalEligibility({
       amount: amt,
       balance: bal,
@@ -1410,9 +1414,20 @@ const fmtTx = t => ({
   playerName: t.recipient_name || t.recipientName || t.playerName || t.full_name || t.username || t.user_id,
   m: t.method || 'Telebirr',
   amt: num(t.amount), st: String(t.status).toLowerCase(), acc: t.sender_account,
+  bankRef: t.bank_txn_id || '',
+  remarks: t.remarks || '',
   agent: t.agent_assigned || '', targetAcc: t.target_account_name || '',
   payoutRef: t.payout_ref || '', payoutVerified: Boolean(t.payout_verified),
-  processedBy: t.processed_by || '', at: t.created_at
+  processedBy: t.processed_by || '', at: t.created_at, updatedAt: t.updated_at || t.created_at,
+  ...(t.hasFirstDeposit !== undefined ? {
+    hasFirstDeposit: Boolean(t.hasFirstDeposit),
+    noFirstDepositFlag: Boolean(t.noFirstDepositFlag),
+    firstDepositAmount: t.firstDepositAmount ?? null,
+    firstDepositAt: t.firstDepositAt || null,
+    firstDepositRef: t.firstDepositRef || '',
+    firstDepositMethod: t.firstDepositMethod || '',
+    firstDepositTxnId: t.firstDepositTxnId || ''
+  } : {})
 });
 async function attachPlayerNames(rows) {
   if (!Array.isArray(rows) || !rows.length) return rows;
@@ -1439,7 +1454,7 @@ const dashboard = h(async (req, res) => {
     const include12hReports = !rangeInfo.ms || rangeInfo.ms > 12 * 3600 * 1000;
 
     const [
-      vault, cnt, pd, pw, rec, deps, wds, bets, spBets, promos, users,
+      vault, cnt, pd, pw, rec, deps, rejDeps, wds, bets, spBets, promos, users,
       ggr, gs, gs12, spStats, retentionStats, reports12h, bonusM,
       userBetAgg, userTxAgg, rangeNewUsersRes
     ] = await Promise.all([
@@ -1449,6 +1464,7 @@ const dashboard = h(async (req, res) => {
       q(`SELECT * FROM transactions WHERE type='WITHDRAWAL' AND status='PENDING' ORDER BY created_at DESC LIMIT 200`),
       q(`SELECT * FROM transactions ORDER BY created_at DESC LIMIT 80`),
       q(`SELECT * FROM transactions WHERE type='DEPOSIT' ORDER BY created_at DESC LIMIT 150`),
+      q(`SELECT * FROM transactions WHERE type='DEPOSIT' AND status IN ('REJECTED','FAILED') ORDER BY created_at DESC LIMIT 100`),
       q(`SELECT * FROM transactions WHERE type='WITHDRAWAL' ORDER BY created_at DESC LIMIT 150`),
       q(`SELECT * FROM universal_bets WHERE status<>'IN_FLIGHT' AND created_at>=$1 ORDER BY created_at DESC LIMIT 200`, [cutoffDate]),
       q(`SELECT * FROM sports_bets WHERE created_at>=$1 ORDER BY created_at DESC LIMIT 80`, [cutoffDate]).catch(() => ({ rows: [] })),
@@ -1593,8 +1609,8 @@ const dashboard = h(async (req, res) => {
       .slice(0, 200);
 
     const [pwNamed, wdsNamed] = await Promise.all([
-      attachPlayerNames(pw.rows),
-      attachPlayerNames(wds.rows)
+      attachPlayerNames(pw.rows).then(rows => attachFirstDepositInfo(rows, pool)),
+      attachPlayerNames(wds.rows).then(rows => attachFirstDepositInfo(rows, pool))
     ]);
     return {
       success: true,
@@ -1618,7 +1634,7 @@ const dashboard = h(async (req, res) => {
       vault: { gross_profit: num(v.gross_profit), vault_balance: num(v.vault_balance), total_wagered: num(v.total_wagered), ggrToday: num(ggr.rows[0].d), ngrMonth: r2(num(ggr.rows[0].m) - num(bonusM.rows[0].s)), vaultBalance: num(v.vault_balance), totalWagered: num(v.total_wagered) },
       totalUsers: Number(cnt.rows[0].n), currentRtp: CONFIG.TARGET_RTP, currentCommission: CONFIG.AGENT_COMMISSION,
       pendingDeposits: pd.rows, pendingWithdrawals: pwNamed, completedHistory: rec.rows.filter(t => t.status !== 'PENDING'), recentTransactions: rec.rows,
-      usersList, users: usersList, dep: deps.rows.map(fmtTx), wd: wdsNamed.map(fmtTx),
+      usersList, users: usersList, dep: deps.rows.map(fmtTx), rejectedDeposits: rejDeps.rows.map(fmtTx), wd: wdsNamed.map(fmtTx),
       bets: mergedBets,
       promos: promos.rows.map(p => ({ c: p.code, code: p.code, d: `+${p.bonus_amount} ETB (${p.times_used}/${p.max_uses})`, on: p.is_active ? 1 : 0 })),
       gameStats,
@@ -1741,8 +1757,8 @@ app.get('/api/agent/withdrawals', agentAccess, h(async (req, res) => {
     pool.query(`SELECT * FROM transactions WHERE type='WITHDRAWAL' ORDER BY created_at DESC LIMIT 100`)
   ]);
   const [pwNamed, wdsNamed] = await Promise.all([
-    attachPlayerNames(pw.rows),
-    attachPlayerNames(wds.rows)
+    attachPlayerNames(pw.rows).then(rows => attachFirstDepositInfo(rows, pool)),
+    attachPlayerNames(wds.rows).then(rows => attachFirstDepositInfo(rows, pool))
   ]);
   const todayStr = new Date().toISOString().slice(0, 10);
   const pendingAmount = r2(pwNamed.reduce((s, t) => s + num(t.amount), 0));
@@ -1819,12 +1835,18 @@ app.post('/api/agent/approve-withdrawal', agentAccess, h(async (req, res) => {
   const txnId = String(req.body.txnId || '');
   const payoutRef = String(req.body.payoutRef || '').trim().toUpperCase().slice(0, 64);
   if (!txnId) throw new Biz('Transaction ID required');
-  const r = await pool.query(
-    `UPDATE transactions SET status='APPROVED',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3 AND type='WITHDRAWAL' AND status='PENDING' RETURNING user_id,amount,method,sender_account,recipient_name`,
-    [`Payout completed by ${req.actor}`, req.actor, txnId]
-  );
-  if (!r.rowCount) throw new Biz('Withdrawal already processed or not found');
-  const row = r.rows[0];
+  const row = await tx(async c => {
+    const cur = (await c.query(`SELECT user_id,amount,method,sender_account,recipient_name,status FROM transactions WHERE txn_id=$1 AND type='WITHDRAWAL' FOR UPDATE`, [txnId])).rows[0];
+    if (!cur || cur.status !== 'PENDING') throw new Biz('Withdrawal already processed or not found');
+    const fd = await checkUserFirstDeposit(c, cur.user_id);
+    if (!fd.ok) throw new Biz(ADMIN_NO_FIRST_DEP_MSG, 400, { code: 'NO_FIRST_DEPOSIT' });
+    const r = await c.query(
+      `UPDATE transactions SET status='APPROVED',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3 AND type='WITHDRAWAL' AND status='PENDING' RETURNING user_id,amount,method,sender_account,recipient_name`,
+      [`Payout completed by ${req.actor}`, req.actor, txnId]
+    );
+    if (!r.rowCount) throw new Biz('Withdrawal already processed or not found');
+    return r.rows[0];
+  });
   let matched = null;
   try {
     const customerName = await resolveWithdrawalCustomerName(row.user_id, req.body.customerName || req.body.name, row);
@@ -2275,13 +2297,41 @@ app.post('/api/admin/reject-deposit', admin, h(async (req, res) => {
   notify(r.rows[0].user_id, `Your deposit of ${fmt(r.rows[0].amount)} ETB was rejected.\nReason: ${reason}`);
   res.json({ success: true, message: `Deposit ${req.body.txnId} rejected` });
 }));
+app.post('/api/admin/re-review-deposit', admin, h(async (req, res) => {
+  const txnId = String(req.body.txnId || '').trim();
+  if (!txnId) throw new Biz('Transaction ID required');
+  const out = await tx(async c => {
+    const cur = (await c.query(`SELECT txn_id,status,remarks FROM transactions WHERE txn_id=$1 AND type='DEPOSIT' FOR UPDATE`, [txnId])).rows[0];
+    if (!cur) throw new Biz('Deposit not found', 404);
+    if (!['REJECTED', 'FAILED'].includes(String(cur.status || '').toUpperCase())) {
+      throw new Biz('Only REJECTED or FAILED deposits can be moved back for re-review');
+    }
+    const prevNote = String(cur.remarks || '').trim().slice(0, 120);
+    const note = `Re-review queued by ${req.actor}${prevNote ? ' | Prev: ' + prevNote : ''}`.slice(0, 200);
+    await c.query(
+      `UPDATE transactions SET status='PENDING',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3 AND type='DEPOSIT'`,
+      [note, req.actor, txnId]
+    );
+    return { txnId, prevStatus: cur.status };
+  });
+  cacheInvalidate('admin:dashboard');
+  alog(req, 're-review-deposit', `${txnId} (from ${out.prevStatus})`);
+  res.json({ success: true, message: `Deposit ${txnId} moved to Pending Deposits for manual review.` });
+}));
 app.post('/api/admin/approve-withdrawal', admin, h(async (req, res) => {
   const txnId = String(req.body.txnId || '');
   const payoutRef = String(req.body.payoutRef || '').trim().toUpperCase().slice(0, 64);
-  const r = await pool.query(`UPDATE transactions SET status='APPROVED',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3 AND type='WITHDRAWAL' AND status='PENDING' RETURNING user_id,amount,method,sender_account,recipient_name`,
-    [`Payout completed by ${req.actor}`, req.actor, txnId]);
-  if (!r.rowCount) throw new Biz('Withdrawal already processed or not found');
-  const row = r.rows[0];
+  if (!txnId) throw new Biz('Transaction ID required');
+  const row = await tx(async c => {
+    const cur = (await c.query(`SELECT user_id,amount,method,sender_account,recipient_name,status FROM transactions WHERE txn_id=$1 AND type='WITHDRAWAL' FOR UPDATE`, [txnId])).rows[0];
+    if (!cur || cur.status !== 'PENDING') throw new Biz('Withdrawal already processed or not found');
+    const fd = await checkUserFirstDeposit(c, cur.user_id);
+    if (!fd.ok) throw new Biz(ADMIN_NO_FIRST_DEP_MSG, 400, { code: 'NO_FIRST_DEPOSIT' });
+    const r = await c.query(`UPDATE transactions SET status='APPROVED',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3 AND type='WITHDRAWAL' AND status='PENDING' RETURNING user_id,amount,method,sender_account,recipient_name`,
+      [`Payout completed by ${req.actor}`, req.actor, txnId]);
+    if (!r.rowCount) throw new Biz('Withdrawal already processed or not found');
+    return r.rows[0];
+  });
   let matched = null;
   try {
     const customerName = await resolveWithdrawalCustomerName(row.user_id, req.body.customerName || req.body.name, row);

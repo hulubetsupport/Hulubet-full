@@ -230,15 +230,22 @@ let PIN = '', ACTOR = 'Admin', ROLE = 'admin';
 let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null;
 let page = 'Overview', prev = { d: 0, w: 0 };
 let adminRange = 'all', userListQ = '', selectedBetUser = 'ALL', betListQ = '';
-let wdFilterQ = '', wdFilterMethod = 'ALL', depFilterQ = '', depFilterMethod = 'ALL', userStatusFilter = 'ALL', betGameFilter = 'ALL', auditFilterQ = '', smsFilterQ = '';
+let wdFilterQ = '', wdFilterMethod = 'ALL', depFilterQ = '', depFilterMethod = 'ALL', depStatusFilter = 'ALL', rejDepFilterQ = '', userStatusFilter = 'ALL', betGameFilter = 'ALL', auditFilterQ = '', smsFilterQ = '';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const etb = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ETB';
 const ago = ts => { const s = (Date.now() - new Date(ts)) / 1000; return s < 60 ? 'now' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : Math.floor(s / 86400) + 'd'; };
-const BC = { approved: 'ok', active: 'ok', won: 'ok', verified: 'ok', yes: 'ok', pending: 'wa', suspended: 'wa', rejected: 'no', banned: 'no', lost: 'no', no: 'm' };
+const fmtTime = ts => {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString([], { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+};
+const BC = { approved: 'ok', active: 'ok', won: 'ok', verified: 'ok', yes: 'ok', pending: 'wa', failed: 'wa', suspended: 'wa', rejected: 'no', banned: 'no', lost: 'no', no: 'm' };
 const badge = (t, c) => `<span class="b ${c || BC[String(t).toLowerCase()] || ''}">${esc(t)}</span>`;
 const btn = (l, act, data = {}, c = '') => `<button type="button" class="a ${c}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${l}</button>`;
+const btnDis = (l, title = '') => `<button type="button" class="a m" disabled title="${esc(title)}">${l}</button>`;
 const tbl = (h, r) => `<div class="tw"><table><tr class="h">${h.map(x => `<th>${x}</th>`).join('')}</tr>${r.map(x => `<tr>${x.map((c, j) => `<td data-l="${h[j]}">${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
 const empty = t => `<p class="k">${t}</p>`;
 
@@ -501,7 +508,11 @@ const ACT = {
   copy: d => { try { navigator.clipboard.writeText(d.v); toast('Copied ' + d.v); } catch (_) { toast(d.v); } },
   depOk: d => ask('Approve deposit ' + d.id, [{ k: 'ref', label: 'Telebirr / CBE reference (reused ref is blocked)', value: d.ref }], v => act('/api/admin/approve-deposit', { txnId: d.id, bankRef: v.ref }), 'Approve & credit'),
   depNo: d => ask('Reject deposit ' + d.id, [{ k: 'reason', label: 'Reason (sent to the player)', value: 'Payment not received' }], v => act('/api/admin/reject-deposit', { txnId: d.id, reason: v.reason }), 'Reject'),
+  depRereview: d => sure('Move deposit ' + d.id + ' to Pending?', `This moves ${d.amt || ''} (${d.st || 'REJECTED'}) back to Pending Deposits for manual admin review. No balance is credited automatically.`, () => act('/api/admin/re-review-deposit', { txnId: d.id })),
   wdOk: d => {
+    if (d.hasdep !== '1') {
+      return toast('Flagged: User has no completed first deposit — cannot approve withdrawal.', true);
+    }
     const ep = ROLE === 'agent' ? '/api/agent/approve-withdrawal' : '/api/admin/approve-withdrawal';
     ask('Mark ' + d.id + ' as PAID?', [
       { k: 'customerName', label: 'Recipient Customer Name (full or first name, 1–2 typo tolerance)', value: d.pname || '', ph: 'e.g. Abdrohman Mohamed' },
@@ -511,12 +522,16 @@ const ACT = {
   checkWdSms: async (d) => {
     const checkEp = ROLE === 'agent' ? '/api/agent/check-withdrawal-sms' : '/api/admin/check-withdrawal-sms';
     const approveEp = ROLE === 'agent' ? '/api/agent/approve-withdrawal' : '/api/admin/approve-withdrawal';
+    const hasDep = d.hasdep === '1';
     const r = await call(checkEp, 'POST', { txnId: d.id, customerName: d.pname || '', payoutRef: d.ref || '', smsRef: d.ref || '' });
     const g = r?.preview || r?.gateway;
     if (!r?.success || !g) return toast(r?.message || 'SMS check failed', true);
     const st = g.status || 'Not_Found';
     const found = st === 'Found';
     const stBadge = found ? badge('Found · Ready to Lock', 'ok') : badge(st, st === 'AlreadyUsed' ? 'wa' : 'no');
+    const flagWarn = !hasDep
+      ? `<div style="background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.4);color:var(--rd);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:12px;font-weight:700">🚩 Flagged: User has no completed first deposit — cannot approve withdrawal.</div>`
+      : '';
     const detailHtml = found
       ? `<div class="li"><span>Bank / Ref</span><span><b>${esc(g.bank || d.m)}</b> · <code>${esc(g.ref || '—')}</code></span></div>
          <div class="li"><span>Amount</span><b>${etb(g.amount || 0)}</b></div>
@@ -524,6 +539,7 @@ const ACT = {
          <div class="li"><span>Agent / Match Mode</span><span>${esc(g.agent || g.agentName || 'Owner')} · <span class="k">${esc(g.matchMode || 'auto')}</span></span></div>`
       : `<p class="k" style="margin:6px 0">No matching <b>Sent_Locked</b> SMS found yet${g.message ? ` (${esc(g.message)})` : ''}. Try adjusting the customer name or entering the bank Ref to re-check (read-only).</p>`;
     $('#mb').innerHTML = `<h2>Withdrawal SMS Preview · ${esc(d.id)}</h2>
+      ${flagWarn}
       <div class="li"><span>Gateway Status</span>${stBadge}</div>
       ${detailHtml}
       <label class="k" style="margin-top:8px;display:block">Customer Name (re-check)</label>
@@ -532,12 +548,12 @@ const ACT = {
       <input id="chk_ref" value="${esc(d.ref || g.ref || '')}" placeholder="e.g. DKO3L700HN or FT...">
       <div class="row" style="margin-top:10px">
         <button type="button" class="a m" id="chkRe">Re-check</button>
-        ${found ? `<button type="button" class="a g2" id="chkLock">Lock &amp; Confirm Paid</button>` : ''}
+        ${found && hasDep ? `<button type="button" class="a g2" id="chkLock">Lock &amp; Confirm Paid</button>` : ''}
         <button type="button" class="a m" onclick="closeM()">Close</button>
       </div>`;
     $('#md').style.display = 'flex';
     $('#chkRe').onclick = () => ACT.checkWdSms({ ...d, pname: $('#chk_name').value.trim(), ref: $('#chk_ref').value.trim() });
-    if (found && $('#chkLock')) {
+    if (found && hasDep && $('#chkLock')) {
       $('#chkLock').onclick = () => {
         const cn = $('#chk_name').value.trim(), rf = $('#chk_ref').value.trim() || g.ref || '';
         closeM();
@@ -861,11 +877,20 @@ function renderCashflowSvg(ggr, ngr, pwAmt) {
   return `<svg viewBox="0 0 240 122" style="width:100%;max-height:150px;display:block;color:var(--tx)">${bars}</svg>`;
 }
 
+function formatFirstDepositCell(t) {
+  if (!t?.hasFirstDeposit) {
+    return badge('🚩 NO FIRST DEPOSIT', 'no') + `<div class="k" style="color:var(--rd);font-size:11px">Blocked until 1st deposit</div>`;
+  }
+  const amtTxt = t.firstDepositAmount != null ? etb(t.firstDepositAmount) : 'Completed';
+  const meta = [t.firstDepositMethod, t.firstDepositAt ? fmtTime(t.firstDepositAt) : '', t.firstDepositRef || t.firstDepositTxnId].filter(Boolean).join(' · ');
+  return badge('✓ ' + amtTxt, 'ok') + (meta ? `<div class="k" style="font-size:11px;margin-top:2px">${esc(meta)}</div>` : '');
+}
+
 function renderPendingWithdrawalsBlock(list) {
   const q = wdFilterQ.toLowerCase();
   const filtered = (list || []).filter(t => {
     if (wdFilterMethod !== 'ALL' && t.method !== wdFilterMethod) return false;
-    if (q && ![t.txn_id, t.playerName, t.username, t.user_id, t.sender_account].some(v => String(v || '').toLowerCase().includes(q))) return false;
+    if (q && ![t.txn_id, t.playerName, t.username, t.user_id, t.sender_account, t.firstDepositRef].some(v => String(v || '').toLowerCase().includes(q))) return false;
     return true;
   });
   return `<div class="toolbar">
@@ -880,21 +905,27 @@ function renderPendingWithdrawalsBlock(list) {
         ${btn('Export CSV', 'exportWithdrawals', {}, 'm')}
       </div>
     </div>
-    <p class="k" style="margin-top:0">Send the payout to the player's account first, check outgoing SMS if needed, then press <b>Paid</b>. Rejecting refunds their balance atomically.</p>
-    ${filtered.length ? tbl(['ID', 'First Name / Player', 'Method', 'Amount', 'Send To', 'Review', 'Age', 'Action'], filtered.map(t => {
+    <p class="k" style="margin-top:0">First deposit status is checked for every request. Requests with <b>NO FIRST DEPOSIT</b> are flagged and blocked from approval. Rejecting refunds balance atomically.</p>
+    ${filtered.length ? tbl(['ID', 'First Name / Player', 'First Deposit', 'Method', 'Amount', 'Send To', 'Review', 'Age', 'Action'], filtered.map(t => {
       const rv = (t.remarks || '').split('REVIEW:')[1];
       const pname = t.recipient_name || t.recipientName || t.playerName || t.username || t.user_id || '';
       const pDisp = pname + (t.username && pname !== t.username ? ` (@${t.username})` : '');
+      const hasDep = Boolean(t.hasFirstDeposit);
+      const revHtml = (!hasDep ? badge('🚩 FLAGGED · NO 1ST DEP', 'no') + ' ' : '') + (rv ? badge('⚠ ' + rv.trim(), 'wa') : (hasDep ? badge('normal', 'ok') : ''));
+      const paidBtn = hasDep
+        ? btn('Paid', 'wdOk', { id: t.txn_id, amt: etb(t.amount), acc: t.sender_account, m: t.method, pname, hasdep: '1' }, 'g2')
+        : btnDis('Paid (Blocked)', 'Flagged: User has no completed first deposit — cannot approve');
       return [
         `<span class="mono">${esc(t.txn_id)}</span>`,
         `<b>${esc(pDisp)}</b>`,
+        formatFirstDepositCell(t),
         badge(t.method, t.method === 'CBE' ? 'in' : 'pu'),
         '<b>' + etb(t.amount) + '</b>',
         `<code>${esc(t.sender_account)}</code> ` + btn('Copy', 'copy', { v: t.sender_account }, 'm'),
-        rv ? badge('⚠ ' + rv.trim(), 'wa') : badge('normal', 'ok'),
+        revHtml,
         ago(t.created_at),
-        btn('Check SMS', 'checkWdSms', { id: t.txn_id, amt: etb(t.amount), acc: t.sender_account, m: t.method, pname }, 'm') +
-        btn('Paid', 'wdOk', { id: t.txn_id, amt: etb(t.amount), acc: t.sender_account, m: t.method, pname }, 'g2') +
+        btn('Check SMS', 'checkWdSms', { id: t.txn_id, amt: etb(t.amount), acc: t.sender_account, m: t.method, pname, hasdep: hasDep ? '1' : '0' }, 'm') +
+        paidBtn +
         btn('Reject', 'wdNo', { id: t.txn_id }, 'r')
       ];
     })) : empty('No pending withdrawals 🎉')}`;
@@ -1013,6 +1044,19 @@ const V = {
       if (q && ![t.txn_id, t.username, t.user_id, t.bank_txn_id].some(v => String(v || '').toLowerCase().includes(q))) return false;
       return true;
     });
+    const recDeps = (D.dep || []).filter(t => {
+      if (depFilterMethod !== 'ALL' && t.m !== depFilterMethod) return false;
+      if (depStatusFilter === 'VERIFIED' && !(t.st === 'approved' && t.bankRef)) return false;
+      if (depStatusFilter !== 'ALL' && depStatusFilter !== 'VERIFIED' && t.st !== depStatusFilter) return false;
+      if (q && ![t.id, t.u, t.uid, t.bankRef, t.remarks].some(v => String(v || '').toLowerCase().includes(q))) return false;
+      return true;
+    });
+    const rq = rejDepFilterQ.toLowerCase();
+    const rejList = (D.rejectedDeposits || []).filter(t => {
+      if (depFilterMethod !== 'ALL' && t.m !== depFilterMethod) return false;
+      if (rq && ![t.id, t.u, t.uid, t.bankRef, t.remarks, t.st].some(v => String(v || '').toLowerCase().includes(rq))) return false;
+      return true;
+    });
     const fdbMin = D.settings.firstDepBonusMin ?? 300, fdbPct = D.settings.firstDepBonusPct ?? 20;
     return `<div class="c">
       <div class="toolbar">
@@ -1046,7 +1090,67 @@ const V = {
         ];
       })) : empty('No pending deposits 🎉')}
     </div>
-    <div class="c"><h2>Recent Deposits</h2>${tbl(['ID', 'Player', 'Method', 'Agent / Acc', 'Amount', 'Status', 'Age'], D.dep.slice(0, 40).map(t => [`<span class="mono">${esc(t.id)}</span>`, esc(t.u), esc(t.m), esc(t.agent || 'Owner') + (t.targetAcc ? ` · ${esc(t.targetAcc)}` : ''), etb(t.amt), badge(t.st), ago(t.at)]))}</div>`;
+    <div class="c">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0">Verified &amp; Recent Deposits (${recDeps.length})</h2>
+          <span class="k">Shows bank transaction number (FT / Telebirr ID), user, amount, time, and verification status.</span>
+        </div>
+        <div class="row">
+          <select onchange="depStatusFilter=this.value;R()">
+            <option value="ALL" ${depStatusFilter==='ALL'?'selected':''}>All Statuses</option>
+            <option value="VERIFIED" ${depStatusFilter==='VERIFIED'?'selected':''}>Verified (With Ref)</option>
+            <option value="approved" ${depStatusFilter==='approved'?'selected':''}>Approved</option>
+            <option value="pending" ${depStatusFilter==='pending'?'selected':''}>Pending</option>
+            <option value="rejected" ${depStatusFilter==='rejected'?'selected':''}>Rejected</option>
+            <option value="failed" ${depStatusFilter==='failed'?'selected':''}>Failed (Auto-Verify)</option>
+          </select>
+        </div>
+      </div>
+      ${recDeps.length ? tbl(['Txn No / Ref', 'ID', 'User', 'Method', 'Amount', 'Time', 'Status'], recDeps.slice(0, 60).map(t => {
+        const refHtml = t.bankRef
+          ? `<code>${esc(t.bankRef)}</code> ` + btn('Copy', 'copy', { v: t.bankRef }, 'm')
+          : '<span class="k">—</span>';
+        const stBadge = t.st === 'approved' && t.bankRef
+          ? badge('verified', 'ok')
+          : badge(t.st === 'failed' ? 'FAILED (Auto-Verify)' : t.st, BC[t.st]);
+        return [
+          refHtml,
+          `<span class="mono">${esc(t.id)}</span>`,
+          `${esc(t.u)} <span class="k">(${esc(t.uid)})</span>`,
+          `${esc(t.m)} · <span class="k">${esc(t.agent || 'Owner')}</span>`,
+          '<b>' + etb(t.amt) + '</b>',
+          `${esc(fmtTime(t.at))} <span class="k">(${ago(t.at)})</span>`,
+          stBadge
+        ];
+      })) : empty('No matching deposits')}
+    </div>
+    <div class="c">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0">Rejected &amp; Failed Deposits Review (${rejList.length})</h2>
+          <span class="k">Includes manually <b>REJECTED</b> and auto-verify <b>FAILED</b> deposits. <b>Re-review</b> moves an entry back to Pending for manual check (no auto-credit).</span>
+        </div>
+        <div class="row">
+          <input placeholder="Filter rejected ID, user, ref, reason…" value="${esc(rejDepFilterQ)}" oninput="rejDepFilterQ=this.value;R()">
+        </div>
+      </div>
+      ${rejList.length ? tbl(['ID', 'User', 'Method / Ref', 'Amount', 'Status', 'Reason', 'Time', 'Action'], rejList.slice(0, 60).map(t => {
+        const isFailed = t.st === 'failed';
+        const stLabel = isFailed ? badge('FAILED (Auto-Verify)', 'wa') : badge('REJECTED', 'no');
+        const refTxt = t.bankRef ? ` · <code>${esc(t.bankRef)}</code>` : '';
+        return [
+          `<span class="mono">${esc(t.id)}</span>`,
+          `${esc(t.u)} <span class="k">(${esc(t.uid)})</span>`,
+          `${esc(t.m)}${refTxt}`,
+          '<b>' + etb(t.amt) + '</b>',
+          stLabel,
+          `<span class="k" style="color:var(--tx)">${esc(t.remarks || 'No reason recorded')}</span>`,
+          `${esc(fmtTime(t.at))} <span class="k">(${ago(t.at)})</span>`,
+          btn('Re-review', 'depRereview', { id: t.id, st: isFailed ? 'FAILED' : 'REJECTED', amt: etb(t.amt) }, 'am')
+        ];
+      })) : empty('No rejected or failed deposits 🎉')}
+    </div>`;
   },
   Withdrawals() {
     const rec = D.wd.filter(t => {
@@ -1056,8 +1160,8 @@ const V = {
       return true;
     });
     return `<div class="c">${renderPendingWithdrawalsBlock(D.pendingWithdrawals)}</div>
-    <div class="c"><h2>Recent Withdrawals</h2>${tbl(['ID', 'First Name / Player', 'Method', 'Amount', 'Account', 'Payout Verification', 'Status', 'Age'], rec.slice(0, 40).map(t => [
-      `<span class="mono">${esc(t.id)}</span>`, esc(t.recipientName || t.playerName || t.u), esc(t.m), etb(t.amt), `<code>${esc(t.acc || '—')}</code>`,
+    <div class="c"><h2>Recent Withdrawals</h2>${tbl(['ID', 'First Name / Player', 'First Deposit', 'Method', 'Amount', 'Account', 'Payout Verification', 'Status', 'Age'], rec.slice(0, 40).map(t => [
+      `<span class="mono">${esc(t.id)}</span>`, esc(t.recipientName || t.playerName || t.u), formatFirstDepositCell(t), esc(t.m), etb(t.amt), `<code>${esc(t.acc || '—')}</code>`,
       t.payoutVerified ? badge('SMS ✓ ' + (t.payoutRef || ''), 'ok') + ` <span class="k">${esc(t.agent || t.processedBy || '')}</span>` : (t.payoutRef ? badge(t.payoutRef, 'in') : badge(t.processedBy || 'Manual', 'wa')),
       badge(t.st), ago(t.at)
     ]))}</div>`;
