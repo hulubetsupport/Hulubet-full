@@ -6,19 +6,13 @@
   <title>Hulu Bet · Command Center 2026</title>
   <style>
     :root{
-      --bg:#080c12;--bg2:#0e141e;--card:#131b27;--card2:#192333;--tx:#edf2f7;--mu:#8a99ad;
-      --bd:#222e40;--bd2:#2e3d54;--ac:#10b981;--ac2:#059669;--rd:#ef4444;--am:#f59e0b;
-      --bl:#3b82f6;--cy:#06b6d4;--pu:#8b5cf6;--sh:0 12px 32px rgba(0,0,0,.38);--r:14px
-    }
-    @media(prefers-color-scheme:light){
-      :root{
-        --bg:#f1f5f9;--bg2:#e2e8f0;--card:#ffffff;--card2:#f8fafc;--tx:#0f172a;--mu:#64748b;
-        --bd:#e2e8f0;--bd2:#cbd5e1;--ac:#059669;--ac2:#047857;--rd:#dc2626;--am:#d97706;
-        --bl:#2563eb;--cy:#0891b2;--pu:#7c3aed;--sh:0 8px 24px rgba(15,23,42,.08)
-      }
+      color-scheme:dark;
+      --bg:#070b11;--bg2:#0d131d;--card:#121a26;--card2:#182232;--tx:#edf2f7;--mu:#8a99ad;
+      --bd:#202c3d;--bd2:#2d3d54;--ac:#10b981;--ac2:#059669;--rd:#ef4444;--am:#f59e0b;
+      --bl:#3b82f6;--cy:#06b6d4;--pu:#8b5cf6;--sh:0 12px 32px rgba(0,0,0,.45);--r:14px
     }
     *{box-sizing:border-box}
-    body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 'Inter',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+    body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 'Plus Jakarta Sans','DM Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
     .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
     .tabular{font-variant-numeric:tabular-nums}
 
@@ -46,11 +40,10 @@
 
     /* App Shell */
     .shell{display:none;min-height:100vh}
-    .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 16px;background:rgba(19,27,39,.88);backdrop-filter:blur(14px);border-bottom:1px solid var(--bd)}
-    @media(prefers-color-scheme:light){.topbar{background:rgba(255,255,255,.9)}}
-    .topbar h1{font-size:16px;font-weight:800;margin:0;flex:1;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .layout{display:flex;min-height:calc(100vh - 54px)}
-    .sidebar{display:none;width:240px;flex-shrink:0;background:var(--card);border-right:1px solid var(--bd);padding:14px 10px;flex-direction:column;gap:4px;position:sticky;top:54px;height:calc(100vh - 54px);overflow-y:auto}
+    .topbar{position:sticky;top:0;z-index:25;display:flex;align-items:center;gap:8px;min-height:50px;padding:7px 12px;background:rgba(13,19,29,.92);backdrop-filter:blur(14px);border-bottom:1px solid var(--bd)}
+    .topbar h1{font-size:15px;font-weight:800;margin:0;flex:1;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .layout{display:flex;min-height:calc(100vh - 50px)}
+    .sidebar{display:none;width:240px;flex-shrink:0;background:var(--card);border-right:1px solid var(--bd);padding:14px 10px;flex-direction:column;gap:4px;position:sticky;top:50px;height:calc(100vh - 50px);overflow-y:auto}
     .side-btn{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border:0;border-radius:11px;background:transparent;color:var(--mu);font-size:13px;font-weight:600;cursor:pointer;text-align:left;transition:.15s}
     .side-btn:hover{background:var(--card2);color:var(--tx)}
     .side-btn.on{background:rgba(16,185,129,.14);color:var(--ac);font-weight:800;border:1px solid rgba(16,185,129,.28)}
@@ -128,6 +121,73 @@
     #md>div{background:var(--card);border:1px solid var(--bd2);border-radius:16px;padding:18px;width:100%;max-width:440px;max-height:90vh;overflow:auto;box-shadow:var(--sh)}
     #ts{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:var(--ac);color:#fff;padding:10px 18px;border-radius:999px;display:none;z-index:50;max-width:92%;text-align:center;font-weight:700;font-size:13px;box-shadow:var(--sh)}
     #ts.err{background:var(--rd)}
+
+    /* Cashier Mobile-First Sticky Summary + Compact 2-Line Expandable Rows */
+    .cw-sticky{position:sticky;top:50px;z-index:20;margin:-16px -16px 12px;padding:8px 12px;background:rgba(11,16,24,.95);backdrop-filter:blur(14px);border-bottom:1px solid var(--bd);display:grid;gap:6px}
+    @media(min-width:960px){.cw-sticky{margin:-20px -24px 14px;padding:10px 24px}}
+    .cw-top{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap}
+    .cw-chips{display:inline-flex;align-items:center;gap:2px;padding:2px;background:var(--bg2);border:1px solid var(--bd);border-radius:10px;order:1}
+    .cw-chip{border:0;background:transparent;color:var(--mu);padding:4px 9px;min-height:28px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+    .cw-chip.on{background:var(--ac);color:#04130b;font-weight:800}
+    .cw-util{display:flex;align-items:center;gap:5px;flex-shrink:0;order:2}
+    .cw-util button.a{margin:0;min-height:32px;padding:5px 9px;font-size:11.5px;white-space:nowrap}
+    .cw-kpis{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;font-variant-numeric:tabular-nums;order:3;flex-basis:100%}
+    @media(min-width:860px){.cw-kpis{order:2;flex-basis:auto;margin-left:auto}.cw-util{order:3}}
+    .cw-kpi{display:inline-flex;align-items:baseline;gap:4px;color:var(--mu);white-space:nowrap}
+    .cw-kpi b{color:var(--tx);font-weight:800;font-size:12.5px}
+    .cw-kpi.dep b{color:var(--ac)}
+    .cw-kpi.wd b{color:var(--cy)}
+    .cw-kpi.pend b{color:var(--am)}
+    .cw-tabrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .cw-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;background:var(--bg2);border:1px solid var(--bd);border-radius:11px;width:100%;max-width:440px}
+    .cw-tab{border:0;background:transparent;color:var(--mu);padding:5px 10px;min-height:34px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;transition:background .15s,color .15s}
+    .cw-tab.on{background:var(--card2);color:var(--tx);border:1px solid var(--bd2)}
+    .cw-tab-cnt{font-variant-numeric:tabular-nums;font-size:11px;font-weight:800;color:var(--am)}
+    .cw-tab.on .cw-tab-cnt{color:var(--ac)}
+
+    .cw-filters{display:grid;gap:7px;margin-bottom:10px}
+    .cw-search-row{display:flex;gap:7px;align-items:center}
+    .cw-search-row input{margin:0;min-height:40px;padding:8px 11px;font-size:13.5px;background:var(--card)}
+    .cw-selects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .cw-selects select{margin:0;min-height:38px;padding:7px 8px;font-size:12px;background:var(--card)}
+    @media(min-width:760px){
+      .cw-filters{grid-template-columns:1.2fr 1.8fr;align-items:center}
+    }
+
+    .tx-meta-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px;font-size:12px;color:var(--mu)}
+    .tx-list{background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden}
+    .tx-row{border-bottom:1px solid var(--bd);transition:background .14s}
+    .tx-row:last-child{border-bottom:0}
+    .tx-row.open{background:var(--bg2)}
+    .tx-head{width:100%;border:0;background:transparent;color:inherit;text-align:left;padding:10px 12px;min-height:58px;cursor:pointer;display:grid;gap:4px;font:inherit}
+    .tx-head:active{background:rgba(255,255,255,.03)}
+    .tx-l1,.tx-l2{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+    .tx-title-wrap{display:flex;align-items:center;gap:6px;min-width:0;flex:1;overflow:hidden}
+    .tx-name{font-weight:700;font-size:13.5px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .tx-method{font-size:11px;font-weight:700;color:var(--cy);flex-shrink:0}
+    .tx-method.cbe{color:var(--bl)}
+    .tx-amt{font-weight:800;font-size:13.5px;font-variant-numeric:tabular-nums;color:var(--tx);white-space:nowrap;flex-shrink:0}
+    .tx-sub{font-size:11.5px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;font-variant-numeric:tabular-nums}
+    .tx-stat-wrap{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;font-size:11.5px;font-weight:700;white-space:nowrap}
+    .tx-stat{font-size:11.5px;font-weight:700}
+    .tx-stat.pending{color:var(--am)}
+    .tx-stat.approved,.tx-stat.verified{color:var(--ac)}
+    .tx-stat.rejected,.tx-stat.failed{color:var(--rd)}
+    .tx-chev{color:var(--mu);font-size:11px;transition:transform .16s}
+    .tx-row.open .tx-chev{transform:rotate(180deg);color:var(--tx)}
+    .tx-high{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:6px;background:rgba(239,68,68,.2);border:1px solid rgba(239,68,68,.45);color:#fca5a5;font-size:10.5px;font-weight:800;white-space:nowrap;flex-shrink:0}
+    .tx-flag{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:6px;background:rgba(239,68,68,.16);color:var(--rd);font-size:10.5px;font-weight:800;white-space:nowrap;flex-shrink:0}
+    .tx-bonus-tag{font-size:10.5px;font-weight:800;color:#c4b5fd;white-space:nowrap;flex-shrink:0}
+
+    .tx-exp{padding:0 12px 12px;border-top:1px dashed var(--bd)}
+    .tx-kv{display:grid;grid-template-columns:1fr;gap:6px;padding:9px 0}
+    @media(min-width:720px){.tx-kv{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}}
+    .tx-kv-item{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:12px;border-bottom:1px solid rgba(255,255,255,.04);padding-bottom:4px}
+    .tx-kv-k{color:var(--mu);font-size:11.5px;flex-shrink:0}
+    .tx-kv-v{text-align:right;word-break:break-word;font-variant-numeric:tabular-nums}
+    .tx-acts{display:flex;flex-wrap:wrap;gap:6px;padding-top:4px}
+    .tx-acts button.a{margin:0;min-height:40px;padding:8px 12px;font-size:12.5px;flex:1 1 auto;justify-content:center}
+    @media(min-width:640px){.tx-acts button.a{flex:0 0 auto}}
 
     @media(max-width:700px){
       table{min-width:0}
@@ -230,7 +290,11 @@ let PIN = '', ACTOR = 'Admin', ROLE = 'admin';
 let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null;
 let page = 'Overview', prev = { d: 0, w: 0 };
 let adminRange = 'all', userListQ = '', selectedBetUser = 'ALL', betListQ = '';
-let wdFilterQ = '', wdFilterMethod = 'ALL', depFilterQ = '', depFilterMethod = 'ALL', depStatusFilter = 'ALL', rejDepFilterQ = '', userStatusFilter = 'ALL', betGameFilter = 'ALL', auditFilterQ = '', smsFilterQ = '';
+let wdFilterQ = '', wdFilterMethod = 'ALL', wdStatusFilter = 'ALL', wdSortBy = 'pending_first';
+let depFilterQ = '', depFilterMethod = 'ALL', depStatusFilter = 'ALL', depSortBy = 'pending_first', rejDepFilterQ = '';
+let txWindow = '24h';
+const expandedTxIds = new Set();
+let userStatusFilter = 'ALL', betGameFilter = 'ALL', auditFilterQ = '', smsFilterQ = '';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -499,6 +563,8 @@ const ACT = {
   logout,
   navGo: d => go(d.page),
   setRange: d => { adminRange = d.r || 'all'; load(); },
+  setTxWindow: d => { txWindow = d.w || '24h'; refreshCashierView(); },
+  switchCashierTab: d => { if (d.tab) go(d.tab); },
   focusUserBets: d => {
     selectedBetUser = d.uid || 'ALL';
     R();
@@ -722,8 +788,18 @@ const ACT = {
   ], v => act('/api/admin/match-withdrawal-sms', { txnId: d.id, smsRef: v.smsRef || '', customerName: v.customerName || '' }), 'Match & Lock SMS')
 };
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-act]');
-  if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset);
+  const actBtn = e.target.closest('[data-act]');
+  if (actBtn && ACT[actBtn.dataset.act]) {
+    ACT[actBtn.dataset.act](actBtn.dataset);
+    return;
+  }
+  const rowBtn = e.target.closest('[data-toggle-tx]');
+  if (rowBtn) {
+    const id = rowBtn.dataset.toggleTx;
+    if (expandedTxIds.has(id)) expandedTxIds.delete(id);
+    else expandedTxIds.add(id);
+    refreshCashierView();
+  }
 });
 
 let st;
@@ -886,82 +962,400 @@ function formatFirstDepositCell(t) {
   return badge('✓ ' + amtTxt, 'ok') + (meta ? `<div class="k" style="font-size:11px;margin-top:2px">${esc(meta)}</div>` : '');
 }
 
-function renderPendingWithdrawalsBlock(list) {
-  const q = wdFilterQ.toLowerCase();
-  const filtered = (list || []).filter(t => {
-    if (wdFilterMethod !== 'ALL' && t.method !== wdFilterMethod) return false;
-    if (q && ![t.txn_id, t.playerName, t.username, t.user_id, t.sender_account, t.firstDepositRef].some(v => String(v || '').toLowerCase().includes(q))) return false;
+function isHighWithdrawal(t) {
+  if (!t || !t.hasFirstDeposit) return false;
+  const amt = Number(t.amt ?? t.amount ?? 0);
+  const fd = Number(t.firstDepositAmount ?? 0);
+  if (!(fd > 0 && amt > 0)) return false;
+  return amt >= fd * 3 || (amt >= fd * 2 && (amt - fd) >= 500);
+}
+
+function normalizeWithdrawals() {
+  const map = new Map();
+  const put = (raw, fromPending) => {
+    const id = String(raw.txn_id || raw.id || '').trim();
+    if (!id) return;
+    const prevItem = map.get(id) || {};
+    const pname = raw.recipient_name || raw.recipientName || raw.playerName || prevItem.pname || raw.username || raw.u || raw.user_id || raw.uid || '';
+    const st = String(fromPending ? 'pending' : (raw.status || raw.st || prevItem.st || 'pending')).toLowerCase();
+    map.set(id, {
+      ...prevItem,
+      id,
+      uid: String(raw.user_id || raw.uid || prevItem.uid || ''),
+      u: raw.username || raw.u || prevItem.u || raw.user_id || raw.uid || '',
+      pname,
+      m: raw.method || raw.m || prevItem.m || 'Telebirr',
+      amt: Number(raw.amount ?? raw.amt ?? prevItem.amt ?? 0),
+      acc: raw.sender_account || raw.acc || prevItem.acc || '',
+      st,
+      remarks: raw.remarks || prevItem.remarks || '',
+      agent: raw.agent_assigned || raw.agent || prevItem.agent || '',
+      payoutRef: raw.payout_ref || raw.payoutRef || prevItem.payoutRef || '',
+      payoutVerified: Boolean(raw.payout_verified ?? raw.payoutVerified ?? prevItem.payoutVerified),
+      processedBy: raw.processed_by || raw.processedBy || prevItem.processedBy || '',
+      at: raw.created_at || raw.at || prevItem.at || '',
+      hasFirstDeposit: raw.hasFirstDeposit !== undefined ? Boolean(raw.hasFirstDeposit) : prevItem.hasFirstDeposit,
+      firstDepositAmount: raw.firstDepositAmount !== undefined ? raw.firstDepositAmount : prevItem.firstDepositAmount,
+      firstDepositAt: raw.firstDepositAt || prevItem.firstDepositAt || null,
+      firstDepositRef: raw.firstDepositRef || prevItem.firstDepositRef || '',
+      firstDepositMethod: raw.firstDepositMethod || prevItem.firstDepositMethod || '',
+      firstDepositTxnId: raw.firstDepositTxnId || prevItem.firstDepositTxnId || ''
+    });
+  };
+  if (ROLE === 'agent') {
+    (AG?.recentWithdrawals || []).forEach(r => put(r, false));
+    (AG?.pendingWithdrawals || []).forEach(r => put(r, true));
+  } else {
+    (D?.wd || []).forEach(r => put(r, false));
+    (D?.pendingWithdrawals || []).forEach(r => put(r, true));
+  }
+  return [...map.values()];
+}
+
+function normalizeDeposits() {
+  const map = new Map();
+  const put = (raw, forceSt) => {
+    const id = String(raw.txn_id || raw.id || '').trim();
+    if (!id) return;
+    const prevItem = map.get(id) || {};
+    const st = String(forceSt || raw.status || raw.st || prevItem.st || 'pending').toLowerCase();
+    map.set(id, {
+      ...prevItem,
+      id,
+      uid: String(raw.user_id || raw.uid || prevItem.uid || ''),
+      u: raw.username || raw.u || prevItem.u || raw.user_id || raw.uid || '',
+      pname: raw.full_name || raw.playerName || raw.username || raw.u || prevItem.pname || raw.user_id || raw.uid || '',
+      m: raw.method || raw.m || prevItem.m || 'Telebirr',
+      amt: Number(raw.amount ?? raw.amt ?? prevItem.amt ?? 0),
+      st,
+      bankRef: raw.bank_txn_id || raw.bankRef || prevItem.bankRef || '',
+      remarks: raw.remarks || prevItem.remarks || '',
+      agent: raw.agent_assigned || raw.agent || prevItem.agent || 'Owner',
+      targetAcc: raw.target_account_name || raw.targetAcc || prevItem.targetAcc || '',
+      at: raw.created_at || raw.at || prevItem.at || ''
+    });
+  };
+  (D?.dep || []).forEach(r => put(r));
+  (D?.rejectedDeposits || []).forEach(r => put(r));
+  (D?.pendingDeposits || []).forEach(r => put(r, 'pending'));
+  return [...map.values()];
+}
+
+function getWindowMs(winKey) {
+  if (winKey === '12h') return 12 * 3600 * 1000;
+  if (winKey === '3d') return 72 * 3600 * 1000;
+  return 24 * 3600 * 1000;
+}
+
+function computeCashierSummary(wdAll, depAll) {
+  const cutoff = Date.now() - getWindowMs(txWindow);
+  const inWin = ts => {
+    if (!ts) return false;
+    const t = new Date(ts).getTime();
+    return Number.isFinite(t) && t >= cutoff;
+  };
+  let depTotal = 0, wdTotal = 0;
+  depAll.forEach(t => { if (t.st === 'approved' && inWin(t.at)) depTotal += Number(t.amt || 0); });
+  wdAll.forEach(t => { if (t.st === 'approved' && inWin(t.at)) wdTotal += Number(t.amt || 0); });
+  const wdPend = wdAll.filter(t => t.st === 'pending').length;
+  const depPend = depAll.filter(t => t.st === 'pending').length;
+  return { depTotal, wdTotal, wdPend, depPend, totalPend: wdPend + depPend };
+}
+
+function sortTxList(list, sortBy) {
+  const arr = [...list];
+  const stRank = s => (s === 'pending' ? 0 : s === 'failed' ? 1 : s === 'approved' ? 2 : 3);
+  arr.sort((a, b) => {
+    if (sortBy === 'pending_first') {
+      const dr = stRank(a.st) - stRank(b.st);
+      if (dr !== 0) return dr;
+      return new Date(b.at || 0) - new Date(a.at || 0);
+    }
+    if (sortBy === 'oldest') return new Date(a.at || 0) - new Date(b.at || 0);
+    if (sortBy === 'amt_desc') return Number(b.amt || 0) - Number(a.amt || 0);
+    if (sortBy === 'amt_asc') return Number(a.amt || 0) - Number(b.amt || 0);
+    return new Date(b.at || 0) - new Date(a.at || 0);
+  });
+  return arr;
+}
+
+function filterWithdrawalsList(wdAll, forceMode) {
+  const q = wdFilterQ.toLowerCase().trim();
+  const filtered = wdAll.filter(t => {
+    if (forceMode === 'pending' && t.st !== 'pending') return false;
+    if (wdFilterMethod !== 'ALL' && t.m !== wdFilterMethod) return false;
+    if (wdStatusFilter === 'NO_FIRST_DEP' && t.hasFirstDeposit !== false) return false;
+    else if (wdStatusFilter === 'HIGH' && !isHighWithdrawal(t)) return false;
+    else if (!['ALL', 'NO_FIRST_DEP', 'HIGH'].includes(wdStatusFilter) && t.st !== wdStatusFilter) return false;
+    if (q && ![t.id, t.u, t.pname, t.uid, t.acc, t.payoutRef, t.firstDepositRef, t.agent, t.remarks].some(v => String(v || '').toLowerCase().includes(q))) return false;
     return true;
   });
-  return `<div class="toolbar">
-      <h2 style="margin:0">Pending Withdrawals (${filtered.length})</h2>
-      <div class="row">
-        <input placeholder="Search ID, player, phone…" value="${esc(wdFilterQ)}" oninput="wdFilterQ=this.value;R()">
-        <select onchange="wdFilterMethod=this.value;R()">
-          <option value="ALL" ${wdFilterMethod==='ALL'?'selected':''}>All Methods</option>
-          <option value="Telebirr" ${wdFilterMethod==='Telebirr'?'selected':''}>Telebirr</option>
-          <option value="CBE" ${wdFilterMethod==='CBE'?'selected':''}>CBE</option>
-        </select>
-        ${btn('Export CSV', 'exportWithdrawals', {}, 'm')}
+  return sortTxList(filtered, wdSortBy);
+}
+
+function filterDepositsList(depAll) {
+  const q = depFilterQ.toLowerCase().trim();
+  const filtered = depAll.filter(t => {
+    if (depFilterMethod !== 'ALL' && t.m !== depFilterMethod) return false;
+    if (depStatusFilter === 'VERIFIED' && !(t.st === 'approved' && t.bankRef)) return false;
+    else if (depStatusFilter === 'REJ_FAIL' && !['rejected', 'failed'].includes(t.st)) return false;
+    else if (!['ALL', 'VERIFIED', 'REJ_FAIL'].includes(depStatusFilter) && t.st !== depStatusFilter) return false;
+    if (q && ![t.id, t.u, t.pname, t.uid, t.bankRef, t.remarks, t.agent, t.targetAcc].some(v => String(v || '').toLowerCase().includes(q))) return false;
+    return true;
+  });
+  return sortTxList(filtered, depSortBy);
+}
+
+function renderWithdrawalRow(t) {
+  const isOpen = expandedTxIds.has(t.id);
+  const isAgent = ROLE === 'agent';
+  const hasDep = t.hasFirstDeposit !== false ? Boolean(t.hasFirstDeposit) : false;
+  const knownDepState = t.hasFirstDeposit !== undefined;
+  const isHigh = isHighWithdrawal(t);
+  const rv = (t.remarks || '').split('REVIEW:')[1];
+  const pDisp = t.pname + (t.u && t.pname !== t.u ? ` (@${t.u})` : '');
+  const shortMeth = t.m === 'CBE' ? 'CBE' : 'TB';
+  const fdShort = !knownDepState ? '' : (hasDep ? `1st: ${Number(t.firstDepositAmount || 0).toLocaleString()} ETB` : 'No 1st Dep');
+  const stLabel = t.st === 'approved' ? 'Paid' : t.st === 'rejected' ? 'Rejected' : 'Pending';
+  const subParts = [t.id, t.acc || '—', fdShort, ago(t.at)].filter(Boolean).join(' · ');
+
+  let ratioTxt = '';
+  if (isHigh && Number(t.firstDepositAmount) > 0) {
+    ratioTxt = ` (${(Number(t.amt) / Number(t.firstDepositAmount)).toFixed(1)}x 1st dep)`;
+  }
+
+  let actsHtml = '';
+  if (t.st === 'pending') {
+    const canApprove = !knownDepState || hasDep;
+    const paidBtn = canApprove
+      ? btn('Paid', 'wdOk', { id: t.id, amt: etb(t.amt), acc: t.acc, m: t.m, pname: t.pname, hasdep: '1' }, 'g2')
+      : btnDis('Paid (Blocked)', 'Flagged: User has no completed first deposit — cannot approve');
+    actsHtml =
+      btn('Check SMS', 'checkWdSms', { id: t.id, amt: etb(t.amt), acc: t.acc, m: t.m, pname: t.pname, hasdep: canApprove ? '1' : '0' }, 'm') +
+      paidBtn +
+      btn('Reject', 'wdNo', { id: t.id }, 'r') +
+      (t.acc ? btn('Copy', 'copy', { v: t.acc }, 'm') : '');
+  } else {
+    actsHtml =
+      (t.acc ? btn('Copy', 'copy', { v: t.acc }, 'm') : '') +
+      (t.payoutRef ? btn('Copy Ref', 'copy', { v: t.payoutRef }, 'm') : '') +
+      (!isAgent && t.st === 'approved' && !t.payoutVerified ? btn('Check SMS', 'checkWdSms', { id: t.id, amt: etb(t.amt), acc: t.acc, m: t.m, pname: t.pname, hasdep: '1' }, 'm') : '');
+  }
+
+  const fdDetail = !knownDepState
+    ? '<span class="k">Checked on approval</span>'
+    : formatFirstDepositCell(t);
+
+  return `<div class="tx-row ${isOpen ? 'open' : ''}">
+    <button type="button" class="tx-head" data-toggle-tx="${esc(t.id)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+      <div class="tx-l1">
+        <span class="tx-title-wrap">
+          <span class="tx-name">${esc(pDisp || t.uid)}</span>
+          <span class="tx-method ${t.m === 'CBE' ? 'cbe' : ''}">${shortMeth}</span>
+          ${isHigh ? `<span class="tx-high" title="Withdrawal much bigger than first deposit${esc(ratioTxt)}">⚠ HIGH</span>` : ''}
+          ${knownDepState && !hasDep ? `<span class="tx-flag">🚩 NO 1ST DEP</span>` : ''}
+        </span>
+        <span class="tx-amt">${etb(t.amt)}</span>
+      </div>
+      <div class="tx-l2">
+        <span class="tx-sub">${esc(subParts)}</span>
+        <span class="tx-stat-wrap">
+          <span class="tx-stat ${esc(t.st)}">${esc(stLabel)}</span>
+          <span class="tx-chev" aria-hidden="true">${isOpen ? '▴' : '▾'}</span>
+        </span>
+      </div>
+    </button>
+    ${isOpen ? `<div class="tx-exp">
+      <div class="tx-kv">
+        <div class="tx-kv-item"><span class="tx-kv-k">Txn ID</span><span class="tx-kv-v"><code>${esc(t.id)}</code></span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">User ID</span><span class="tx-kv-v"><code>${esc(t.uid)}</code>${t.u ? ` (@${esc(t.u)})` : ''}</span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Send To (${esc(t.m)})</span><span class="tx-kv-v"><code>${esc(t.acc || '—')}</code></span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">First Deposit</span><span class="tx-kv-v">${fdDetail}${isHigh ? `<div class="k" style="color:#fca5a5;font-size:11px;margin-top:2px">⚠ HIGH${esc(ratioTxt)}</div>` : ''}</span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Verification / Notes</span><span class="tx-kv-v">${t.payoutVerified ? badge('SMS ✓ ' + (t.payoutRef || ''), 'ok') : (t.payoutRef ? badge(t.payoutRef, 'in') : (rv ? badge('⚠ ' + rv.trim(), 'wa') : esc(t.remarks || t.processedBy || 'Normal')))}</span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Created</span><span class="tx-kv-v">${esc(fmtTime(t.at))} (${ago(t.at)})</span></div>
+      </div>
+      <div class="tx-acts">${actsHtml}</div>
+    </div>` : ''}
+  </div>`;
+}
+
+function renderDepositRow(t) {
+  const isOpen = expandedTxIds.has(t.id);
+  const fdbMin = D?.settings?.firstDepBonusMin ?? 300;
+  const fdbPct = D?.settings?.firstDepBonusPct ?? 20;
+  const isVerified = t.st === 'approved' && Boolean(t.bankRef);
+  const stClass = isVerified ? 'verified' : t.st;
+  const stLabel = isVerified ? 'Verified' : t.st === 'failed' ? 'FAILED (Auto-Verify)' : t.st === 'rejected' ? 'REJECTED' : t.st === 'approved' ? 'Approved' : 'Pending';
+  const shortMeth = t.m === 'CBE' ? 'CBE' : 'TB';
+  const hasBonus = t.amt >= fdbMin;
+  const subParts = [t.id, t.bankRef || 'No Ref', t.agent || 'Owner', ago(t.at)].filter(Boolean).join(' · ');
+
+  let actsHtml = '';
+  if (t.st === 'pending') {
+    actsHtml =
+      btn('Approve', 'depOk', { id: t.id, ref: t.bankRef || '' }, 'g2') +
+      btn('Reject', 'depNo', { id: t.id }, 'r') +
+      (t.bankRef ? btn('Copy', 'copy', { v: t.bankRef }, 'm') : '');
+  } else if (t.st === 'rejected' || t.st === 'failed') {
+    actsHtml =
+      btn('Re-review', 'depRereview', { id: t.id, st: t.st === 'failed' ? 'FAILED' : 'REJECTED', amt: etb(t.amt) }, 'am') +
+      (t.bankRef ? btn('Copy', 'copy', { v: t.bankRef }, 'm') : '');
+  } else if (t.bankRef) {
+    actsHtml = btn('Copy', 'copy', { v: t.bankRef }, 'm');
+  }
+
+  return `<div class="tx-row ${isOpen ? 'open' : ''}">
+    <button type="button" class="tx-head" data-toggle-tx="${esc(t.id)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+      <div class="tx-l1">
+        <span class="tx-title-wrap">
+          <span class="tx-name">${esc(t.u || t.uid)}</span>
+          <span class="tx-method ${t.m === 'CBE' ? 'cbe' : ''}">${shortMeth}</span>
+          ${hasBonus ? `<span class="tx-bonus-tag">+${fdbPct}%</span>` : ''}
+        </span>
+        <span class="tx-amt">${etb(t.amt)}</span>
+      </div>
+      <div class="tx-l2">
+        <span class="tx-sub">${esc(subParts)}</span>
+        <span class="tx-stat-wrap">
+          <span class="tx-stat ${esc(stClass)}">${esc(stLabel)}</span>
+          <span class="tx-chev" aria-hidden="true">${isOpen ? '▴' : '▾'}</span>
+        </span>
+      </div>
+    </button>
+    ${isOpen ? `<div class="tx-exp">
+      <div class="tx-kv">
+        <div class="tx-kv-item"><span class="tx-kv-k">Txn ID</span><span class="tx-kv-v"><code>${esc(t.id)}</code></span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">User</span><span class="tx-kv-v">${esc(t.u)} <code>(${esc(t.uid)})</code></span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Bank Ref</span><span class="tx-kv-v">${t.bankRef ? `<code>${esc(t.bankRef)}</code>` : '—'}</span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Target / Agent</span><span class="tx-kv-v">${esc(t.targetAcc ? `${t.targetAcc} (${t.agent})` : (t.agent || 'Owner'))}</span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">1st Dep Bonus</span><span class="tx-kv-v">${hasBonus ? badge(`+${fdbPct}% (${etb(t.amt * fdbPct / 100)})`, 'pu') : `<span class="k">&lt; ${fdbMin} ETB</span>`}</span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Time</span><span class="tx-kv-v">${esc(fmtTime(t.at))} (${ago(t.at)})</span></div>
+        ${t.remarks ? `<div class="tx-kv-item" style="grid-column:1/-1"><span class="tx-kv-k">Reason / Remarks</span><span class="tx-kv-v" style="color:var(--tx)">${esc(t.remarks)}</span></div>` : ''}
+      </div>
+      ${actsHtml ? `<div class="tx-acts">${actsHtml}</div>` : ''}
+    </div>` : ''}
+  </div>`;
+}
+
+function renderCashierSummaryHtml(summary, activeTab, wdCount, depCount) {
+  const isAgent = ROLE === 'agent';
+  return `<div class="cw-top">
+      <div class="cw-chips" role="group" aria-label="Cashflow window">
+        ${['12h', '24h', '3d'].map(w => `<button type="button" class="cw-chip ${txWindow === w ? 'on' : ''}" data-act="setTxWindow" data-w="${w}">${w}</button>`).join('')}
+      </div>
+      <div class="cw-util">
+        ${btn('Export CSV', activeTab === 'Deposits' ? 'exportDeposits' : 'exportWithdrawals', {}, 'm')}
+        ${btn('⟳ Refresh', 'refresh', {}, 'm')}
+      </div>
+      <div class="cw-kpis">
+        ${!isAgent ? `<span class="cw-kpi dep">Dep <b>${etb(summary.depTotal)}</b></span>` : ''}
+        <span class="cw-kpi wd">WD <b>${etb(summary.wdTotal)}</b></span>
+        <span class="cw-kpi pend">Pending <b>${isAgent ? summary.wdPend : summary.totalPend}</b></span>
       </div>
     </div>
-    <p class="k" style="margin-top:0">First deposit status is checked for every request. Requests with <b>NO FIRST DEPOSIT</b> are flagged and blocked from approval. Rejecting refunds balance atomically.</p>
-    ${filtered.length ? tbl(['ID', 'First Name / Player', 'First Deposit', 'Method', 'Amount', 'Send To', 'Review', 'Age', 'Action'], filtered.map(t => {
-      const rv = (t.remarks || '').split('REVIEW:')[1];
-      const pname = t.recipient_name || t.recipientName || t.playerName || t.username || t.user_id || '';
-      const pDisp = pname + (t.username && pname !== t.username ? ` (@${t.username})` : '');
-      const hasDep = Boolean(t.hasFirstDeposit);
-      const revHtml = (!hasDep ? badge('🚩 FLAGGED · NO 1ST DEP', 'no') + ' ' : '') + (rv ? badge('⚠ ' + rv.trim(), 'wa') : (hasDep ? badge('normal', 'ok') : ''));
-      const paidBtn = hasDep
-        ? btn('Paid', 'wdOk', { id: t.txn_id, amt: etb(t.amount), acc: t.sender_account, m: t.method, pname, hasdep: '1' }, 'g2')
-        : btnDis('Paid (Blocked)', 'Flagged: User has no completed first deposit — cannot approve');
-      return [
-        `<span class="mono">${esc(t.txn_id)}</span>`,
-        `<b>${esc(pDisp)}</b>`,
-        formatFirstDepositCell(t),
-        badge(t.method, t.method === 'CBE' ? 'in' : 'pu'),
-        '<b>' + etb(t.amount) + '</b>',
-        `<code>${esc(t.sender_account)}</code> ` + btn('Copy', 'copy', { v: t.sender_account }, 'm'),
-        revHtml,
-        ago(t.created_at),
-        btn('Check SMS', 'checkWdSms', { id: t.txn_id, amt: etb(t.amount), acc: t.sender_account, m: t.method, pname, hasdep: hasDep ? '1' : '0' }, 'm') +
-        paidBtn +
-        btn('Reject', 'wdNo', { id: t.txn_id }, 'r')
-      ];
-    })) : empty('No pending withdrawals 🎉')}`;
+    <div class="cw-tabrow">
+      ${isAgent ? `<div class="cw-tabs" style="grid-template-columns:1fr"><button type="button" class="cw-tab on" data-act="switchCashierTab" data-tab="${activeTab === 'AgentHistory' ? 'AgentHistory' : 'AgentQueue'}">Withdrawals <span class="cw-tab-cnt">${summary.wdPend} pend · ${wdCount}</span></button></div>`
+      : `<div class="cw-tabs" role="tablist">
+        <button type="button" class="cw-tab ${activeTab === 'Withdrawals' ? 'on' : ''}" data-act="switchCashierTab" data-tab="Withdrawals">Withdrawals <span class="cw-tab-cnt">${summary.wdPend ? `${summary.wdPend} / ` : ''}${wdCount}</span></button>
+        <button type="button" class="cw-tab ${activeTab === 'Deposits' ? 'on' : ''}" data-act="switchCashierTab" data-tab="Deposits">Deposits <span class="cw-tab-cnt">${summary.depPend ? `${summary.depPend} / ` : ''}${depCount}</span></button>
+      </div>`}
+    </div>`;
+}
+
+function renderCashierListHtml(activeTab) {
+  const isWd = activeTab !== 'Deposits';
+  if (isWd) {
+    const wdAll = normalizeWithdrawals();
+    const list = filterWithdrawalsList(wdAll, activeTab === 'AgentQueue' ? 'pending' : null);
+    const meta = `<div class="tx-meta-strip">
+      <span>Showing <b>${list.length}</b> of ${wdAll.length} withdrawals · Tap row for details &amp; NO FIRST DEPOSIT / SMS check</span>
+      <span class="k">⚠ HIGH = payout ≥ 3× (or ≥ 2× +500) 1st dep</span>
+    </div>`;
+    return meta + (list.length ? `<div class="tx-list">${list.map(renderWithdrawalRow).join('')}</div>` : `<div class="c">${empty('No matching withdrawals 🎉')}</div>`);
+  }
+  const depAll = normalizeDeposits();
+  const list = filterDepositsList(depAll);
+  const meta = `<div class="tx-meta-strip">
+    <span>Showing <b>${list.length}</b> of ${depAll.length} deposits · Includes Verified &amp; Recent Deposits + Rejected &amp; Failed Deposits Review</span>
+  </div>`;
+  return meta + (list.length ? `<div class="tx-list">${list.map(renderDepositRow).join('')}</div>` : `<div class="c">${empty('No matching deposits 🎉')}</div>`);
+}
+
+function refreshCashierView() {
+  if (!['Withdrawals', 'Deposits', 'AgentQueue', 'AgentHistory'].includes(page)) return;
+  const wdAll = normalizeWithdrawals();
+  const depAll = ROLE === 'agent' ? [] : normalizeDeposits();
+  const summary = computeCashierSummary(wdAll, depAll);
+  const sumEl = document.getElementById('cwStickyBar');
+  if (sumEl) sumEl.innerHTML = renderCashierSummaryHtml(summary, page, wdAll.length, depAll.length);
+  const listEl = document.getElementById('txListWrap');
+  if (listEl) listEl.innerHTML = renderCashierListHtml(page);
+}
+
+function renderCashierWorkspace(activeTab) {
+  const isWd = activeTab !== 'Deposits';
+  const wdAll = normalizeWithdrawals();
+  const depAll = ROLE === 'agent' ? [] : normalizeDeposits();
+  const summary = computeCashierSummary(wdAll, depAll);
+  const qVal = isWd ? wdFilterQ : depFilterQ;
+  const statusVal = isWd ? wdStatusFilter : depStatusFilter;
+  const methodVal = isWd ? wdFilterMethod : depFilterMethod;
+  const sortVal = isWd ? wdSortBy : depSortBy;
+
+  const statusOpts = isWd ? [
+    ['ALL', 'All Statuses'],
+    ['pending', 'Pending'],
+    ['approved', 'Paid / Approved'],
+    ['rejected', 'Rejected'],
+    ['NO_FIRST_DEP', 'Flagged: No 1st Dep'],
+    ['HIGH', '⚠ HIGH Only']
+  ] : [
+    ['ALL', 'All Statuses'],
+    ['pending', 'Pending'],
+    ['VERIFIED', 'Verified & Recent Deposits'],
+    ['approved', 'Approved'],
+    ['REJ_FAIL', 'Rejected & Failed Deposits Review'],
+    ['rejected', 'Rejected Only'],
+    ['failed', 'Failed (Auto-Verify)']
+  ];
+
+  const sortOpts = [
+    ['pending_first', 'Sort: Pending First'],
+    ['newest', 'Sort: Newest'],
+    ['oldest', 'Sort: Oldest'],
+    ['amt_desc', 'Sort: Amount High → Low'],
+    ['amt_asc', 'Sort: Amount Low → High']
+  ];
+
+  return `<div class="cw-sticky" id="cwStickyBar">${renderCashierSummaryHtml(summary, activeTab, wdAll.length, depAll.length)}</div>
+    <div class="cw-filters">
+      <div class="cw-search-row">
+        <input id="txSearchInp" placeholder="${isWd ? 'Search ID, player, phone, bank ref…' : 'Search ID, player, FT/TB ref, reason…'}" value="${esc(qVal)}" oninput="${isWd ? 'wdFilterQ' : 'depFilterQ'}=this.value;refreshCashierView()">
+      </div>
+      <div class="cw-selects">
+        <select aria-label="Filter by status" onchange="${isWd ? 'wdStatusFilter' : 'depStatusFilter'}=this.value;refreshCashierView()">
+          ${statusOpts.map(([k, lbl]) => `<option value="${esc(k)}" ${statusVal === k ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
+        </select>
+        <select aria-label="Filter by method" onchange="${isWd ? 'wdFilterMethod' : 'depFilterMethod'}=this.value;refreshCashierView()">
+          <option value="ALL" ${methodVal === 'ALL' ? 'selected' : ''}>All Methods</option>
+          <option value="Telebirr" ${methodVal === 'Telebirr' ? 'selected' : ''}>Telebirr</option>
+          <option value="CBE" ${methodVal === 'CBE' ? 'selected' : ''}>CBE</option>
+        </select>
+        <select aria-label="Sort transactions" onchange="${isWd ? 'wdSortBy' : 'depSortBy'}=this.value;refreshCashierView()">
+          ${sortOpts.map(([k, lbl]) => `<option value="${esc(k)}" ${sortVal === k ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div id="txListWrap">${renderCashierListHtml(activeTab)}</div>`;
 }
 
 // ---------- Master Admin & Agent Views ----------
 const V = {
   AgentQueue() {
-    const s = AG?.stats || { pendingCount: 0, pendingAmount: 0, approvedTodayCount: 0, approvedTodayAmount: 0, rejectedCount: 0 };
-    return `<div class="g">
-      <div class="c kpi"><div class="k">Pending Requests</div><div class="v" style="color:var(--am)">${s.pendingCount}</div><div class="sub">${etb(s.pendingAmount)}</div></div>
-      <div class="c kpi"><div class="k">Paid Today</div><div class="v" style="color:var(--ac)">${s.approvedTodayCount}</div><div class="sub">${etb(s.approvedTodayAmount)}</div></div>
-      <div class="c kpi"><div class="k">Rejected Total</div><div class="v" style="color:var(--rd)">${s.rejectedCount}</div><div class="sub">Auto-refunded</div></div>
-      <div class="c kpi"><div class="k">Role Scope</div><div class="v" style="font-size:15px;color:var(--cy)">Withdrawals Only</div><div class="sub">${esc(ACTOR)}</div></div>
-    </div>
-    <div class="c">${renderPendingWithdrawalsBlock(AG?.pendingWithdrawals || [])}</div>`;
+    return renderCashierWorkspace('AgentQueue');
   },
   AgentHistory() {
-    const list = (AG?.recentWithdrawals || []).filter(t => {
-      const q = wdFilterQ.toLowerCase();
-      if (wdFilterMethod !== 'ALL' && t.m !== wdFilterMethod) return false;
-      if (q && ![t.id, t.u, t.uid, t.acc].some(v => String(v || '').toLowerCase().includes(q))) return false;
-      return true;
-    });
-    return `<div class="c">
-      <div class="toolbar">
-        <h2 style="margin:0">Recent Withdrawals (${list.length})</h2>
-        <div class="row">
-          <input placeholder="Filter ID, player, phone…" value="${esc(wdFilterQ)}" oninput="wdFilterQ=this.value;R()">
-          ${btn('Export CSV', 'exportWithdrawals', {}, 'm')}
-        </div>
-      </div>
-      ${list.length ? tbl(['ID', 'Player', 'Method', 'Amount', 'Account', 'Status', 'Age'], list.map(t => [
-        `<span class="mono">${esc(t.id)}</span>`, esc(t.u), esc(t.m), '<b>' + etb(t.amt) + '</b>', `<code>${esc(t.acc || '—')}</code>`, badge(t.st), ago(t.at)
-      ])) : empty('No withdrawal history yet')}
-    </div>`;
+    return renderCashierWorkspace('AgentHistory');
   },
   Overview() {
     const v = D.vault, gs = D.gameStats || [];
@@ -1038,133 +1432,10 @@ const V = {
     <div class="c"><h2>Latest Transactions</h2>${tbl(['Type', 'Player', 'Amount', 'Status', 'Age'], D.recentTransactions.slice(0, 12).map(t => [badge(t.type, t.type === 'BONUS' ? 'pu' : ''), esc(t.recipient_name || t.username || t.user_id), etb(t.amount), badge(t.status), ago(t.created_at)]))}</div>`;
   },
   Deposits() {
-    const q = depFilterQ.toLowerCase();
-    const p = D.pendingDeposits.filter(t => {
-      if (depFilterMethod !== 'ALL' && t.method !== depFilterMethod) return false;
-      if (q && ![t.txn_id, t.username, t.user_id, t.bank_txn_id].some(v => String(v || '').toLowerCase().includes(q))) return false;
-      return true;
-    });
-    const recDeps = (D.dep || []).filter(t => {
-      if (depFilterMethod !== 'ALL' && t.m !== depFilterMethod) return false;
-      if (depStatusFilter === 'VERIFIED' && !(t.st === 'approved' && t.bankRef)) return false;
-      if (depStatusFilter !== 'ALL' && depStatusFilter !== 'VERIFIED' && t.st !== depStatusFilter) return false;
-      if (q && ![t.id, t.u, t.uid, t.bankRef, t.remarks].some(v => String(v || '').toLowerCase().includes(q))) return false;
-      return true;
-    });
-    const rq = rejDepFilterQ.toLowerCase();
-    const rejList = (D.rejectedDeposits || []).filter(t => {
-      if (depFilterMethod !== 'ALL' && t.m !== depFilterMethod) return false;
-      if (rq && ![t.id, t.u, t.uid, t.bankRef, t.remarks, t.st].some(v => String(v || '').toLowerCase().includes(rq))) return false;
-      return true;
-    });
-    const fdbMin = D.settings.firstDepBonusMin ?? 300, fdbPct = D.settings.firstDepBonusPct ?? 20;
-    return `<div class="c">
-      <div class="toolbar">
-        <h2 style="margin:0">Pending Deposits (${p.length})</h2>
-        <div class="row">
-          <input placeholder="Search ID, player, ref…" value="${esc(depFilterQ)}" oninput="depFilterQ=this.value;R()">
-          <select onchange="depFilterMethod=this.value;R()">
-            <option value="ALL" ${depFilterMethod==='ALL'?'selected':''}>All Methods</option>
-            <option value="Telebirr" ${depFilterMethod==='Telebirr'?'selected':''}>Telebirr</option>
-            <option value="CBE" ${depFilterMethod==='CBE'?'selected':''}>CBE</option>
-          </select>
-          ${btn('Export CSV', 'exportDeposits', {}, 'm')}
-        </div>
-      </div>
-      ${p.length ? tbl(['ID', 'Player', 'Method', 'Target Acc / Agent', 'Amount', '1st Dep Bonus', 'Reference', 'Age', 'Action'], p.map(t => {
-        const amt = Number(t.amount || 0);
-        const bonusEst = amt >= fdbMin ? `+${fdbPct}% (${etb(amt * fdbPct / 100)})` : '—';
-        const targetDisp = t.target_account_name
-          ? `${esc(t.target_account_name)} (${esc(t.agent_assigned || 'Owner')})`
-          : esc(t.agent_assigned || 'Owner');
-        return [
-          `<span class="mono">${esc(t.txn_id)}</span>`,
-          esc(t.username || t.user_id),
-          esc(t.method),
-          badge(targetDisp, 'in'),
-          '<b>' + etb(amt) + '</b>',
-          amt >= fdbMin ? badge(bonusEst, 'pu') : `<span class="k">&lt; ${fdbMin} ETB</span>`,
-          esc(t.bank_txn_id || '—'),
-          ago(t.created_at),
-          btn('Approve', 'depOk', { id: t.txn_id, ref: t.bank_txn_id || '' }, 'g2') + btn('Reject', 'depNo', { id: t.txn_id }, 'r')
-        ];
-      })) : empty('No pending deposits 🎉')}
-    </div>
-    <div class="c">
-      <div class="toolbar">
-        <div>
-          <h2 style="margin:0">Verified &amp; Recent Deposits (${recDeps.length})</h2>
-          <span class="k">Shows bank transaction number (FT / Telebirr ID), user, amount, time, and verification status.</span>
-        </div>
-        <div class="row">
-          <select onchange="depStatusFilter=this.value;R()">
-            <option value="ALL" ${depStatusFilter==='ALL'?'selected':''}>All Statuses</option>
-            <option value="VERIFIED" ${depStatusFilter==='VERIFIED'?'selected':''}>Verified (With Ref)</option>
-            <option value="approved" ${depStatusFilter==='approved'?'selected':''}>Approved</option>
-            <option value="pending" ${depStatusFilter==='pending'?'selected':''}>Pending</option>
-            <option value="rejected" ${depStatusFilter==='rejected'?'selected':''}>Rejected</option>
-            <option value="failed" ${depStatusFilter==='failed'?'selected':''}>Failed (Auto-Verify)</option>
-          </select>
-        </div>
-      </div>
-      ${recDeps.length ? tbl(['Txn No / Ref', 'ID', 'User', 'Method', 'Amount', 'Time', 'Status'], recDeps.slice(0, 60).map(t => {
-        const refHtml = t.bankRef
-          ? `<code>${esc(t.bankRef)}</code> ` + btn('Copy', 'copy', { v: t.bankRef }, 'm')
-          : '<span class="k">—</span>';
-        const stBadge = t.st === 'approved' && t.bankRef
-          ? badge('verified', 'ok')
-          : badge(t.st === 'failed' ? 'FAILED (Auto-Verify)' : t.st, BC[t.st]);
-        return [
-          refHtml,
-          `<span class="mono">${esc(t.id)}</span>`,
-          `${esc(t.u)} <span class="k">(${esc(t.uid)})</span>`,
-          `${esc(t.m)} · <span class="k">${esc(t.agent || 'Owner')}</span>`,
-          '<b>' + etb(t.amt) + '</b>',
-          `${esc(fmtTime(t.at))} <span class="k">(${ago(t.at)})</span>`,
-          stBadge
-        ];
-      })) : empty('No matching deposits')}
-    </div>
-    <div class="c">
-      <div class="toolbar">
-        <div>
-          <h2 style="margin:0">Rejected &amp; Failed Deposits Review (${rejList.length})</h2>
-          <span class="k">Includes manually <b>REJECTED</b> and auto-verify <b>FAILED</b> deposits. <b>Re-review</b> moves an entry back to Pending for manual check (no auto-credit).</span>
-        </div>
-        <div class="row">
-          <input placeholder="Filter rejected ID, user, ref, reason…" value="${esc(rejDepFilterQ)}" oninput="rejDepFilterQ=this.value;R()">
-        </div>
-      </div>
-      ${rejList.length ? tbl(['ID', 'User', 'Method / Ref', 'Amount', 'Status', 'Reason', 'Time', 'Action'], rejList.slice(0, 60).map(t => {
-        const isFailed = t.st === 'failed';
-        const stLabel = isFailed ? badge('FAILED (Auto-Verify)', 'wa') : badge('REJECTED', 'no');
-        const refTxt = t.bankRef ? ` · <code>${esc(t.bankRef)}</code>` : '';
-        return [
-          `<span class="mono">${esc(t.id)}</span>`,
-          `${esc(t.u)} <span class="k">(${esc(t.uid)})</span>`,
-          `${esc(t.m)}${refTxt}`,
-          '<b>' + etb(t.amt) + '</b>',
-          stLabel,
-          `<span class="k" style="color:var(--tx)">${esc(t.remarks || 'No reason recorded')}</span>`,
-          `${esc(fmtTime(t.at))} <span class="k">(${ago(t.at)})</span>`,
-          btn('Re-review', 'depRereview', { id: t.id, st: isFailed ? 'FAILED' : 'REJECTED', amt: etb(t.amt) }, 'am')
-        ];
-      })) : empty('No rejected or failed deposits 🎉')}
-    </div>`;
+    return renderCashierWorkspace('Deposits');
   },
   Withdrawals() {
-    const rec = D.wd.filter(t => {
-      const q = wdFilterQ.toLowerCase();
-      if (wdFilterMethod !== 'ALL' && t.m !== wdFilterMethod) return false;
-      if (q && ![t.id, t.u, t.recipientName, t.playerName, t.uid, t.acc, t.payoutRef, t.agent].some(v => String(v || '').toLowerCase().includes(q))) return false;
-      return true;
-    });
-    return `<div class="c">${renderPendingWithdrawalsBlock(D.pendingWithdrawals)}</div>
-    <div class="c"><h2>Recent Withdrawals</h2>${tbl(['ID', 'First Name / Player', 'First Deposit', 'Method', 'Amount', 'Account', 'Payout Verification', 'Status', 'Age'], rec.slice(0, 40).map(t => [
-      `<span class="mono">${esc(t.id)}</span>`, esc(t.recipientName || t.playerName || t.u), formatFirstDepositCell(t), esc(t.m), etb(t.amt), `<code>${esc(t.acc || '—')}</code>`,
-      t.payoutVerified ? badge('SMS ✓ ' + (t.payoutRef || ''), 'ok') + ` <span class="k">${esc(t.agent || t.processedBy || '')}</span>` : (t.payoutRef ? badge(t.payoutRef, 'in') : badge(t.processedBy || 'Manual', 'wa')),
-      badge(t.st), ago(t.at)
-    ]))}</div>`;
+    return renderCashierWorkspace('Withdrawals');
   },
   'Accounts & SMS'() {
     const fr = FR;
@@ -1465,6 +1736,10 @@ function R() {
     `<button type="button" class="side-btn ${k === page ? 'on' : ''}" onclick="go('${k}')"><span class="ico">${i}</span><span>${esc(lbl || k)}</span>${cnt[k] ? `<span class="cnt">${cnt[k]}</span>` : ''}</button>`
   ).join('');
 
+  if (['Withdrawals', 'Deposits', 'AgentQueue', 'AgentHistory'].includes(page) && document.activeElement?.id === 'txSearchInp') {
+    refreshCashierView();
+    return;
+  }
   if (V[page]) $('#v').innerHTML = V[page]();
 }
 
