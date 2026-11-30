@@ -593,8 +593,14 @@ const ACT = {
     const g = r?.preview || r?.gateway;
     if (!r?.success || !g) return toast(r?.message || 'SMS check failed', true);
     const st = g.status || 'Not_Found';
-    const found = st === 'Found';
-    const stBadge = found ? badge('Found · Ready to Lock', 'ok') : badge(st, st === 'AlreadyUsed' ? 'wa' : 'no');
+    const found = st === 'Found' || g.matched === true;
+    if (found && hasDep && d.nopay !== '1') {
+      closeM();
+      toast(`SMS matched (${g.ref || d.ref || 'Verified'}) — marking ${d.id} as PAID...`);
+      await act(approveEp, { txnId: d.id, payoutRef: g.ref || d.ref || '', customerName: d.pname || '' });
+      return;
+    }
+    const stBadge = found ? badge('Found · Flagged', 'wa') : badge(st, st === 'AlreadyUsed' ? 'wa' : 'no');
     const flagWarn = !hasDep
       ? `<div style="background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.4);color:var(--rd);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:12px;font-weight:700">🚩 Flagged: User has no completed first deposit — cannot approve withdrawal.</div>`
       : '';
@@ -603,8 +609,8 @@ const ACT = {
          <div class="li"><span>Amount</span><b>${etb(g.amount || 0)}</b></div>
          <div class="li"><span>SMS Party / Acc</span><span>${esc(g.party || '—')}${g.recipientAccount ? ` · <code>${esc(g.recipientAccount)}</code>` : ''}</span></div>
          <div class="li"><span>Agent / Match Mode</span><span>${esc(g.agent || g.agentName || 'Owner')} · <span class="k">${esc(g.matchMode || 'auto')}</span></span></div>`
-      : `<p class="k" style="margin:6px 0">No matching <b>Sent_Locked</b> SMS found yet${g.message ? ` (${esc(g.message)})` : ''}. Try adjusting the customer name or entering the bank Ref to re-check (read-only).</p>`;
-    $('#mb').innerHTML = `<h2>Withdrawal SMS Preview · ${esc(d.id)}</h2>
+      : `<p class="k" style="margin:6px 0">No matching <b>Sent_Locked</b> SMS found yet${g.message ? ` (${esc(g.message)})` : ''}. Adjust name or enter bank Ref and tap <b>Re-check</b> to match &amp; auto-mark PAID.</p>`;
+    $('#mb').innerHTML = `<h2>Withdrawal SMS Check · ${esc(d.id)}</h2>
       ${flagWarn}
       <div class="li"><span>Gateway Status</span>${stBadge}</div>
       ${detailHtml}
@@ -613,23 +619,18 @@ const ACT = {
       <label class="k">Ref / FT / TB Code (optional re-check)</label>
       <input id="chk_ref" value="${esc(d.ref || g.ref || '')}" placeholder="e.g. DKO3L700HN or FT...">
       <div class="row" style="margin-top:10px">
-        <button type="button" class="a m" id="chkRe">Re-check</button>
-        ${found && hasDep ? `<button type="button" class="a g2" id="chkLock">Lock &amp; Confirm Paid</button>` : ''}
+        <button type="button" class="a g2" id="chkRe">Re-check &amp; Auto-Pay</button>
         <button type="button" class="a m" onclick="closeM()">Close</button>
       </div>`;
     $('#md').style.display = 'flex';
     $('#chkRe').onclick = () => ACT.checkWdSms({ ...d, pname: $('#chk_name').value.trim(), ref: $('#chk_ref').value.trim() });
-    if (found && hasDep && $('#chkLock')) {
-      $('#chkLock').onclick = () => {
-        const cn = $('#chk_name').value.trim(), rf = $('#chk_ref').value.trim() || g.ref || '';
-        closeM();
-        act(approveEp, { txnId: d.id, payoutRef: rf, customerName: cn });
-      };
-    }
   },
   wdNo: d => {
     const ep = ROLE === 'agent' ? '/api/agent/reject-withdrawal' : '/api/admin/reject-withdrawal';
-    ask('Reject & refund ' + d.id, [{ k: 'reason', label: 'Reason (refunds balance immediately)', value: 'Rejected by cashier' }], v => act(ep, { txnId: d.id, reason: v.reason }), 'Reject & refund');
+    ask('Reject & refund ' + d.id, [{ k: 'reason', label: 'Reason (sent directly to player & refunds balance)', ph: 'Write rejection reason for the player...' }], v => {
+      if (!v.reason || v.reason.length < 3) return toast('Please enter a rejection reason for the player (min 3 chars)', true);
+      act(ep, { txnId: d.id, reason: v.reason });
+    }, 'Reject & refund');
   },
   stat: d => sure(`Set ${d.name} to ${d.st}?`, d.st === 'active' ? 'Player can bet and withdraw.' : 'Player will be blocked from betting and cashouts.', () => act('/api/admin/user-status', { userId: d.id, status: d.st })),
   topup: d => ask('Top-up ' + d.name, [{ k: 'amount', label: 'Amount (ETB)', type: 'number' }, { k: 'ref', label: 'Bank reference (optional)' }], v => act('/api/admin/topup', { userId: d.id, amount: v.amount, txnId: v.ref }), 'Credit'),
@@ -659,14 +660,26 @@ const ACT = {
   ], async v => { await act('/api/admin/sports/settle', { matchId: d.id, ...v }); const s = await call('/api/admin/sports'); if (s.success) { SM = s.matches; R(); } }, 'Settle FT'),
   saveSet: () => {
     const rtp = parseFloat($('#s_rtp').value), krtp = parseFloat($('#s_krtp').value), brtp = parseFloat($('#s_brtp').value), com = parseFloat($('#s_com').value);
+    const klen = $('#s_klen')?.value === 'ON';
     const wb = parseFloat($('#s_wb').value), rb = parseFloat($('#s_rb').value), cb = parseFloat($('#s_cb').value);
     const fdp = parseFloat($('#s_fdp').value), fdm = parseFloat($('#s_fdm').value), wrx = parseFloat($('#s_wrx').value);
-    if (!(rtp >= 50 && rtp <= 99) || !(krtp >= 50 && krtp <= 99) || !(brtp >= 50 && brtp <= 99) || !(com >= 0 && com <= 20)) return toast('RTP 50-99, Keno/Buffalo RTP 50-99, Commission 0-20', true);
+    const minWd = parseFloat($('#s_minwd').value), maxWd = parseFloat($('#s_maxwd').value), dailyWdLimit = parseFloat($('#s_daywd').value);
+    const withdrawalsEnabled = $('#s_wden')?.value !== 'OFF';
+    if (!(rtp >= 50 && rtp <= 99) || !(krtp >= 20 && krtp <= 100) || !(brtp >= 50 && brtp <= 99) || !(com >= 0 && com <= 20)) return toast('RTP 50-99, Keno RTP 20-100, Buffalo 50-99, Commission 0-20', true);
     if (!(wb >= 0 && wb <= 500) || !(rb >= 0 && rb <= 1000) || !(cb >= 1 && cb <= 50)) return toast('Welcome 0-500, Referral 0-1000, Cashback 1-50%', true);
     if (!(fdp >= 0 && fdp <= 200) || !(fdm >= 50 && fdm <= 50000) || !(wrx >= 1 && wrx <= 100)) return toast('1st Dep Bonus 0-200%, Min 50+, Wager 1-100x', true);
-    sure('Save settings?', `RTP ${rtp}%, Keno ${krtp}%, Buffalo ${brtp}%, 1st Dep Bonus ${fdp}% on ${fdm}+ ETB (${wrx}x wager).`,
-      () => act('/api/admin/update-settings', { targetRtp: rtp / 100, kenoRtp: krtp / 100, buffaloRtp: brtp / 100, agentCommission: com / 100, welcomeBonus: wb, referralBonus: rb, cashbackPercent: cb, firstDepBonusPct: fdp, firstDepBonusMin: fdm, wagerReqMult: wrx }));
+    if (!(minWd >= 10 && minWd <= 50000) || !(maxWd >= minWd && maxWd <= 1000000) || !(dailyWdLimit >= maxWd && dailyWdLimit <= 5000000)) {
+      return toast('Check Withdrawal Limits: Min >= 10, Max >= Min, Daily >= Max', true);
+    }
+    sure('Save settings?', `RTP ${rtp}%, Keno ${krtp}% (Limiter ${klen ? 'ON' : 'OFF'}), Buffalo ${brtp}%, WD ${withdrawalsEnabled ? `${minWd}-${maxWd} ETB (Daily ${dailyWdLimit})` : 'PAUSED'}.`,
+      () => act('/api/admin/update-settings', {
+        targetRtp: rtp / 100, kenoRtp: krtp / 100, kenoLimiterEnabled: klen, buffaloRtp: brtp / 100,
+        agentCommission: com / 100, welcomeBonus: wb, referralBonus: rb, cashbackPercent: cb,
+        firstDepBonusPct: fdp, firstDepBonusMin: fdm, wagerReqMult: wrx,
+        minWd, maxWd, dailyWdLimit, withdrawalsEnabled
+      }));
   },
+  resetKenoStats: () => sure('Reset Keno RTP Tracking Window?', 'Resets the live KenoFast + ClassicKeno wagered/payout counter to 0 from now onward.', () => act('/api/admin/keno-limiter/reset', {})),
   setAgentPin: () => ask('Set Withdrawal Agent PIN', [
     { k: 'pin', label: 'New Withdrawal Agent PIN (4+ chars, must differ from Master PIN)', type: 'password' },
     { k: 'confirm', label: 'Confirm Agent PIN', type: 'password' }
@@ -776,6 +789,46 @@ const ACT = {
       const accId = v.accountId && !v.accountId.startsWith('Auto-Match') ? parseInt(v.accountId.split(':')[0], 10) : null;
       act('/api/admin/owner-send-sms', { entryType, accountId: accId, agentName: v.agentName, rawSms: v.rawSms });
     }, 'Process SMS');
+  },
+  ownerExpenseModal: () => {
+    const buckets = ['Owner', ...((FR?.agentSummary || []).map(s => s.agent).filter(a => a && a !== 'Owner'))];
+    ask('Record Outgoing Expense (Deducts Net Held)', [
+      { k: 'category', label: 'Category', type: 'select', options: ['SERVER (Server / Hosting / API)', 'TEST_TOPUP (Test Top-up — Requires DEP-... ID)', 'OPERATIONS (Staff / Sim / Promo Cost)', 'OTHER'] },
+      { k: 'agentName', label: 'Deduct From Net Held Bucket', type: 'select', options: buckets },
+      { k: 'method', label: 'Payment Method', type: 'select', options: ['Telebirr', 'CBE', 'Cash'] },
+      { k: 'amount', label: 'Amount (ETB)', type: 'number', ph: 'e.g. 500' },
+      { k: 'reason', label: 'Reason (required)', ph: 'e.g. Server renewal / Test player topup' },
+      { k: 'bankRef', label: 'Reference Number (required)', ph: 'e.g. FT... or DKS... or INV-...' },
+      { k: 'depTxnId', label: 'Deposit ID (mandatory for Test Top-up)', ph: 'e.g. DEP-E6EA790C5D' },
+      { k: 'deductWallet', label: 'Also deduct from Owner Wallet Balance?', type: 'select', options: ['YES', 'NO'] },
+      { k: 'ownerPassword', label: 'Owner Password (required)', type: 'password', ph: 'Enter Owner expense password' }
+    ], v => {
+      const category = String(v.category || 'SERVER').split(' ')[0];
+      act('/api/admin/owner-expense', {
+        category,
+        agentName: v.agentName || 'Owner',
+        method: v.method || 'Telebirr',
+        amount: Number(v.amount),
+        reason: v.reason,
+        bankRef: v.bankRef,
+        depTxnId: v.depTxnId,
+        deductWallet: v.deductWallet !== 'NO',
+        ownerPassword: v.ownerPassword
+      });
+    }, 'Save Outgoing Expense');
+  },
+  setOwnerExpensePinModal: () => {
+    const fields = [];
+    if (FR?.ownerExpensePinConfigured) {
+      fields.push({ k: 'currentPassword', label: 'Current Owner Expense Password', type: 'password' });
+    }
+    fields.push({ k: 'newPassword', label: 'New Owner Expense Password (4+ chars)', type: 'password' });
+    fields.push({ k: 'confirm', label: 'Confirm Owner Expense Password', type: 'password' });
+    ask(FR?.ownerExpensePinConfigured ? 'Change Owner Expense Password' : 'Set Owner Expense Password', fields, v => {
+      if (!v.newPassword || v.newPassword.length < 4) return toast('Password must be 4+ characters', true);
+      if (v.newPassword !== v.confirm) return toast('Passwords do not match', true);
+      act('/api/admin/owner-expense-pin', { currentPassword: v.currentPassword || '', newPassword: v.newPassword });
+    }, 'Save Password');
   },
   smsAgentNew: () => ask('Add Agent Phone for AK Finance Webhook', [
     { k: 'name', label: 'Agent Name', ph: 'e.g. Agent1' },
@@ -1483,33 +1536,36 @@ const V = {
       <div class="c">
         <div class="toolbar">
           <div>
-            <h2 style="margin:0">💸 Owner Wallet &amp; Sent-SMS Deduction</h2>
-            <p class="k" style="margin:3px 0 0">Paste the Telebirr or CBE SMS sent to Agent 1 to deduct Owner balance and log Agent float.</p>
+            <h2 style="margin:0">💸 Owner Wallet, Sent-SMS &amp; Outgoing Expenses</h2>
+            <p class="k" style="margin:3px 0 0">Log Agent float via SMS or record Owner-only outgoing expenses (Server / Test Top-up) deducted from Net Held.</p>
           </div>
           <div class="row">
             ${btn('Set Balance', 'ownerBalModal', {}, 'm')}
             ${btn('+ Send Float SMS', 'ownerSendSmsModal', {}, 'g2')}
+            ${btn('+ Outgoing Expense', 'ownerExpenseModal', {}, 'am')}
+            ${fr.ownerExpensePinEnvManaged ? badge('Owner PW: Env', 'in') : btn(fr.ownerExpensePinConfigured ? 'Change Owner PW' : 'Set Owner PW', 'setOwnerExpensePinModal', {}, 'm')}
           </div>
         </div>
         ${(fr.ledger || []).length ? tbl(['Type', 'Bank', 'Agent', 'Amount', 'Owner Bal', 'Bank Ref', 'Age'], fr.ledger.slice(0, 25).map(l => [
-          badge(l.entry_type === 'OWNER_TO_AGENT' ? 'Sent -> Agent' : l.entry_type === 'AGENT_TO_OWNER' ? 'Returned' : 'Manual Adj', l.entry_type === 'OWNER_TO_AGENT' ? 'wa' : 'ok'),
+          badge(l.entry_type === 'OWNER_TO_AGENT' ? 'Sent -> Agent' : l.entry_type === 'AGENT_TO_OWNER' ? 'Returned' : l.entry_type === 'OWNER_EXPENSE' ? 'Expense (-)' : 'Manual Adj', l.entry_type === 'OWNER_EXPENSE' ? 'r' : l.entry_type === 'OWNER_TO_AGENT' ? 'wa' : 'ok') + (l.notes ? `<br><span class="k">${esc(l.notes)}</span>` : ''),
           esc(l.method),
           esc(l.agent_name),
-          `<b>${etb(l.amount)}</b>`,
+          `<b style="color:${l.entry_type === 'OWNER_EXPENSE' ? 'var(--rd)' : 'var(--tx)'}">${l.entry_type === 'OWNER_EXPENSE' ? '-' : ''}${etb(l.amount)}</b>`,
           `<span class="k">${etb(l.owner_balance_before)} →</span> <b>${etb(l.owner_balance_after)}</b>`,
           l.bank_ref ? `<code>${esc(l.bank_ref)}</code>` : '—',
           ago(l.created_at)
-        ])) : empty('No Owner <-> Agent transfers logged yet.')}
+        ])) : empty('No Owner <-> Agent transfers or expenses logged yet.')}
       </div>
 
       <div class="c">
         <h2>📊 Agent &amp; Owner Reconciliation</h2>
-        <p class="k" style="margin-top:0">Net Cash Held = Verified Deposits + Float from Owner − Withdrawals Paid − Returned</p>
-        ${(fr.agentSummary || []).length ? tbl(['Agent / Owner', 'Deposits (+)', 'Float (+)', 'Paid (-)', 'Net Held'], fr.agentSummary.map(s => [
+        <p class="k" style="margin-top:0">Net Cash Held = Verified Deposits + Float − Withdrawals Paid − Returned − Outgoing Expenses</p>
+        ${(fr.agentSummary || []).length ? tbl(['Agent / Owner', 'Deposits (+)', 'Float (+)', 'Paid (-)', 'Expenses (-)', 'Net Held'], fr.agentSummary.map(s => [
           `<b>${esc(s.agent)}</b>`,
           `${etb(s.depositsAmount)}<br><span class="k">${s.depositsCount} deps</span>`,
           etb(s.floatFromOwner),
           `${etb(s.withdrawalsAmount)}<br><span class="k">${s.withdrawalsVerifiedCount}/${s.withdrawalsCount} SMS ✓</span>`,
+          `<span style="color:var(--am)">${etb(s.outgoingExpenses || 0)}</span>`,
           `<b style="color:${s.netCashHeld >= 0 ? 'var(--ac)' : 'var(--rd)'}">${etb(s.netCashHeld)}</b>`
         ])) : empty('No reconciliation rows yet.')}
       </div>
@@ -1594,7 +1650,26 @@ const V = {
   },
   Bets() {
     const lbl = D.rangeSummary?.label || 'Selected Range';
-    return `<div class="c"><h2>Game Performance (${esc(lbl)})</h2>${tbl(['Game', 'Bets', 'Wagered', 'Paid Out', 'House Profit', 'Actual / Target RTP'], D.gameStats.map(g => {
+    const ks = D.kenoStats;
+    const kenoCard = ks ? `<div class="c">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0">🎯 Live Keno RTP Limiter (${ks.enabled ? 'ACTIVE' : 'DISABLED'} · Target ${ks.targetRtpPct}%)</h2>
+          <p class="k" style="margin:3px 0 0">Automatically suppresses payouts smoothly whenever Combined Live Keno RTP rises above ${ks.targetRtpPct}%.</p>
+        </div>
+        <div class="row">
+          ${badge(ks.combined?.overTarget ? 'Dampening Active' : 'Below/At Target', ks.combined?.overTarget ? 'wa' : 'ok')}
+          ${btn('Reset Keno Window', 'resetKenoStats', {}, 'm')}
+          ${btn('Adjust RTP %', 'navGo', { page: 'Settings' }, 'g2')}
+        </div>
+      </div>
+      ${tbl(['Game', 'Bets', 'Wagered', 'Paid Out', 'Live RTP %', 'Target RTP %'], [
+        ['Fast Keno', ks.games?.KenoFast?.bets || 0, etb(ks.games?.KenoFast?.wagered || 0), etb(ks.games?.KenoFast?.paid || 0), badge((ks.games?.KenoFast?.rtpPct ?? 0) + '%', (ks.games?.KenoFast?.rtpPct ?? 0) > ks.targetRtpPct ? 'wa' : 'ok'), ks.targetRtpPct + '%'],
+        ['Classic Keno', ks.games?.ClassicKeno?.bets || 0, etb(ks.games?.ClassicKeno?.wagered || 0), etb(ks.games?.ClassicKeno?.paid || 0), badge((ks.games?.ClassicKeno?.rtpPct ?? 0) + '%', (ks.games?.ClassicKeno?.rtpPct ?? 0) > ks.targetRtpPct ? 'wa' : 'ok'), ks.targetRtpPct + '%'],
+        ['<b>Combined Keno</b>', ks.combined?.bets || 0, `<b>${etb(ks.combined?.wagered || 0)}</b>`, `<b>${etb(ks.combined?.paid || 0)}</b>`, badge((ks.combined?.rtpPct ?? 0) + '%', ks.combined?.overTarget ? 'no' : 'ok'), `<b>${ks.targetRtpPct}%</b>`]
+      ])}
+    </div>` : '';
+    return `${kenoCard}<div class="c"><h2>Game Performance (${esc(lbl)})</h2>${tbl(['Game', 'Bets', 'Wagered', 'Paid Out', 'House Profit', 'Actual / Target RTP'], D.gameStats.map(g => {
       const tRtp = g.targetRtp || D.settings.targetRtp;
       return [esc(g.game), g.bets, etb(g.wagered), etb(g.paid), etb(g.wagered - g.paid), badge(g.rtp + '% / ' + tRtp + '%', Math.abs(g.rtp - tRtp) <= 8 || g.wagered < 5000 ? 'ok' : 'wa')];
     }))}<p class="k">Default RTP ${D.settings.targetRtp}% | Keno RTP ${D.settings.kenoRtp}% | Buffalo RTP ${D.settings.buffaloRtp ?? 70}% (includes active + 12h archived rollups).</p></div>
@@ -1629,12 +1704,30 @@ const V = {
     <div class="c"><h2>Cashback &amp; Batch Rewards</h2><p class="k">All bonus payouts credit the player's Bonus Balance with ${wrx}x wagering (cannot be withdrawn directly until wager requirement clears).</p>${btn('Distribute Cashback', 'cashback', {}, 'g2')}${btn('Batch Reward Players', 'reward', {}, 'm')}</div>`;
   },
   Settings() {
-    const s = D.settings, sys = D.system || {};
+    const s = D.settings, sys = D.system || {}, ks = D.kenoStats;
+    const kEnabled = s.kenoLimiterEnabled !== false;
+    const wdEnabled = s.withdrawalsEnabled !== false;
     return `<div class="g2cols">
-      <div class="c"><h2>RTP &amp; Bonus Economics</h2>
+      <div class="c"><h2>RTP, Keno Limiter &amp; Withdrawal Limits</h2>
         <label class="k">Target RTP % (Crash, Slots, Plinko, Roulette, Chicken — 50–99%)</label><input id="s_rtp" type="number" step="0.5" value="${s.targetRtp}">
-        <label class="k">Keno RTP % (Fast Keno &amp; Classic Keno — 50–99%)</label><input id="s_krtp" type="number" step="0.5" value="${s.kenoRtp ?? 70}">
+        <label class="k">Keno RTP % (Fast Keno &amp; Classic Keno — 20–100%)</label><input id="s_krtp" type="number" min="20" max="100" step="1" value="${s.kenoRtp ?? 70}">
+        <label class="k">Keno Live RTP Limiter Switch</label>
+        <select id="s_klen">
+          <option value="ON" ${kEnabled ? 'selected' : ''}>ON — Auto-Pull Excess Live RTP Down to Target</option>
+          <option value="OFF" ${!kEnabled ? 'selected' : ''}>OFF — Bypass Keno RTP Limiter</option>
+        </select>
+        ${ks ? `<div class="li"><span>Live Keno: <b>${ks.combined?.rtpPct ?? 0}%</b> (FK ${ks.games?.KenoFast?.rtpPct ?? 0}% · CK ${ks.games?.ClassicKeno?.rtpPct ?? 0}%) · ${etb(ks.combined?.paid || 0)} / ${etb(ks.combined?.wagered || 0)}</span>${btn('Reset Window', 'resetKenoStats', {}, 'm')}</div>` : ''}
         <label class="k">Young Buffalo RTP % (50–99%)</label><input id="s_brtp" type="number" step="0.5" value="${s.buffaloRtp ?? 70}">
+        <hr style="border:0;border-top:1px solid var(--ln);margin:12px 0">
+        <label class="k">Withdrawals Availability (Low-Cash Pause Switch)</label>
+        <select id="s_wden">
+          <option value="ON" ${wdEnabled ? 'selected' : ''}>ON — Allow Player Withdrawals</option>
+          <option value="OFF" ${!wdEnabled ? 'selected' : ''}>OFF — Pause All New Withdrawals</option>
+        </select>
+        <label class="k">Minimum Withdrawal Per Request (ETB)</label><input id="s_minwd" type="number" step="10" value="${s.minWd ?? 100}">
+        <label class="k">Maximum Withdrawal Per Request (ETB)</label><input id="s_maxwd" type="number" step="100" value="${s.maxWd ?? 50000}">
+        <label class="k">Daily Withdrawal Limit Per Player (ETB)</label><input id="s_daywd" type="number" step="500" value="${s.dailyWdLimit ?? 100000}">
+        <hr style="border:0;border-top:1px solid var(--ln);margin:12px 0">
         <label class="k">Agent Commission % (0–20%)</label><input id="s_com" type="number" step="0.5" value="${s.agentCommission}">
         <label class="k">Welcome Bonus (ETB — 0–500)</label><input id="s_wb" type="number" step="1" value="${s.welcomeBonus ?? 20}">
         <label class="k">Referral Bonus (ETB — 0–1000)</label><input id="s_rb" type="number" step="1" value="${s.referralBonus ?? 10}">

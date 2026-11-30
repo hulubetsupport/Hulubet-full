@@ -694,6 +694,7 @@
       padding: 24px;
       text-align: center;
     }
+    input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
   </style>
 </head>
 <body>
@@ -795,7 +796,10 @@
         <div class="bet-text-box">
           <span class="bet-tag-lbl">TOTAL BET</span>
           <div class="bet-amount-row">
-            <span class="bet-amount-text" id="bet-display">10.00 ETB</span>
+            <div style="display:flex;align-items:baseline;gap:4px;">
+              <input type="number" inputmode="decimal" step="1" min="2" max="1000" class="bet-amount-text" id="bet-display" value="10" aria-label="Bet amount" style="width:68px;background:transparent;border:0;outline:none;color:inherit;font:inherit;text-align:right;-moz-appearance:textfield;">
+              <span class="bet-amount-text">ETB</span>
+            </div>
             <div class="arrow-col">
               <button class="arrow-btn" id="bet-inc-btn" title="Increase Bet">
                 <svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5z"/></svg>
@@ -1105,10 +1109,30 @@
       toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
     }
 
-    function updateBetDisplay() {
-      document.getElementById('bet-display').textContent = currentBet.toFixed(2) + " ETB";
+    function updateBetDisplay(keepRaw = false) {
+      const inp = document.getElementById('bet-display');
+      if (inp && !keepRaw) inp.value = Number.isInteger(currentBet) ? String(currentBet) : currentBet.toFixed(2);
       document.getElementById('plane-bet-tag').textContent = currentBet.toFixed(2) + " ETB";
     }
+    (() => {
+      const inp = document.getElementById('bet-display');
+      if (!inp) return;
+      inp.addEventListener('input', () => {
+        if (isFlying) return;
+        const v = parseFloat(inp.value);
+        if (Number.isFinite(v) && v > 0) {
+          currentBet = Math.min(MAX_BET, Math.max(MIN_BET, Math.round(v * 100) / 100));
+          updateBetDisplay(true);
+        }
+      });
+      const finalize = () => {
+        const v = parseFloat(inp.value);
+        currentBet = Number.isFinite(v) ? Math.min(MAX_BET, Math.max(MIN_BET, Math.round(v * 100) / 100)) : MIN_BET;
+        updateBetDisplay(false);
+      };
+      inp.addEventListener('change', finalize);
+      inp.addEventListener('blur', finalize);
+    })();
 
     document.getElementById('bet-inc-btn').addEventListener('click', () => {
       initAudio();

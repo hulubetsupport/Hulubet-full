@@ -2226,6 +2226,7 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         </label>
         <textarea id="depositRefInput" class="verify-input-field" rows="3" placeholder="Reference, receipt link, or paste the full SMS" maxlength="2000" style="resize:vertical;min-height:76px;line-height:1.4;"></textarea>
         <small style="color:var(--text-muted);font-size:10.5px;">CBE (FT..., mbreciept.cbe.com.et/v2-..., or full SMS) · Telebirr (Txn ID, receipt link, or full SMS).</small>
+        <div id="depRefLockNotice" style="display:none;background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;border-radius:10px;padding:8px 10px;font-size:11px;font-weight:700;line-height:1.4;"></div>
       </div>
 
       <button type="button" class="btn-emerald-huge" id="btnVerifyDeposit" onclick="verifyAndSubmitPayment()">
@@ -4069,12 +4070,7 @@ function goToPaymentDetailsStep() {
   document.getElementById('qrCodeImg').src = acc.qr;
   document.getElementById('depositRefInput').value = '';
   depositVerifyRunId++;
-  const verifyBtn = document.getElementById('btnVerifyDeposit');
-  if (verifyBtn) {
-    verifyBtn.disabled = false;
-    verifyBtn.innerHTML = `<i class="fa-solid fa-shield-halved"></i> Verify &amp; Auto-Credit`;
-  }
-
+  syncDepRefLockUi();
   navigateToTab('payment-details');
 }
 
@@ -4091,20 +4087,127 @@ function extractPaymentRef(input) {
   return null; // show: "Reference not found. Paste the reference, link, or full SMS."
 }
 
+const DEP_REF_LOCK_MS = 5 * 60 * 1000;
+const DEP_REF_MAX_TRIES = 3;
+let depRefLockTimer = null;
+function depRefGuardKey() {
+  return 'hb_dep_ref_guard_' + String(typeof USER_ID !== 'undefined' && USER_ID ? USER_ID : 'anon');
+}
+function readDepRefGuard() {
+  try {
+    const raw = localStorage.getItem(depRefGuardKey());
+    if (!raw) return { attempts: 0, firstAt: 0, blockedUntil: 0 };
+    const p = JSON.parse(raw);
+    const now = Date.now();
+    if (p.blockedUntil && now >= p.blockedUntil) {
+      localStorage.removeItem(depRefGuardKey());
+      return { attempts: 0, firstAt: 0, blockedUntil: 0 };
+    }
+    return {
+      attempts: Number(p.attempts || 0),
+      firstAt: Number(p.firstAt || 0),
+      blockedUntil: Number(p.blockedUntil || 0)
+    };
+  } catch (_) {
+    return { attempts: 0, firstAt: 0, blockedUntil: 0 };
+  }
+}
+function writeDepRefGuard(state) {
+  try {
+    if (!state || (!state.attempts && !state.blockedUntil)) localStorage.removeItem(depRefGuardKey());
+    else localStorage.setItem(depRefGuardKey(), JSON.stringify(state));
+  } catch (_) {}
+}
+function recordDepRefStrike() {
+  const now = Date.now();
+  const prev = readDepRefGuard();
+  if (prev.blockedUntil && now < prev.blockedUntil) {
+    return { blocked: true, attempts: prev.attempts, remainingAttempts: 0, blockedUntil: prev.blockedUntil };
+  }
+  const within = prev.firstAt && (now - prev.firstAt <= DEP_REF_LOCK_MS);
+  const attempts = within ? prev.attempts + 1 : 1;
+  const firstAt = within ? prev.firstAt : now;
+  const blocked = attempts >= DEP_REF_MAX_TRIES;
+  const blockedUntil = blocked ? now + DEP_REF_LOCK_MS : 0;
+  writeDepRefGuard({ attempts, firstAt, blockedUntil });
+  return { blocked, attempts, remainingAttempts: Math.max(0, DEP_REF_MAX_TRIES - attempts), blockedUntil };
+}
+function syncDepRefLockUi() {
+  const st = readDepRefGuard();
+  const btn = document.getElementById('btnVerifyDeposit');
+  const box = document.getElementById('depRefLockNotice');
+  const rem = st.blockedUntil ? st.blockedUntil - Date.now() : 0;
+  if (depRefLockTimer) { clearInterval(depRefLockTimer); depRefLockTimer = null; }
+  if (rem > 0) {
+    const sec = Math.ceil(rem / 1000);
+    const m = Math.floor(sec / 60), s = sec % 60;
+    const mmss = `${m}:${String(s).padStart(2, '0')}`;
+    if (box) {
+      box.style.display = 'block';
+      box.innerHTML = `<i class="fa-solid fa-lock"></i> Too many tries without Reference/SMS. Locked for <b>${mmss}</b>.`;
+    }
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-lock"></i> Locked (${mmss})`;
+    }
+    depRefLockTimer = setInterval(() => {
+      const left = readDepRefGuard().blockedUntil - Date.now();
+      if (left <= 0) {
+        clearInterval(depRefLockTimer);
+        depRefLockTimer = null;
+        syncDepRefLockUi();
+      } else {
+        const sc = Math.ceil(left / 1000);
+        const mm = Math.floor(sc / 60), ss = sc % 60;
+        const txt = `${mm}:${String(ss).padStart(2, '0')}`;
+        if (box) box.innerHTML = `<i class="fa-solid fa-lock"></i> Too many tries without Reference/SMS. Locked for <b>${txt}</b>.`;
+        if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-lock"></i> Locked (${txt})`; }
+      }
+    }, 1000);
+    return true;
+  }
+  if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = `<i class="fa-solid fa-shield-halved"></i> Verify &amp; Auto-Credit`;
+  }
+  return false;
+}
+
 let depositVerifyRunId = 0;
 async function verifyAndSubmitPayment() {
+  if (syncDepRefLockUi()) {
+    const leftSec = Math.max(1, Math.ceil((readDepRefGuard().blockedUntil - Date.now()) / 1000));
+    return toast(`Locked for ${Math.ceil(leftSec / 60)}m (${leftSec}s) due to repeated missing/invalid reference.`, 'error');
+  }
   const amt = Number(document.getElementById('depositAmountInput').value);
   const prov = document.getElementById('depMethod').value;
   const rawInput = document.getElementById('depositRefInput').value;
   const acc = getSelectedDepositAccount(prov);
 
   if (!String(rawInput || '').trim()) {
-    return toast("Reference not found. Paste the reference, link, or full SMS.", 'warning');
+    const st = recordDepRefStrike();
+    syncDepRefLockUi();
+    return toast(
+      st.blocked
+        ? 'Too many tries without a Reference or SMS (3/3). Locked for 5 minutes.'
+        : `Reference not found. Paste the reference, link, or full SMS. (${st.remainingAttempts} tries left before 5-min lock)`,
+      st.blocked ? 'error' : 'warning'
+    );
   }
   const extracted = extractPaymentRef(rawInput);
   if (!extracted) {
-    return toast("Reference not found. Paste the reference, link, or full SMS.", 'error');
+    const st = recordDepRefStrike();
+    syncDepRefLockUi();
+    return toast(
+      st.blocked
+        ? 'Too many invalid reference attempts (3/3). Locked for 5 minutes.'
+        : `Reference not found. Paste the reference, link, or full SMS. (${st.remainingAttempts} tries left before 5-min lock)`,
+      'error'
+    );
   }
+  writeDepRefGuard(null);
+  syncDepRefLockUi();
 
   const runId = ++depositVerifyRunId;
   const btn = document.getElementById('btnVerifyDeposit');
@@ -4129,6 +4232,12 @@ async function verifyAndSubmitPayment() {
           accountId: acc?.id || selectedDepositAccountId || null
         })
       });
+
+      if (vd.lockedUntilMs) {
+        writeDepRefGuard({ attempts: DEP_REF_MAX_TRIES, firstAt: Date.now(), blockedUntil: Number(vd.lockedUntilMs) });
+        syncDepRefLockUi();
+        return toast(vd.message || 'Deposit verification locked for 5 minutes.', 'error');
+      }
 
       if (vd.success && vd.credited) {
         haptic('success');
@@ -4166,7 +4275,7 @@ async function verifyAndSubmitPayment() {
   } catch (err) {
     toast("Connection error, please try again.", 'error');
   } finally {
-    if (runId === depositVerifyRunId) {
+    if (runId === depositVerifyRunId && !syncDepRefLockUi()) {
       btn.disabled = false;
       btn.innerHTML = `<i class="fa-solid fa-shield-halved"></i> Verify &amp; Auto-Credit`;
     }
@@ -4186,14 +4295,20 @@ function setWdMax() {
   document.getElementById('withdrawAmountInput').value = Math.floor(maxAvail);
 }
 
+let publicCashierLimits = { minWth: 100, maxWth: 50000, dailyWthLimit: 100000, withdrawalsEnabled: true };
 async function submitWithdrawOrder() {
+  if (publicCashierLimits.withdrawalsEnabled === false) {
+    return toast("Withdrawals are temporarily paused by admin. Please try again later.", 'warning');
+  }
   const firstName = document.getElementById('withdrawFirstName')?.value?.trim() || '';
   const amount = Number(document.getElementById('withdrawAmountInput').value);
   const account = document.getElementById('withdrawAccountInput').value.trim();
   const prov = document.getElementById('wdMethod').value;
 
   if (firstName.length < 2) return toast("Please write your First Name (min 2 letters)", 'warning');
-  if (!amount || amount < 100) return toast("Minimum cashout is 100 ETB", 'warning');
+  if (!amount || amount < publicCashierLimits.minWth || amount > publicCashierLimits.maxWth) {
+    return toast(`Cashout must be between ${publicCashierLimits.minWth} and ${publicCashierLimits.maxWth} ETB`, 'warning');
+  }
   if (!account) return toast("Account or Phone number required", 'warning');
   const hasDep = totalDepositedBal > 0 || firstDepCompleted;
   const msgs = window.HuluTerms?.buildBilingualMessages({
@@ -4919,17 +5034,22 @@ async function loadHistoryList() {
     box.innerHTML = '<p style="color:var(--text-dim);font-size:11px;">No transactions yet</p>';
     return;
   }
-  box.innerHTML = d.items.map(i => `
-    <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:11px;display:flex;justify-content:space-between;align-items:center;">
-      <div>
+  box.innerHTML = d.items.map(i => {
+    const stCol = i.status === 'approved' ? 'var(--emerald-primary)' : i.status === 'rejected' ? '#f87171' : 'var(--gold-primary)';
+    const noteHtml = i.note ? `<small style="color:#fca5a5;display:block;font-size:10px;margin-top:3px;line-height:1.3;">Reason: ${escHtml(i.note)}</small>` : '';
+    return `
+    <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:11px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+      <div style="min-width:0;flex:1;">
         <b style="font-size:12px;">${i.type === 'DEPOSIT' ? 'Deposit' : 'Cashout'}</b>
         <small style="color:var(--text-muted);display:block;font-size:10.5px;">${escHtml(i.method)} · ${new Date(i.at).toLocaleDateString()}</small>
+        ${noteHtml}
       </div>
-      <div style="text-align:right;">
+      <div style="text-align:right;flex-shrink:0;">
         <b class="tabular" style="color:var(--emerald-primary);font-size:12px;">${Number(i.amount).toFixed(2)} ETB</b>
-        <small style="display:block;font-size:9.5px;color:${i.status === 'approved' ? 'var(--emerald-primary)' : 'var(--gold-primary)'};">${escHtml(i.status)}</small>
+        <small style="display:block;font-size:9.5px;color:${stCol};font-weight:700;">${escHtml(i.status)}</small>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 async function bootApp() {
@@ -4941,6 +5061,10 @@ async function bootApp() {
   api('/api/public/config', { cacheTtlMs: 30000 }).then(cfg => {
     if (cfg?.success) {
       applyDynamicPaymentAccounts(cfg.paymentAccounts, cfg.primaryAccounts);
+      if (cfg.minWth) publicCashierLimits.minWth = Number(cfg.minWth);
+      if (cfg.maxWth) publicCashierLimits.maxWth = Number(cfg.maxWth);
+      if (cfg.dailyWthLimit) publicCashierLimits.dailyWthLimit = Number(cfg.dailyWthLimit);
+      if (cfg.withdrawalsEnabled !== undefined) publicCashierLimits.withdrawalsEnabled = Boolean(cfg.withdrawalsEnabled);
       if (cfg.botUsername) {
         botUsername = cfg.botUsername;
         const direct = getDirectMiniAppInviteLink();

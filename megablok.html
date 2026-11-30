@@ -914,6 +914,7 @@
       border-radius: 8px;
       cursor: pointer;
     }
+    input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
   </style>
 </head>
 <body>
@@ -990,7 +991,7 @@
             <span class="setting-label">BET</span>
             <div class="setting-value-display">
               <span class="coin-badge">Br</span>
-              <span id="uiBetAmount">2</span>
+              <input type="number" inputmode="decimal" step="1" min="2" max="1000" id="uiBetAmount" value="2" aria-label="Bet amount" style="width:54px;background:transparent;border:0;outline:none;color:inherit;font:inherit;-moz-appearance:textfield;">
             </div>
           </div>
           <div class="stepper-col">
@@ -2138,12 +2139,28 @@
 
     // Bet adjustment controls (min 2, max 1000 ETB)
     const MIN_BET = 2;
-    function changeBet(delta) {
+    function setBetValue(v, keepRaw = false) {
       if (isRoundActive || isRequestInFlight) return;
-      betAmount = Math.max(MIN_BET, Math.min(1000, betAmount + delta));
-      uiBetAmount.textContent = betAmount;
+      const numVal = Number(v);
+      if (!Number.isFinite(numVal)) return;
+      betAmount = Math.max(MIN_BET, Math.min(1000, Math.round(numVal * 100) / 100));
+      if (!keepRaw) uiBetAmount.value = String(betAmount);
+    }
+    function changeBet(delta) {
+      setBetValue(betAmount + delta, false);
     }
 
+    uiBetAmount.addEventListener('input', () => {
+      if (isRoundActive || isRequestInFlight) return;
+      const v = parseFloat(uiBetAmount.value);
+      if (Number.isFinite(v) && v > 0) setBetValue(v, true);
+    });
+    const finalizeMegaBet = () => {
+      const v = parseFloat(uiBetAmount.value);
+      setBetValue(Number.isFinite(v) ? v : MIN_BET, false);
+    };
+    uiBetAmount.addEventListener('change', finalizeMegaBet);
+    uiBetAmount.addEventListener('blur', finalizeMegaBet);
     btnBetPlus.onclick = () => changeBet(1);
     btnBetMinus.onclick = () => changeBet(-1);
 

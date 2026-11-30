@@ -80,8 +80,14 @@
           <textarea id="manualIdsInp" rows="2" placeholder="e.g. 52100011, 61900221"></textarea>
         </div>
 
-        <label class="k">Message / Caption Text</label>
-        <textarea id="msgText" rows="5" placeholder="Write your announcement, promo, or bonus alert…"></textarea>
+        <div class="row" style="justify-content:space-between;margin:8px 0 4px">
+          <label class="k" style="margin:0">Message / Caption Text</label>
+          <div class="row" style="gap:4px">
+            <button type="button" class="btn mu" id="btnFmtBold" style="padding:3px 9px;font-size:12px" title="Bold (&lt;b&gt;)"><b>B</b> Bold</button>
+            <button type="button" class="btn mu" id="btnFmtItalic" style="padding:3px 9px;font-size:12px" title="Italic (&lt;i&gt;)"><i>I</i> Italic</button>
+          </div>
+        </div>
+        <textarea id="msgText" rows="5" placeholder="Write your announcement, promo, or bonus alert… Supports &lt;b&gt;Bold&lt;/b&gt; and &lt;i&gt;Italic&lt;/i&gt;"></textarea>
 
         <label class="k">Schedule Option</label>
         <div class="row">
@@ -104,13 +110,25 @@
         </div>
         <img id="imgPreview" class="img-prev" alt="Broadcast preview">
 
-        <label class="k">Optional Inline Button Label</label>
+        <label class="k">Optional Inline Button 1 Label</label>
         <input id="btnLabelInp" maxlength="64" placeholder="e.g. Play Aviator Now">
 
-        <label class="k">Optional Inline Button Link &amp; Type</label>
+        <label class="k">Optional Inline Button 1 Link &amp; Type</label>
         <div class="row">
           <input id="btnUrlInp" placeholder="https://t.me/Hulubetethbot/hulubet" style="flex:1">
           <select id="btnTypeSel" style="max-width:155px">
+            <option value="url">Open Link (URL)</option>
+            <option value="webapp">Mini App (WebApp)</option>
+          </select>
+        </div>
+
+        <label class="k">Optional Inline Button 2 Label</label>
+        <input id="btn2LabelInp" maxlength="64" placeholder="e.g. Join Channel (Optional)">
+
+        <label class="k">Optional Inline Button 2 Link &amp; Type</label>
+        <div class="row">
+          <input id="btn2UrlInp" placeholder="https://t.me/..." style="flex:1">
+          <select id="btn2TypeSel" style="max-width:155px">
             <option value="url">Open Link (URL)</option>
             <option value="webapp">Mini App (WebApp)</option>
           </select>
@@ -126,7 +144,12 @@
   <div class="card" id="progressCard" style="display:none">
     <div class="row" style="justify-content:space-between;margin-bottom:8px">
       <h2 style="margin:0">📡 Live Delivery Progress</h2>
-      <span class="badge wa" id="progressStatusBadge">SENDING</span>
+      <div class="row">
+        <span class="badge wa" id="progressStatusBadge">SENDING</span>
+        <button type="button" class="btn mu" id="btnPauseBroadcast" style="display:none;padding:5px 10px;font-size:12px">⏸ Pause</button>
+        <button type="button" class="btn ok" id="btnResumeBroadcast" style="display:none;padding:5px 10px;font-size:12px">▶ Resume</button>
+        <button type="button" class="btn rd" id="btnStopBroadcast" style="display:none;padding:5px 10px;font-size:12px">⏹ Stop</button>
+      </div>
     </div>
     <div class="row" style="gap:12px;margin-bottom:8px">
       <span>Job: <code id="progressJobId">—</code></span>
@@ -329,6 +352,31 @@ async function loadUsers(q = '') {
   }
 }
 
+function wrapMsgSelection(tag) {
+  const ta = $('msgText');
+  if (!ta) return;
+  const start = ta.selectionStart || 0, end = ta.selectionEnd || 0;
+  const val = ta.value || '';
+  const sel = val.slice(start, end) || 'text';
+  const wrapped = `<${tag}>${sel}</${tag}>`;
+  ta.value = val.slice(0, start) + wrapped + val.slice(end);
+  ta.focus();
+  ta.setSelectionRange(start + tag.length + 2, start + tag.length + 2 + sel.length);
+}
+$('btnFmtBold').onclick = () => wrapMsgSelection('b');
+$('btnFmtItalic').onclick = () => wrapMsgSelection('i');
+
+let currentRunningJobId = '';
+async function controlActiveBroadcast(action) {
+  if (!currentRunningJobId) return;
+  const r = await api('/api/admin/broadcast/control', 'POST', { jobId: currentRunningJobId, action });
+  toast(r.message || (r.success ? `Broadcast ${action}` : 'Action failed'), !r.success);
+  loadList();
+}
+$('btnPauseBroadcast').onclick = () => controlActiveBroadcast('pause');
+$('btnResumeBroadcast').onclick = () => controlActiveBroadcast('resume');
+$('btnStopBroadcast').onclick = () => controlActiveBroadcast('stop');
+
 function renderProgress(p) {
   const card = $('progressCard');
   if (!p) {
@@ -336,6 +384,7 @@ function renderProgress(p) {
     return;
   }
   card.style.display = 'block';
+  currentRunningJobId = p.jobId || '';
   const total = Math.max(0, Number(p.total || 0));
   const sent = Math.max(0, Number(p.sent || 0));
   const failed = Math.max(0, Number(p.failed || 0));
@@ -343,7 +392,10 @@ function renderProgress(p) {
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : (p.status === 'COMPLETED' ? 100 : 0);
   $('progressJobId').textContent = p.jobId || '—';
   $('progressStatusBadge').textContent = p.status || 'SENDING';
-  $('progressStatusBadge').className = 'badge ' + (p.status === 'COMPLETED' ? 'ok' : p.status === 'FAILED' ? 'no' : 'wa');
+  $('progressStatusBadge').className = 'badge ' + (p.status === 'COMPLETED' ? 'ok' : (p.status === 'FAILED' || p.status === 'STOPPED') ? 'no' : 'wa');
+  $('btnPauseBroadcast').style.display = p.status === 'SENDING' ? 'inline-flex' : 'none';
+  $('btnResumeBroadcast').style.display = p.status === 'PAUSED' ? 'inline-flex' : 'none';
+  $('btnStopBroadcast').style.display = (p.status === 'SENDING' || p.status === 'PAUSED') ? 'inline-flex' : 'none';
   $('progressSentBadge').textContent = `${sent} sent`;
   $('progressFailedBadge').textContent = `${failed} failed`;
   $('progressTotalBadge').textContent = `${done} / ${total} processed`;
@@ -369,7 +421,7 @@ async function loadList() {
 
   renderProgress(d.activeProgress || null);
   clearTimeout(progressPollTimer);
-  if (d.runningJobId || (d.activeProgress && d.activeProgress.status === 'SENDING')) {
+  if (d.runningJobId || (d.activeProgress && (d.activeProgress.status === 'SENDING' || d.activeProgress.status === 'PAUSED'))) {
     progressPollTimer = setTimeout(loadList, 1200);
   }
 
@@ -433,6 +485,9 @@ $('btnSendBroadcast').onclick = async () => {
     buttonText: $('btnLabelInp').value.trim(),
     buttonUrl: $('btnUrlInp').value.trim(),
     buttonType: $('btnTypeSel').value,
+    button2Text: $('btn2LabelInp').value.trim(),
+    button2Url: $('btn2UrlInp').value.trim(),
+    button2Type: $('btn2TypeSel').value,
     scheduleAt
   };
 

@@ -64,7 +64,19 @@ function createSharedHelpers(ctx) {
       if (bal < wager) throw new Biz('Insufficient balance');
 
       const visual = g.visual, tier = g.tier, roll = g.roll;
-      const payout = Math.min(r2(g.payout), CONFIG.MAX_PAYOUT);
+      let payout = Math.min(r2(g.payout), CONFIG.MAX_PAYOUT);
+      if ((gameName === 'KenoFast' || gameName === 'ClassicKeno') && ctx.kenoLimiter) {
+        const limRes = ctx.kenoLimiter.apply({
+          gameName,
+          wager,
+          basePayout: payout,
+          targetRtp: CONFIG.KENO_RTP
+        });
+        payout = Math.min(r2(limRes.payout), CONFIG.MAX_PAYOUT);
+        if (limRes.adjusted && visual && typeof visual === 'object') {
+          visual.rtpAdjusted = true;
+        }
+      }
       const multiplier = r2(payout / wager);
       const isWin = payout > 0;
       const profit = r2(wager - payout);
@@ -94,6 +106,9 @@ function createSharedHelpers(ctx) {
       return { betId, multiplier, payout, isWin, newBal, visual, profit, wager, uname: user.telegram_username };
     });
 
+    if ((gameName === 'KenoFast' || gameName === 'ClassicKeno') && ctx.kenoLimiter) {
+      ctx.kenoLimiter.recordRound(gameName, out.wager, out.payout);
+    }
     vaultAdd({ bal: out.profit, wagered: out.wager, payouts: out.payout, profit: out.profit });
     if (cacheInvalidate) {
       cacheInvalidate(`userhist:${uid}:`);

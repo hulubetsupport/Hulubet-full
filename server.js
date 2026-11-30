@@ -34,6 +34,9 @@ const { normalizePeriod, periodCutoffMs, parseAdminRange, buildBestWinsPeriods, 
 const { registerBroadcastRoutes } = require('./lib/broadcast');
 const { extractPaymentRef } = require('./lib/payment-ref');
 const { FIRST_DEPOSIT_REQUIRED_MSG, ADMIN_NO_FIRST_DEP_MSG, attachFirstDepositInfo, checkUserFirstDeposit } = require('./lib/withdrawal-guard');
+const { createKenoRtpLimiter, normalizeKenoRtp } = require('./lib/keno-rtp-limiter');
+const { hashOwnerPassword, verifyOwnerExpenseAuth, validateExpenseInput } = require('./lib/owner-expenses');
+const { createMissingRefGuard } = require('./lib/deposit-guard');
 
 const ENV = process.env;
 const HAS_DB = Boolean(ENV.DATABASE_URL);
@@ -42,6 +45,8 @@ const RAW_ADMIN_PIN = String(ENV.ADMIN_PIN || '').trim();
 const ADMIN_PIN = RAW_ADMIN_PIN.length >= 4 ? RAW_ADMIN_PIN : '12345678';
 const RAW_AGENT_PIN = String(ENV.AGENT_ADMIN_PIN || '').trim();
 let agentPinHash = '';
+let ownerExpensePinHash = '';
+let kenoStatsResetAt = '';
 if (!HAS_DB) console.warn('[AI Studio] DATABASE_URL not set — using in-memory mock database');
 if (!HAS_BOT_TOKEN) console.warn('[AI Studio] BOT_TOKEN not set — demo browser session enabled');
 if (RAW_ADMIN_PIN.length < 4) console.warn('[AI Studio] ADMIN_PIN not set (or <4 chars) — using default demo PIN 12345678');
@@ -93,11 +98,15 @@ const CONFIG = {
   TARGET_RTP: 0.70, AGENT_COMMISSION: 0.02, WELCOME_BONUS: 20, REFERRAL_BONUS: 10,
   MIN_FIRST_DEP: 50, WAGER_REQ_MULT: 50, DEPOSIT_ODD_REQ: DEFAULT_DEPOSIT_ODD_REQ, DEPOSIT_WAGER_MULT: DEFAULT_DEPOSIT_WAGER_MULT, FIRST_DEP_BONUS_MIN: 300, FIRST_DEP_BONUS_PCT: 20,
   MIN_DEP: 100, MAX_DEP: 100000, MIN_WTH: 100, MAX_WTH: 50000,
-  KENO_RTP: 0.70,   // Keno return-to-player
+  KENO_RTP: 0.70,   // Keno return-to-player (0.20 - 1.00)
+  KENO_LIMITER_ENABLED: true,
+  WITHDRAWALS_ENABLED: true,
   BUFFALO_RTP: 0.70, // Young Buffalo return-to-player
   MIN_BET: 1, MAX_BET: 1000, MAX_PAYOUT: 20000, SAFETY_BUFFER: 50000, MAX_CRASH: 100,
   DAILY_WTH_LIMIT: 100000, MAX_PENDING_WTH: 2, REVIEW_AMOUNT: 10000, DEP_EXPIRE_HOURS: 24
 };
+const kenoLimiter = createKenoRtpLimiter({ enabled: CONFIG.KENO_LIMITER_ENABLED, targetRtp: CONFIG.KENO_RTP });
+const depositMissingRefGuard = createMissingRefGuard({ maxAttempts: 3, blockMs: 5 * 60 * 1000 });
 const _cbPct = parseFloat(ENV.CASHBACK_PERCENT);
 const _cbHr = parseFloat(ENV.CASHBACK_HOUR);
 const _cbMin = parseFloat(ENV.CASHBACK_MIN_LOSS);
@@ -413,16 +422,39 @@ async function ensureSchema() {
   } catch (_) {}
   await smsVerifier.ensureSchemaAndToken();
 }
+async function hydrateKenoLimiterStats(resetIso) {
+  try {
+    const cutoff = resetIso && !Number.isNaN(Date.parse(resetIso)) ? new Date(resetIso) : new Date(0);
+    const [uRes, rRes] = await Promise.all([
+      pool.query(
+        `SELECT game_name,COUNT(*) bets,COALESCE(SUM(bet_amount),0) wagered,COALESCE(SUM(payout),0) paid
+         FROM universal_bets WHERE game_name IN ('KenoFast','ClassicKeno') AND status IN ('WON','LOST') AND created_at>=$1 GROUP BY game_name`,
+        [cutoff]
+      ).catch(() => ({ rows: [] })),
+      pool.query(
+        `SELECT game_name,COALESCE(SUM(total_bets),0) bets,COALESCE(SUM(total_wagered),0) wagered,COALESCE(SUM(total_payout),0) paid
+         FROM game_12h_reports WHERE game_name IN ('KenoFast','ClassicKeno') AND COALESCE(period_end,created_at)>=$1 GROUP BY game_name`,
+        [cutoff]
+      ).catch(() => ({ rows: [] }))
+    ]);
+    kenoLimiter.hydrateStats([...uRes.rows, ...rRes.rows]);
+  } catch (e) {
+    console.warn('hydrateKenoLimiterStats:', e.message);
+  }
+}
+
 async function loadSettings() {
   const norm = v => { const x = parseFloat(v); return x > 1 ? x / 100 : x; };
   if (ENV.TARGET_RTP) CONFIG.TARGET_RTP = norm(ENV.TARGET_RTP) || CONFIG.TARGET_RTP;
-  if (ENV.KENO_RTP) CONFIG.KENO_RTP = norm(ENV.KENO_RTP) || CONFIG.KENO_RTP;
+  if (ENV.KENO_RTP) CONFIG.KENO_RTP = normalizeKenoRtp(ENV.KENO_RTP) || CONFIG.KENO_RTP;
   if (ENV.BUFFALO_RTP) CONFIG.BUFFALO_RTP = norm(ENV.BUFFALO_RTP) || CONFIG.BUFFALO_RTP;
   try {
     const r = await pool.query('SELECT key,value FROM system_settings');
     r.rows.forEach(({ key, value }) => {
       if (key === 'target_rtp' && Number.isFinite(norm(value))) CONFIG.TARGET_RTP = norm(value);
-      if (key === 'keno_rtp' && Number.isFinite(norm(value))) CONFIG.KENO_RTP = norm(value);
+      if (key === 'keno_rtp') { const kv = normalizeKenoRtp(value); if (kv !== null) CONFIG.KENO_RTP = kv; }
+      if (key === 'keno_limiter_enabled') CONFIG.KENO_LIMITER_ENABLED = !['0', 'false', 'off', 'no'].includes(String(value || '').toLowerCase());
+      if (key === 'keno_stats_reset_at') kenoStatsResetAt = String(value || '');
       if (key === 'buffalo_rtp' && Number.isFinite(norm(value))) CONFIG.BUFFALO_RTP = norm(value);
       if (key === 'agent_commission' && Number.isFinite(norm(value))) CONFIG.AGENT_COMMISSION = norm(value);
       if (key === 'welcome_bonus' && Number.isFinite(parseFloat(value))) CONFIG.WELCOME_BONUS = parseFloat(value);
@@ -430,12 +462,19 @@ async function loadSettings() {
       if (key === 'wager_req_mult') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 1 && v <= 100) CONFIG.WAGER_REQ_MULT = v; }
       if (key === 'first_dep_bonus_pct') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 0 && v <= 200) CONFIG.FIRST_DEP_BONUS_PCT = v; }
       if (key === 'first_dep_bonus_min') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 50) CONFIG.FIRST_DEP_BONUS_MIN = v; }
+      if (key === 'min_wth') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 10 && v <= 50000) CONFIG.MIN_WTH = v; }
+      if (key === 'max_wth') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 50 && v <= 1000000) CONFIG.MAX_WTH = v; }
+      if (key === 'daily_wth_limit') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 50 && v <= 5000000) CONFIG.DAILY_WTH_LIMIT = v; }
+      if (key === 'withdrawals_enabled') CONFIG.WITHDRAWALS_ENABLED = !['0', 'false', 'off', 'no'].includes(String(value || '').toLowerCase());
       if (key === 'agent_pin_hash' && typeof value === 'string' && value.includes(':')) agentPinHash = value;
+      if (key === 'owner_expense_pin_hash' && typeof value === 'string' && value.includes(':')) ownerExpensePinHash = value;
       if (key === 'cashback_percent') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 1 && v <= 50) CASHBACK.percent = v; }
       if (key === 'cashback_min_loss') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 10) CASHBACK.minLoss = v; }
     });
   } catch (e) { console.warn('settings not loaded:', e.message); }
-  console.log(`Settings: RTP=${CONFIG.TARGET_RTP * 100}% (Keno ${CONFIG.KENO_RTP * 100}%, Buffalo ${CONFIG.BUFFALO_RTP * 100}%) commission=${CONFIG.AGENT_COMMISSION * 100}% welcome=${CONFIG.WELCOME_BONUS} ref=${CONFIG.REFERRAL_BONUS} bonusWager=${CONFIG.WAGER_REQ_MULT}x firstDep=${CONFIG.FIRST_DEP_BONUS_PCT}%@${CONFIG.FIRST_DEP_BONUS_MIN} cashback=${CASHBACK.percent}%`);
+  kenoLimiter.setConfig({ enabled: CONFIG.KENO_LIMITER_ENABLED, targetRtp: CONFIG.KENO_RTP });
+  await hydrateKenoLimiterStats(kenoStatsResetAt);
+  console.log(`Settings: RTP=${CONFIG.TARGET_RTP * 100}% (Keno ${CONFIG.KENO_RTP * 100}% limiter=${CONFIG.KENO_LIMITER_ENABLED ? 'ON' : 'OFF'}, Buffalo ${CONFIG.BUFFALO_RTP * 100}%) wd=${CONFIG.WITHDRAWALS_ENABLED ? `${CONFIG.MIN_WTH}-${CONFIG.MAX_WTH}/day ${CONFIG.DAILY_WTH_LIMIT}` : 'PAUSED'} commission=${CONFIG.AGENT_COMMISSION * 100}%`);
 }
 
 // Telegram notifications (player gets a message when a request is approved/rejected; admin chat gets new requests)
@@ -454,7 +493,13 @@ const DEFAULT_VERIFI_URL = 'https://verifiy-server.app.aletcloud.com/api/verify'
 const VERIFI_URL = String(ENV.VERIFI_URL || DEFAULT_VERIFI_URL).trim();
 const VERIFY_BASE_URL = VERIFI_URL.replace(/\/api\/verify\/?$/i, '');
 const USE_EXTERNAL_VERIFI = ENV.USE_EXTERNAL_VERIFI === '1' || (ENV.USE_EXTERNAL_VERIFI !== '0' && Boolean(ENV.VERIFI_TOKEN));
-const smsVerifier = createSmsVerifyService({ pool, env: ENV, admin, h });
+const smsVerifier = createSmsVerifyService({
+  pool,
+  env: ENV,
+  admin,
+  h,
+  onOutgoingSms: () => { processAutoPaidWithdrawals().catch(() => {}); }
+});
 async function verifyWithGateway(ref, amount, claimMeta = null) {
   if (USE_EXTERNAL_VERIFI) {
     if (!ENV.VERIFI_TOKEN) throw new Biz('Automatic verification is not available right now. Use "Send Deposit Request".', 503);
@@ -536,8 +581,9 @@ async function processAutoPaidWithdrawals() {
     );
     for (const row of pendingRes.rows) {
       try {
+        const fd = await checkUserFirstDeposit(pool, row.user_id);
+        if (!fd.ok) continue;
         const customerName = await resolveWithdrawalCustomerName(row.user_id, '', row);
-        const sinceIso = row.created_at ? new Date(row.created_at).toISOString() : '';
         const matched = await verifyWithdrawalWithGateway({
           txnId: row.txn_id,
           method: row.method,
@@ -545,12 +591,11 @@ async function processAutoPaidWithdrawals() {
           recipientAccount: row.sender_account,
           customerName,
           ref: row.payout_ref || '',
-          since: sinceIso,
+          since: USE_EXTERNAL_VERIFI && row.created_at ? new Date(row.created_at).toISOString() : '',
           actor: 'AutoVerify',
           readOnly: false
         });
-        const stLow = String(matched?.status || '').toLowerCase();
-        const confirmed = Boolean(matched?.matched) && (stLow === 'payout_verified' || stLow === 'verified');
+        const confirmed = Boolean(matched?.matched);
         if (!confirmed) continue;
 
         const upd = await pool.query(
@@ -630,7 +675,11 @@ app.get('/api/public/config', h(async (_q, res) => {
     minBet: CONFIG.MIN_BET,
     maxBet: CONFIG.MAX_BET,
     minDep: CONFIG.MIN_DEP,
+    maxDep: CONFIG.MAX_DEP,
     minWth: CONFIG.MIN_WTH,
+    maxWth: CONFIG.MAX_WTH,
+    dailyWthLimit: CONFIG.DAILY_WTH_LIMIT,
+    withdrawalsEnabled: CONFIG.WITHDRAWALS_ENABLED,
     botUsername: ENV.BOT_USERNAME || 'Hulubetethbot',
     paymentAccounts: accs.list,
     primaryAccounts: {
@@ -1064,7 +1113,7 @@ app.post('/api/user/init', userAuth, limit('init', 300, 60e3), initHandler);
 const appCtx = {
   pool, io, CONFIG, Biz, h, tx, audit, lockUser, validWager,
   newId, mask, parseJson, vaultAdd, userAuth, admin, alog, notify, limit, flights, r2, num, parseInitData,
-  cache, cacheInvalidate
+  cache, cacheInvalidate, kenoLimiter
 };
 const { shared: gameShared, settleAllStale } = mountAllGames(app, appCtx, __dirname);
 const sportsbook = registerSportsbook(app, appCtx);
@@ -1141,16 +1190,40 @@ app.post('/api/cashier/deposit', userAuth, limit('dep', 20, 60e3), h(async (req,
 }));
 
 app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(async (req, res) => {
+  const uid = req.tg.id;
+  const lockState = depositMissingRefGuard.checkBlocked(uid);
+  if (lockState.blocked) {
+    const retryAfterSec = Math.max(1, Math.ceil(lockState.remainingMs / 1000));
+    throw new Biz(
+      `Too many tries without a valid Reference or SMS. Wait ${Math.ceil(retryAfterSec / 60)}m (${retryAfterSec}s) before verifying again.`,
+      429,
+      { status: 'MissingRefBlocked', retryable: false, retryAfterSec, lockedUntilMs: Date.now() + lockState.remainingMs }
+    );
+  }
   const method = PAY_METHODS.includes(req.body.method) ? req.body.method : 'Telebirr';
   const targetAcc = await resolveTargetAccount(method, req.body.accountId);
   const rawInput = String(req.body.ref || '').trim();
   const extracted = extractPaymentRef(rawInput);
   if (!extracted) {
-    throw new Biz('Reference not found. Paste the reference, link, or full SMS.', 400, { status: 'InvalidReference', retryable: false });
+    const st = depositMissingRefGuard.recordMissingRef(uid);
+    if (st.blocked) {
+      const retryAfterSec = Math.max(1, Math.ceil(st.remainingMs / 1000));
+      throw new Biz(
+        'Too many tries without a Reference or SMS (3/3). Deposit verification locked for 5 minutes.',
+        429,
+        { status: 'MissingRefBlocked', retryable: false, attempts: st.attempts, remainingAttempts: 0, retryAfterSec, lockedUntilMs: Date.now() + st.remainingMs }
+      );
+    }
+    throw new Biz(
+      `Reference not found. Paste the reference, link, or full SMS. (${st.remainingAttempts} ${st.remainingAttempts === 1 ? 'try' : 'tries'} left before 5-min lock)`,
+      400,
+      { status: 'InvalidReference', retryable: false, attempts: st.attempts, remainingAttempts: st.remainingAttempts }
+    );
   }
+  depositMissingRefGuard.reset(uid);
   const raw = extracted.ref;
   const ref = extracted.type === 'v2' ? raw : raw.toUpperCase(); // v2 is case-sensitive: never change its case
-  const amt = r2(req.body.amount), uid = req.tg.id;
+  const amt = r2(req.body.amount);
   if (!(amt >= CONFIG.MIN_DEP && amt <= CONFIG.MAX_DEP)) {
     throw new Biz(`Deposit must be between ${CONFIG.MIN_DEP} and ${CONFIG.MAX_DEP} ETB`, 400, { status: 'InvalidAmount', retryable: false });
   }
@@ -1315,6 +1388,9 @@ app.get('/api/cashier/history', userAuth, limit('hist', 180, 60e3), h(async (req
 }));
 
 app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req, res) => {
+  if (!CONFIG.WITHDRAWALS_ENABLED) {
+    throw new Biz('Withdrawals are temporarily paused by admin. Please try again later.', 503, { code: 'WITHDRAWALS_PAUSED' });
+  }
   const amt = r2(req.body.amount), acc = String(req.body.accountNumber || '').trim(), method = PAY_METHODS.includes(req.body.method) ? req.body.method : 'Telebirr';
   const firstName = String(req.body.firstName || req.body.customerName || req.body.recipientName || '').trim().slice(0, 120);
   if (!(amt >= CONFIG.MIN_WTH && amt <= CONFIG.MAX_WTH)) throw new Biz(`Withdrawal must be between ${CONFIG.MIN_WTH} and ${CONFIG.MAX_WTH} ETB`);
@@ -1652,11 +1728,13 @@ const dashboard = h(async (req, res) => {
       bets: mergedBets,
       promos: promos.rows.map(p => ({ c: p.code, code: p.code, d: `+${p.bonus_amount} ETB (${p.times_used}/${p.max_uses})`, on: p.is_active ? 1 : 0 })),
       gameStats,
+      kenoStats: kenoLimiter.getSnapshot(),
       retentionStats,
       reports12h,
       settings: {
         targetRtp: r2(CONFIG.TARGET_RTP * 100),
         kenoRtp: r2(CONFIG.KENO_RTP * 100),
+        kenoLimiterEnabled: Boolean(CONFIG.KENO_LIMITER_ENABLED),
         buffaloRtp: r2(CONFIG.BUFFALO_RTP * 100),
         agentCommission: r2(CONFIG.AGENT_COMMISSION * 100),
         welcomeBonus: CONFIG.WELCOME_BONUS,
@@ -1666,7 +1744,12 @@ const dashboard = h(async (req, res) => {
         firstDepBonusMin: CONFIG.FIRST_DEP_BONUS_MIN,
         firstDepBonusPct: CONFIG.FIRST_DEP_BONUS_PCT,
         wagerReqMult: CONFIG.WAGER_REQ_MULT,
-        minDep: CONFIG.MIN_DEP, maxDep: CONFIG.MAX_DEP, minWd: CONFIG.MIN_WTH, maxWd: CONFIG.MAX_WTH
+        minDep: CONFIG.MIN_DEP,
+        maxDep: CONFIG.MAX_DEP,
+        minWd: CONFIG.MIN_WTH,
+        maxWd: CONFIG.MAX_WTH,
+        dailyWdLimit: CONFIG.DAILY_WTH_LIMIT,
+        withdrawalsEnabled: Boolean(CONFIG.WITHDRAWALS_ENABLED)
       },
       system: {
         databaseConnected: HAS_DB,
@@ -1674,6 +1757,8 @@ const dashboard = h(async (req, res) => {
         customAdminPin: Boolean(RAW_ADMIN_PIN.length >= 4),
         agentPinConfigured: isAgentConfigured(),
         agentPinEnvManaged: Boolean(RAW_AGENT_PIN.length >= 4),
+        ownerExpensePinConfigured: Boolean(String(ENV.OWNER_EXPENSE_PIN || '').trim() || ownerExpensePinHash),
+        ownerExpensePinEnvManaged: Boolean(String(ENV.OWNER_EXPENSE_PIN || '').trim()),
         verifyMode: USE_EXTERNAL_VERIFI ? 'External Verify Server' : 'Built-in SMS Ledger',
         verifiUrl: USE_EXTERNAL_VERIFI ? VERIFI_URL : '(built-in /api/verify)',
         verifiTokenSet: USE_EXTERNAL_VERIFI ? Boolean(ENV.VERIFI_TOKEN) : true,
@@ -1850,7 +1935,7 @@ app.post('/api/agent/approve-withdrawal', agentAccess, h(async (req, res) => {
   const payoutRef = String(req.body.payoutRef || '').trim().toUpperCase().slice(0, 64);
   if (!txnId) throw new Biz('Transaction ID required');
   const row = await tx(async c => {
-    const cur = (await c.query(`SELECT user_id,amount,method,sender_account,recipient_name,status FROM transactions WHERE txn_id=$1 AND type='WITHDRAWAL' FOR UPDATE`, [txnId])).rows[0];
+    const cur = (await c.query(`SELECT * FROM transactions WHERE txn_id=$1 AND type='WITHDRAWAL' FOR UPDATE`, [txnId])).rows[0];
     if (!cur || cur.status !== 'PENDING') throw new Biz('Withdrawal already processed or not found');
     const fd = await checkUserFirstDeposit(c, cur.user_id);
     if (!fd.ok) throw new Biz(ADMIN_NO_FIRST_DEP_MSG, 400, { code: 'NO_FIRST_DEPOSIT' });
@@ -1882,19 +1967,20 @@ app.post('/api/agent/approve-withdrawal', agentAccess, h(async (req, res) => {
 app.post('/api/agent/reject-withdrawal', agentAccess, h(async (req, res) => {
   const txnId = String(req.body.txnId || '');
   if (!txnId) throw new Biz('Transaction ID required');
+  const reason = String(req.body.reason || '').trim().slice(0, 200) || 'Rejected by withdrawal agent (refunded)';
   const out = await tx(async c => {
     const t = (await c.query(`SELECT * FROM transactions WHERE txn_id=$1 AND type='WITHDRAWAL' AND status='PENDING' FOR UPDATE`, [txnId])).rows[0];
     if (!t) throw new Biz('Withdrawal not found or already processed');
     const amt = num(t.amount), u = (await c.query('SELECT balance FROM users WHERE user_id=$1 FOR UPDATE', [t.user_id])).rows[0];
     const before = num(u.balance), after = r2(before + amt);
     await c.query('UPDATE users SET balance=$1 WHERE user_id=$2', [after, t.user_id]);
-    await c.query(`UPDATE transactions SET status='REJECTED',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3`, [String(req.body.reason || 'Rejected by withdrawal agent (refunded)').slice(0, 200), req.actor, txnId]);
+    await c.query(`UPDATE transactions SET status='REJECTED',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3`, [reason, req.actor, txnId]);
     await audit(c, t.user_id, 'WITHDRAWAL_REFUND', amt, before, after, txnId);
-    return { amt, uid: t.user_id };
+    return { amt, uid: t.user_id, reason };
   });
   cacheInvalidate('admin:dashboard');
-  alog(req, 'agent-reject-withdrawal', `${txnId} refund ${out.amt}`);
-  notify(out.uid, `Your withdrawal of ${fmt(out.amt)} ETB was rejected and the money was returned to your balance.`);
+  alog(req, 'agent-reject-withdrawal', `${txnId} refund ${out.amt} reason=${out.reason}`);
+  notify(out.uid, `Your withdrawal of ${fmt(out.amt)} ETB was rejected and the money was returned to your balance.\nReason: ${out.reason}`);
   res.json({ success: true, message: `Withdrawal ${txnId} rejected, ${out.amt} ETB refunded to ${out.uid}` });
 }));
 
@@ -2089,7 +2175,7 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
         depositsCount: 0, depositsAmount: 0,
         withdrawalsCount: 0, withdrawalsAmount: 0,
         withdrawalsVerifiedCount: 0, withdrawalsVerifiedAmount: 0,
-        floatFromOwner: 0, returnedToOwner: 0, netCashHeld: 0
+        floatFromOwner: 0, returnedToOwner: 0, outgoingExpenses: 0, netCashHeld: 0
       });
     }
     return summaryMap.get(k);
@@ -2119,10 +2205,11 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
     const b = ensureBucket(l.agent_name);
     if (l.entry_type === 'OWNER_TO_AGENT') b.floatFromOwner = r2(b.floatFromOwner + num(l.amount));
     if (l.entry_type === 'AGENT_TO_OWNER') b.returnedToOwner = r2(b.returnedToOwner + num(l.amount));
+    if (l.entry_type === 'OWNER_EXPENSE') b.outgoingExpenses = r2(b.outgoingExpenses + num(l.amount));
   }
   const agentSummary = [...summaryMap.values()].map(b => ({
     ...b,
-    netCashHeld: r2(b.depositsAmount + b.floatFromOwner - b.withdrawalsAmount - b.returnedToOwner)
+    netCashHeld: r2(b.depositsAmount + b.floatFromOwner - b.withdrawalsAmount - b.returnedToOwner - b.outgoingExpenses)
   }));
 
   const smsFeed = [
@@ -2147,6 +2234,8 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
   res.json({
     success: true,
     ownerWalletBalance,
+    ownerExpensePinConfigured: Boolean(String(ENV.OWNER_EXPENSE_PIN || '').trim() || ownerExpensePinHash),
+    ownerExpensePinEnvManaged: Boolean(String(ENV.OWNER_EXPENSE_PIN || '').trim()),
     accounts: accsRes.rows,
     smsAgents: smsAgRes.rows.map(a => ({ ...a, webhookUrl: `${base}/webhook/sms?token=${a.token}` })),
     ownerWebhookUrl: `${base}/webhook/sms?token=${tok.secretToken}`,
@@ -2156,6 +2245,66 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
     ledger: ledgerRes.rows,
     smsFeed,
     unverifiedWithdrawals: unvWds
+  });
+}));
+
+app.post('/api/admin/owner-expense-pin', admin, h(async (req, res) => {
+  if (String(ENV.OWNER_EXPENSE_PIN || '').trim()) {
+    throw new Biz('OWNER_EXPENSE_PIN is managed via server environment variables.', 400);
+  }
+  const newPin = String(req.body.newPassword || req.body.pin || '').trim();
+  if (newPin.length < 4 || newPin.length > 64) {
+    throw new Biz('Owner expense password must be 4 to 64 characters');
+  }
+  if (ownerExpensePinHash) {
+    const authRes = verifyOwnerExpenseAuth({
+      password: req.body.currentPassword || req.body.ownerPassword,
+      envPin: '',
+      dbHash: ownerExpensePinHash
+    });
+    if (!authRes.ok) throw new Biz('Current Owner expense password is incorrect', 403);
+  }
+  const hashed = hashOwnerPassword(newPin);
+  await pool.query(`INSERT INTO system_settings (key,value) VALUES ('owner_expense_pin_hash',$1) ON CONFLICT (key) DO UPDATE SET value=$1`, [hashed]);
+  ownerExpensePinHash = hashed;
+  cacheInvalidate('admin:dashboard');
+  alog(req, 'set-owner-expense-pin', 'Owner expense password updated');
+  res.json({ success: true, message: 'Owner expense password saved!' });
+}));
+
+app.post('/api/admin/owner-expense', admin, h(async (req, res) => {
+  const authRes = verifyOwnerExpenseAuth({
+    password: req.body.ownerPassword || req.body.password,
+    envPin: ENV.OWNER_EXPENSE_PIN,
+    dbHash: ownerExpensePinHash
+  });
+  if (!authRes.ok) {
+    throw new Biz(authRes.reason, authRes.notConfigured ? 400 : 403);
+  }
+  const parsed = validateExpenseInput(req.body);
+  if (!parsed.ok) throw new Biz(parsed.error, 400);
+  const d = parsed.data;
+
+  const out = await tx(async db => {
+    const cur = await db.query(`SELECT value FROM system_settings WHERE key='owner_wallet_balance'`);
+    const before = r2(num(cur.rows[0]?.value || 0));
+    const after = d.deductWallet ? r2(before - d.amount) : before;
+    await db.query(
+      `INSERT INTO owner_agent_ledger (entry_type,method,agent_name,amount,bank_ref,owner_balance_before,owner_balance_after,raw_sms,notes,actor)
+       VALUES ('OWNER_EXPENSE',$1,$2,$3,$4,$5,$6,$7,$8,'Owner')`,
+      [d.method, d.agentName, d.amount, d.bankRef, before, after, d.depTxnId || '', d.formattedNotes]
+    );
+    if (d.deductWallet) {
+      await db.query(`INSERT INTO system_settings (key,value) VALUES ('owner_wallet_balance',$1) ON CONFLICT (key) DO UPDATE SET value=$1`, [String(after)]);
+    }
+    return { before, after };
+  });
+  cacheInvalidate('admin:dashboard');
+  alog(req, 'owner-expense', `${d.category} ${d.amount} ETB ref=${d.bankRef}${d.depTxnId ? ' txn=' + d.depTxnId : ''} bucket=${d.agentName}`);
+  res.json({
+    success: true,
+    ownerWalletBalance: out.after,
+    message: `Recorded ${fmt(d.amount)} ETB outgoing expense (${d.bankRef}) under ${d.agentName}`
   });
 }));
 
@@ -2337,7 +2486,7 @@ app.post('/api/admin/approve-withdrawal', admin, h(async (req, res) => {
   const payoutRef = String(req.body.payoutRef || '').trim().toUpperCase().slice(0, 64);
   if (!txnId) throw new Biz('Transaction ID required');
   const row = await tx(async c => {
-    const cur = (await c.query(`SELECT user_id,amount,method,sender_account,recipient_name,status FROM transactions WHERE txn_id=$1 AND type='WITHDRAWAL' FOR UPDATE`, [txnId])).rows[0];
+    const cur = (await c.query(`SELECT * FROM transactions WHERE txn_id=$1 AND type='WITHDRAWAL' FOR UPDATE`, [txnId])).rows[0];
     if (!cur || cur.status !== 'PENDING') throw new Biz('Withdrawal already processed or not found');
     const fd = await checkUserFirstDeposit(c, cur.user_id);
     if (!fd.ok) throw new Biz(ADMIN_NO_FIRST_DEP_MSG, 400, { code: 'NO_FIRST_DEPOSIT' });
@@ -2365,19 +2514,20 @@ app.post('/api/admin/approve-withdrawal', admin, h(async (req, res) => {
 }));
 app.post('/api/admin/reject-withdrawal', admin, h(async (req, res) => {
   const txnId = String(req.body.txnId || '');
+  const reason = String(req.body.reason || '').trim().slice(0, 200) || 'Rejected by admin (refunded)';
   const out = await tx(async c => {
     const t = (await c.query(`SELECT * FROM transactions WHERE txn_id=$1 AND type='WITHDRAWAL' AND status='PENDING' FOR UPDATE`, [txnId])).rows[0];
     if (!t) throw new Biz('Withdrawal not found or already processed');
     const amt = num(t.amount), u = (await c.query('SELECT balance FROM users WHERE user_id=$1 FOR UPDATE', [t.user_id])).rows[0];
     const before = num(u.balance), after = r2(before + amt);
     await c.query('UPDATE users SET balance=$1 WHERE user_id=$2', [after, t.user_id]);
-    await c.query(`UPDATE transactions SET status='REJECTED',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3`, [String(req.body.reason || 'Rejected by admin (refunded)').slice(0, 200), req.actor, txnId]);
+    await c.query(`UPDATE transactions SET status='REJECTED',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3`, [reason, req.actor, txnId]);
     await audit(c, t.user_id, 'WITHDRAWAL_REFUND', amt, before, after, txnId);
-    return { amt, uid: t.user_id };
+    return { amt, uid: t.user_id, reason };
   });
   cacheInvalidate('admin:dashboard');
-  alog(req, 'reject-withdrawal', `${txnId} refund ${out.amt}`);
-  notify(out.uid, `Your withdrawal of ${fmt(out.amt)} ETB was rejected and the money was returned to your balance.`);
+  alog(req, 'reject-withdrawal', `${txnId} refund ${out.amt} reason=${out.reason}`);
+  notify(out.uid, `Your withdrawal of ${fmt(out.amt)} ETB was rejected and the money was returned to your balance.\nReason: ${out.reason}`);
   res.json({ success: true, message: `Withdrawal ${txnId} rejected, ${out.amt} ETB refunded to ${out.uid}` });
 }));
 
@@ -2527,10 +2677,20 @@ app.post('/api/admin/reward-users', admin, h(async (req, res) => {
 app.post('/api/admin/update-settings', admin, h(async (req, res) => {
   const norm = v => { const x = parseFloat(v); return x > 1 ? x / 100 : x; };
   const saveKey = (k, val) => pool.query(`INSERT INTO system_settings (key,value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2`, [k, String(val)]);
-  const { targetRtp, agentCommission, kenoRtp, buffaloRtp, welcomeBonus, referralBonus, cashbackPercent, firstDepBonusPct, firstDepBonusMin, wagerReqMult } = req.body;
+  const {
+    targetRtp, agentCommission, kenoRtp, kenoLimiterEnabled, buffaloRtp,
+    welcomeBonus, referralBonus, cashbackPercent, firstDepBonusPct, firstDepBonusMin, wagerReqMult,
+    minWd, maxWd, dailyWdLimit, withdrawalsEnabled
+  } = req.body;
   if (kenoRtp !== undefined) {
-    const v = norm(kenoRtp); if (!(v >= 0.5 && v <= 0.99)) throw new Biz('Keno RTP must be between 50% and 99%');
+    const v = normalizeKenoRtp(kenoRtp); if (v === null) throw new Biz('Keno RTP must be between 20% and 100%');
     CONFIG.KENO_RTP = v; await saveKey('keno_rtp', v);
+    kenoLimiter.setConfig({ targetRtp: v });
+  }
+  if (kenoLimiterEnabled !== undefined) {
+    const en = kenoLimiterEnabled === true || kenoLimiterEnabled === 'true' || kenoLimiterEnabled === 1 || kenoLimiterEnabled === '1';
+    CONFIG.KENO_LIMITER_ENABLED = en; await saveKey('keno_limiter_enabled', en ? '1' : '0');
+    kenoLimiter.setConfig({ enabled: en });
   }
   if (buffaloRtp !== undefined) {
     const v = norm(buffaloRtp); if (!(v >= 0.5 && v <= 0.99)) throw new Biz('Young Buffalo RTP must be between 50% and 99%');
@@ -2568,9 +2728,36 @@ app.post('/api/admin/update-settings', admin, h(async (req, res) => {
     const v = Math.round(Number(wagerReqMult)); if (!Number.isFinite(v) || v < 1 || v > 100) throw new Biz('Bonus wager multiplier must be 1x to 100x');
     CONFIG.WAGER_REQ_MULT = v; await saveKey('wager_req_mult', v);
   }
+  const nextMinWd = minWd !== undefined ? r2(minWd) : CONFIG.MIN_WTH;
+  const nextMaxWd = maxWd !== undefined ? r2(maxWd) : CONFIG.MAX_WTH;
+  const nextDailyWd = dailyWdLimit !== undefined ? r2(dailyWdLimit) : CONFIG.DAILY_WTH_LIMIT;
+  if (minWd !== undefined && (!Number.isFinite(nextMinWd) || nextMinWd < 10 || nextMinWd > 50000)) {
+    throw new Biz('Min withdrawal must be 10 to 50,000 ETB');
+  }
+  if (maxWd !== undefined && (!Number.isFinite(nextMaxWd) || nextMaxWd < nextMinWd || nextMaxWd > 1000000)) {
+    throw new Biz('Max withdrawal must be >= Min withdrawal and <= 1,000,000 ETB');
+  }
+  if (dailyWdLimit !== undefined && (!Number.isFinite(nextDailyWd) || nextDailyWd < nextMaxWd || nextDailyWd > 5000000)) {
+    throw new Biz('Daily withdrawal limit must be >= Max withdrawal and <= 5,000,000 ETB');
+  }
+  if (minWd !== undefined) { CONFIG.MIN_WTH = nextMinWd; await saveKey('min_wth', nextMinWd); }
+  if (maxWd !== undefined) { CONFIG.MAX_WTH = nextMaxWd; await saveKey('max_wth', nextMaxWd); }
+  if (dailyWdLimit !== undefined) { CONFIG.DAILY_WTH_LIMIT = nextDailyWd; await saveKey('daily_wth_limit', nextDailyWd); }
+  if (withdrawalsEnabled !== undefined) {
+    const wdOn = withdrawalsEnabled === true || withdrawalsEnabled === 'true' || withdrawalsEnabled === 1 || withdrawalsEnabled === '1';
+    CONFIG.WITHDRAWALS_ENABLED = wdOn; await saveKey('withdrawals_enabled', wdOn ? '1' : '0');
+  }
   cacheInvalidate('admin:dashboard');
-  alog(req, 'update-settings', JSON.stringify({ targetRtp, kenoRtp, buffaloRtp, agentCommission, welcomeBonus, referralBonus, cashbackPercent, firstDepBonusPct, firstDepBonusMin, wagerReqMult }));
+  alog(req, 'update-settings', JSON.stringify({ targetRtp, kenoRtp, kenoLimiterEnabled, buffaloRtp, agentCommission, minWd, maxWd, dailyWdLimit, withdrawalsEnabled }));
   res.json({ success: true, message: 'Settings saved & applied immediately' });
+}));
+app.post('/api/admin/keno-limiter/reset', admin, h(async (req, res) => {
+  kenoStatsResetAt = new Date().toISOString();
+  await pool.query(`INSERT INTO system_settings (key,value) VALUES ('keno_stats_reset_at',$1) ON CONFLICT (key) DO UPDATE SET value=$1`, [kenoStatsResetAt]);
+  const snap = kenoLimiter.resetStats();
+  cacheInvalidate('admin:dashboard');
+  alog(req, 'reset-keno-stats', `window reset at ${kenoStatsResetAt}`);
+  res.json({ success: true, kenoStats: snap, message: 'Keno RTP tracking window reset to 0' });
 }));
 app.post('/api/admin/user-status', admin, h(async (req, res) => {
   const status = String(req.body.status || '').toLowerCase();

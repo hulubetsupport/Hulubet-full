@@ -311,11 +311,11 @@ $('panels').innerHTML = P.map(({ id }) => `
       </div></div>
     <div class="controls-grid">
       <div class="input-col">
-        <div class="stepper-box"><button class="stepper-btn" onclick="adjustBet(${id},-1)">${MINUS}</button><input type="number" class="stepper-val" id="bet-input-${id}" value="2.00" min="2" max="1000" step="1"/><button class="stepper-btn" onclick="adjustBet(${id},1)">${PLUS}</button></div>
+        <div class="stepper-box"><button class="stepper-btn" onclick="adjustBet(${id},-1)">${MINUS}</button><input type="number" inputmode="decimal" class="stepper-val" id="bet-input-${id}" value="2.00" min="2" max="1000" step="1"/><button class="stepper-btn" onclick="adjustBet(${id},1)">${PLUS}</button></div>
         <div class="chips-row"><button class="chip-btn" onclick="setBetAmount(${id},20)">20.00</button><button class="chip-btn" onclick="setBetAmount(${id},50)">50.00</button><button class="chip-btn" onclick="setBetAmount(${id},100)">100.00</button><button class="chip-btn" onclick="setBetAll(${id})">ALL</button></div>
       </div>
       <div class="input-col">
-        <div class="stepper-box"><button class="stepper-btn" onclick="adjustCollect(${id},-0.1)">${MINUS}</button><input type="number" class="stepper-val" id="collect-input-${id}" value="2.00" min="1.01" max="100" step="0.1"/><button class="stepper-btn" onclick="adjustCollect(${id},0.1)">${PLUS}</button></div>
+        <div class="stepper-box"><button class="stepper-btn" onclick="adjustCollect(${id},-0.1)">${MINUS}</button><input type="number" inputmode="decimal" class="stepper-val" id="collect-input-${id}" value="2.00" min="1.01" max="100" step="0.1"/><button class="stepper-btn" onclick="adjustCollect(${id},0.1)">${PLUS}</button></div>
         <button class="btn-action state-bet" id="action-btn-${id}" onclick="handleActionClick(${id})"><span class="btn-action-amount" id="btn-amount-${id}">2.00 ETB</span><span class="btn-action-text" id="btn-label-${id}">BET</span></button>
       </div>
     </div>

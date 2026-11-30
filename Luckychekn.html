@@ -429,6 +429,7 @@
     .toast.show {
       transform: translateX(-50%) translateY(0);
     }
+    input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
   </style>
 </head>
 <body>
@@ -494,7 +495,7 @@
       <div class="bet-bar-row" id="betBar">
         <button class="bet-btn-adjust" id="btnMin">Min</button>
         <button class="bet-btn-adjust" id="btnMinus">-</button>
-        <div class="bet-amount-display"><span id="betDisplay">2</span> ETB</div>
+        <div class="bet-amount-display"><input type="number" inputmode="decimal" step="1" min="2" max="1000" id="betDisplay" value="2" aria-label="Bet amount" style="width:62px;background:transparent;border:0;outline:none;color:inherit;font:inherit;text-align:center;-moz-appearance:textfield;"> ETB</div>
         <button class="bet-btn-adjust" id="btnPlus">+</button>
         <button class="bet-btn-adjust" id="btnMax">Max</button>
       </div>
@@ -1204,9 +1205,28 @@
     });
 
     // Bet controls
-    function updateBetDisplay() {
-      document.getElementById('betDisplay').textContent = currentBet;
+    function updateBetDisplay(keepRaw = false) {
+      const inp = document.getElementById('betDisplay');
+      if (inp && !keepRaw) inp.value = String(currentBet);
     }
+    (() => {
+      const inp = document.getElementById('betDisplay');
+      if (!inp) return;
+      inp.addEventListener('input', () => {
+        if (roundActive) return;
+        const v = parseFloat(inp.value);
+        if (Number.isFinite(v) && v > 0) {
+          currentBet = Math.min(MAX_BET, Math.max(MIN_BET, Math.round(v * 100) / 100));
+        }
+      });
+      const finalize = () => {
+        const v = parseFloat(inp.value);
+        currentBet = Number.isFinite(v) ? Math.min(MAX_BET, Math.max(MIN_BET, Math.round(v * 100) / 100)) : MIN_BET;
+        updateBetDisplay(false);
+      };
+      inp.addEventListener('change', finalize);
+      inp.addEventListener('blur', finalize);
+    })();
 
     document.getElementById('btnMinus').addEventListener('click', () => {
       initAudio();
