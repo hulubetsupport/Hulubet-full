@@ -123,6 +123,23 @@
     </div>
   </div>
 
+  <div class="card" id="progressCard" style="display:none">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">📡 Live Delivery Progress</h2>
+      <span class="badge wa" id="progressStatusBadge">SENDING</span>
+    </div>
+    <div class="row" style="gap:12px;margin-bottom:8px">
+      <span>Job: <code id="progressJobId">—</code></span>
+      <span class="badge ok" id="progressSentBadge">0 sent</span>
+      <span class="badge no" id="progressFailedBadge">0 failed</span>
+      <span class="badge" id="progressTotalBadge">0 total</span>
+    </div>
+    <div style="height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--bd);overflow:hidden">
+      <div id="progressBarFill" style="height:100%;width:0%;background:var(--ac);transition:width .25s ease"></div>
+    </div>
+    <div id="progressErrorText" style="margin-top:6px;font-size:12px;color:var(--rd);display:none"></div>
+  </div>
+
   <div class="card">
     <h2>⏰ Scheduled &amp; Active Broadcasts</h2>
     <div id="scheduledBox">No scheduled broadcasts</div>
@@ -174,15 +191,34 @@ window.addEventListener('message', e => {
   }
 });
 
+let progressPollTimer = null;
+
 async function api(path, method = 'GET', body) {
   const headers = { 'Content-Type': 'application/json', 'x-admin-token': PIN };
-  const r = await fetch(API + path, {
-    method,
-    headers,
-    body: body ? JSON.stringify({ ...body, actor: ACTOR }) : undefined
-  });
-  const data = await r.json().catch(() => ({ success: false, message: 'Bad server response' }));
-  if (r.status === 403) $('authCard').style.display = 'block';
+  let r, rawText = '';
+  try {
+    r = await fetch(API + path, {
+      method,
+      headers,
+      body: body ? JSON.stringify({ ...body, actor: ACTOR }) : undefined
+    });
+    rawText = await r.text();
+  } catch (e) {
+    return { success: false, message: 'Network error: ' + (e?.message || 'Unable to reach server') };
+  }
+  let data = null;
+  try {
+    data = rawText ? JSON.parse(rawText) : null;
+  } catch (_) {
+    data = null;
+  }
+  if (r.status === 401 || r.status === 403) $('authCard').style.display = 'block';
+  if (!data || typeof data !== 'object') {
+    return { success: false, message: `Server returned HTTP ${r.status || 500} (invalid JSON)` };
+  }
+  if (!r.ok && data.success !== false) {
+    return { ...data, success: false, message: data.message || `Server error (HTTP ${r.status})` };
+  }
   return data;
 }
 
@@ -293,12 +329,49 @@ async function loadUsers(q = '') {
   }
 }
 
+function renderProgress(p) {
+  const card = $('progressCard');
+  if (!p) {
+    card.style.display = 'none';
+    return;
+  }
+  card.style.display = 'block';
+  const total = Math.max(0, Number(p.total || 0));
+  const sent = Math.max(0, Number(p.sent || 0));
+  const failed = Math.max(0, Number(p.failed || 0));
+  const done = sent + failed;
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : (p.status === 'COMPLETED' ? 100 : 0);
+  $('progressJobId').textContent = p.jobId || '—';
+  $('progressStatusBadge').textContent = p.status || 'SENDING';
+  $('progressStatusBadge').className = 'badge ' + (p.status === 'COMPLETED' ? 'ok' : p.status === 'FAILED' ? 'no' : 'wa');
+  $('progressSentBadge').textContent = `${sent} sent`;
+  $('progressFailedBadge').textContent = `${failed} failed`;
+  $('progressTotalBadge').textContent = `${done} / ${total} processed`;
+  $('progressBarFill').style.width = `${pct}%`;
+  const errEl = $('progressErrorText');
+  if (p.lastError) {
+    errEl.textContent = 'Note: ' + p.lastError;
+    errEl.style.display = 'block';
+  } else {
+    errEl.style.display = 'none';
+  }
+}
+
 async function loadList() {
   if (!PIN) return;
   const d = await api('/api/admin/broadcast/list');
-  if (!d.success) return;
-  $('botStateBadge').textContent = d.botConfigured ? 'Bot Connected' : 'Demo Mode (No BOT_TOKEN)';
-  $('botStateBadge').className = 'badge ' + (d.botConfigured ? 'ok' : 'wa');
+  if (!d.success) {
+    toast(d.message || 'Failed to load broadcast status', true);
+    return;
+  }
+  $('botStateBadge').textContent = d.botConfigured ? 'Bot Connected' : 'No BOT_TOKEN (Cannot Send)';
+  $('botStateBadge').className = 'badge ' + (d.botConfigured ? 'ok' : 'no');
+
+  renderProgress(d.activeProgress || null);
+  clearTimeout(progressPollTimer);
+  if (d.runningJobId || (d.activeProgress && d.activeProgress.status === 'SENDING')) {
+    progressPollTimer = setTimeout(loadList, 1200);
+  }
 
   const sched = d.scheduled || [];
   $('scheduledBox').innerHTML = sched.length ? `<table>
@@ -328,7 +401,7 @@ async function loadList() {
     ${hist.map(h => `<tr>
       <td><code>${esc(h.id)}</code></td>
       <td>${h.targetMode === 'selected' ? `Selected (${h.targetCount})` : `All (${h.targetCount})`}</td>
-      <td><span class="badge ok">${h.sent} sent</span> ${h.failed ? `<span class="badge no">${h.failed} failed</span>` : ''}</td>
+      <td><span class="badge ok">${h.sent} sent</span> ${h.failed ? `<span class="badge no">${h.failed} failed</span>` : ''}${h.lastError ? `<div style="color:var(--rd);font-size:11px;margin-top:3px">${esc(h.lastError)}</div>` : ''}</td>
       <td>${h.hasImage ? '🖼️ ' : ''}${esc(h.textPreview || '(Image)')}</td>
       <td>${h.buttonText ? esc(h.buttonText) : '—'}</td>
       <td>${new Date(h.completedAt).toLocaleString()}</td>
@@ -371,7 +444,6 @@ $('btnSendBroadcast').onclick = async () => {
     $('msgText').value = '';
     $('btnClearImg').click();
     loadList();
-    setTimeout(loadList, 2000);
   }
 };
 

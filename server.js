@@ -56,8 +56,22 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'x-admin-token', 'x-agent-token', 'x-telegram-init-data', 'x-verify-token', 'x-webhook-token', 'Authorization']
 }));
 app.use(compression({ threshold: 1024 }));
+app.use('/api/admin/broadcast', express.json({ limit: '6mb' }));
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: false }));
+app.use((err, req, res, next) => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large' || err.status === 413) {
+    return res.status(413).json({ success: false, message: 'Request too large (max 4 MB image / 6 MB payload).' });
+  }
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return res.status(400).json({ success: false, message: 'Invalid JSON request payload.' });
+  }
+  if (req.originalUrl && req.originalUrl.startsWith('/api/')) {
+    return res.status(err.status || 500).json({ success: false, message: err.message || 'Server error' });
+  }
+  return next(err);
+});
 
 const pool = HAS_DB
   ? new Pool({
@@ -78,7 +92,7 @@ let chatSendCount = 0;
 const CONFIG = {
   TARGET_RTP: 0.70, AGENT_COMMISSION: 0.02, WELCOME_BONUS: 20, REFERRAL_BONUS: 10,
   MIN_FIRST_DEP: 50, WAGER_REQ_MULT: 50, DEPOSIT_ODD_REQ: DEFAULT_DEPOSIT_ODD_REQ, DEPOSIT_WAGER_MULT: DEFAULT_DEPOSIT_WAGER_MULT, FIRST_DEP_BONUS_MIN: 300, FIRST_DEP_BONUS_PCT: 20,
-  MIN_DEP: 50, MAX_DEP: 100000, MIN_WTH: 100, MAX_WTH: 50000,
+  MIN_DEP: 100, MAX_DEP: 100000, MIN_WTH: 100, MAX_WTH: 50000,
   KENO_RTP: 0.70,   // Keno return-to-player
   BUFFALO_RTP: 0.70, // Young Buffalo return-to-player
   MIN_BET: 1, MAX_BET: 1000, MAX_PAYOUT: 20000, SAFETY_BUFFER: 50000, MAX_CRASH: 100,

@@ -2153,8 +2153,8 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         </div>
       </div>
 
-      <div style="font-size:11px;font-weight:800;color:var(--text-muted);">Amount (min 50 ETB)</div>
-      <input type="number" id="depositAmountInput" style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:14px;color:#fff;font-size:16px;font-weight:800;outline:none;" placeholder="Enter Amount" min="50" value="100" oninput="updateDepositBonusPreview()">
+      <div style="font-size:11px;font-weight:800;color:var(--text-muted);">Amount (min 100 ETB)</div>
+      <input type="number" id="depositAmountInput" style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:14px;color:#fff;font-size:16px;font-weight:800;outline:none;" placeholder="Enter Amount" min="100" value="100" oninput="updateDepositBonusPreview()">
       <div id="depBonusPreviewTxt" style="font-size:11.5px;font-weight:700;color:var(--gold-primary);margin-top:-4px;"></div>
 
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
@@ -3534,7 +3534,7 @@ function renderTermsPageContent() {
     depositOddReq,
     firstDepBonusMin,
     firstDepBonusPct,
-    minDep: 50,
+    minDep: 100,
     minWd: 100
   }, termsLangMode);
   const bBoth = document.getElementById('termsLangBoth');
@@ -4052,7 +4052,7 @@ function setDepPreset(val) {
 
 function goToPaymentDetailsStep() {
   const amt = Number(document.getElementById('depositAmountInput').value);
-  if (!amt || amt < 50) return toast("Minimum deposit is 50 ETB", 'warning');
+  if (!amt || amt < 100) return toast("Minimum deposit is 100 ETB", 'warning');
   const prov = document.getElementById('depMethod').value;
   const acc = getSelectedDepositAccount(prov);
   if (acc?.id != null) selectedDepositAccountId = acc.id;
