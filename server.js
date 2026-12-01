@@ -654,6 +654,7 @@ app.get('/homepage.html', (_q, res) => res.sendFile(path.join(__dirname, 'homepa
 app.get('/game-bridge.js', (_q, res) => res.sendFile(path.join(__dirname, 'game-bridge.js'), { maxAge: 300 * 1000 }));
 app.get('/demo-players.js', (_q, res) => res.sendFile(path.join(__dirname, 'lib', 'demo-players.js'), { maxAge: 300 * 1000 }));
 app.get('/terms-view.js', (_q, res) => res.sendFile(path.join(__dirname, 'lib', 'terms-content.js'), { maxAge: 300 * 1000 }));
+app.get('/startup-modals.js', (_q, res) => res.sendFile(path.join(__dirname, 'lib', 'startup-modals.js'), { maxAge: 300 * 1000 }));
 app.use('/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: '7d' }));
 
 // ---------------------------------------------------------------- public

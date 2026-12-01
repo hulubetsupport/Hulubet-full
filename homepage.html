@@ -1607,17 +1607,17 @@ body, html {
   from { opacity: 0; transform: translateY(28px); }
   to { opacity: 1; transform: translateY(0); }
 }
-/* Invitation Promo Modal (Join Community warm coral & charcoal palette) */
+/* Invitation Promo Modal (Warm Gold / Amber & Deep Plum palette — distinct from Community modal) */
 .invite-promo-card {
-  width: min(90vw, 352px);
+  width: min(92vw, 356px);
   border-radius: 24px;
   overflow: hidden;
   position: relative;
   background:
-    radial-gradient(ellipse at 22% 0%, rgba(249, 115, 22, 0.28) 0%, rgba(249, 115, 22, 0.06) 44%, transparent 72%),
-    linear-gradient(180deg, #161419 0%, #0d1017 100%);
-  border: 1px solid rgba(249, 115, 22, 0.35);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+    radial-gradient(ellipse at 20% 0%, rgba(245, 158, 11, 0.34) 0%, rgba(234, 88, 12, 0.1) 46%, transparent 74%),
+    linear-gradient(180deg, #1d1226 0%, #100c18 100%);
+  border: 1.5px solid rgba(251, 191, 36, 0.45);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82);
   color: #fff;
   text-align: center;
   margin: auto;
@@ -1627,23 +1627,25 @@ body, html {
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.20);
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  background: rgba(15, 23, 42, 0.78);
   color: #ffffff;
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 900;
   line-height: 1;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  z-index: 3;
 }
+.invite-promo-close:active { transform: scale(0.94); }
 .invite-promo-body {
-  padding: 28px 20px 18px;
+  padding: 32px 20px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1652,57 +1654,51 @@ body, html {
 .invite-promo-cta {
   width: 100%;
   border: none;
-  background: linear-gradient(90deg, #f97316 0%, #ef4444 100%);
+  background: linear-gradient(90deg, #f59e0b 0%, #ea580c 100%);
   color: #fff;
   font-family: 'Outfit', sans-serif;
-  font-size: 15px;
-  font-weight: 800;
+  font-size: 15.5px;
+  font-weight: 900;
   padding: 15px 16px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 12px 28px rgba(249, 115, 22, 0.34);
+  box-shadow: 0 12px 28px rgba(245, 158, 11, 0.36);
 }
 .invite-promo-cta:active { filter: brightness(0.95); }
-/* Bottom-sheet Official Telegram Channel Join & Welcome Modal (no promo code box) */
+/* Join Community Channel & Promo Code Modal (Telegram Sky-Cyan & Deep Navy palette — distinct from Invite modal) */
 .ch-welcome-sheet {
-  width: 100%;
-  max-width: 520px;
-  border-radius: 26px 26px 0 0;
-  padding: 12px 20px calc(22px + var(--safe-bottom));
+  width: min(92vw, 356px);
+  border-radius: 24px;
+  padding: 28px 20px 20px;
+  margin: auto;
   background:
-    radial-gradient(ellipse at 22% 0%, rgba(249, 115, 22, 0.28) 0%, rgba(249, 115, 22, 0.06) 44%, transparent 72%),
-    linear-gradient(180deg, #161419 0%, #0d1017 100%);
-  border-top: 1px solid rgba(249, 115, 22, 0.35);
-  box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.82);
+    radial-gradient(ellipse at 22% 0%, rgba(14, 165, 233, 0.34) 0%, rgba(16, 185, 129, 0.1) 48%, transparent 76%),
+    linear-gradient(180deg, #0b182c 0%, #07101f 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.84);
   display: flex;
   flex-direction: column;
   align-items: stretch;
   position: relative;
   animation: sheetRise 0.3s var(--ease-2027) both;
 }
-.ch-drag-handle {
-  width: 40px;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
-  margin: 0 auto 16px;
-}
 .ch-header-row {
   display: flex;
   align-items: center;
   gap: 13px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
+  padding-right: 46px;
 }
 .ch-brand-badge {
   position: relative;
   width: 54px;
   height: 54px;
   border-radius: 15px;
-  background: linear-gradient(145deg, #1b1514 0%, #0e1015 100%);
-  border: 1px solid rgba(249, 115, 22, 0.35);
+  background: linear-gradient(145deg, #0f2544 0%, #091529 100%);
+  border: 1px solid rgba(56, 189, 248, 0.42);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1720,9 +1716,9 @@ body, html {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #229ed9;
+  background: #0ea5e9;
   color: #fff;
-  border: 2px solid #0f1117;
+  border: 2px solid #091529;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1735,55 +1731,64 @@ body, html {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #ff3b5c;
-  border: 2px solid #0f1117;
-  box-shadow: 0 0 10px rgba(255, 59, 92, 0.75);
+  background: #22c55e;
+  border: 2px solid #091529;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.78);
 }
 .ch-close-btn {
-  margin-left: auto;
-  width: 34px;
-  height: 34px;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-  font-size: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  flex-shrink: 0;
+  z-index: 3;
+}
+.ch-close-btn:active { transform: scale(0.94); }
+.ch-promo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  margin-bottom: 10px;
 }
 .ch-join-cta {
   width: 100%;
   min-height: 50px;
   border: none;
   border-radius: 15px;
-  background: linear-gradient(90deg, #f97316 0%, #ef4444 100%);
+  background: linear-gradient(90deg, #0284c7 0%, #06b6d4 100%);
   color: #fff;
   font-family: 'Outfit', sans-serif;
   font-size: 15.5px;
-  font-weight: 800;
+  font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
   cursor: pointer;
-  box-shadow: 0 12px 28px rgba(249, 115, 22, 0.34);
+  box-shadow: 0 12px 28px rgba(14, 165, 233, 0.36);
 }
 .ch-join-cta:active { transform: scale(0.985); }
-.ch-not-now-btn {
-  align-self: center;
-  background: none;
-  border: none;
-  color: #94a3b8;
-  font-size: 11.5px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  padding: 13px 20px 4px;
-  cursor: pointer;
-  text-transform: uppercase;
-}
 .sheet-close-x {
   position: absolute;
   top: 12px;
@@ -2583,30 +2588,30 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     </div>
   </div>
 
-  <!-- INVITATION PROMO MODAL (Join Community warm coral & charcoal palette) -->
-  <div class="modal-overlay" id="modalInvitePromo" style="align-items:center;z-index:340;" onclick="closeInvitePromoModal(false)">
+  <!-- INVITATION BONUS TOP-UP MODAL (Amber / Gold / Deep Plum theme — shown separately every 3rd mini app open) -->
+  <div class="modal-overlay" id="modalInvitePromo" style="align-items:center;z-index:340;" onclick="closeInvitePromoModal()">
     <div class="invite-promo-card" onclick="event.stopPropagation()">
-      <button type="button" class="invite-promo-close" aria-label="Close invite promo" onclick="closeInvitePromoModal(false)">✕</button>
+      <button type="button" class="invite-promo-close" id="btnInvitePromoCloseX" aria-label="Close invite bonus modal" onclick="closeInvitePromoModal()">✕</button>
       <div class="invite-promo-body">
-        <div style="font-size:10.5px;font-weight:800;letter-spacing:0.08em;color:#f97316;text-transform:uppercase;">HuluBet Referral Bonus</div>
-        <div style="font-size:20px;font-weight:800;color:#f8fafc;">ይጋብዙና ያግኙ</div>
-        <div style="font-size:38px;font-weight:900;color:#fb923c;line-height:1.05;" id="invitePromoAmtTxt">10 ብር</div>
-        <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:6px;">ለእያንዳንዱ ጓደኛ</div>
-        <div style="font-size:17px;font-weight:800;line-height:1.35;color:#ffffff;">ጓደኛዎን ይጋብዙ፣<br><span id="invitePromoSubAmtTxt">10</span> ብር ጉርሻ ያግኙ!</div>
-        <div style="margin:10px 0 6px;position:relative;width:150px;height:118px;display:flex;align-items:center;justify-content:center;">
-          <svg viewBox="0 0 160 130" width="144" height="114" aria-hidden="true">
-            <ellipse cx="80" cy="70" rx="68" ry="42" fill="none" stroke="rgba(249,115,22,0.28)" stroke-width="1.2"/>
-            <path d="M22 86 L25 92 L31 95 L25 98 L22 104 L19 98 L13 95 L19 92 Z" fill="none" stroke="#fb923c" stroke-width="1.5"/>
-            <path d="M136 52 L139 58 L145 61 L139 64 L136 70 L133 64 L127 61 L133 58 Z" fill="none" stroke="#fb923c" stroke-width="1.5"/>
-            <rect x="38" y="54" width="84" height="58" rx="12" fill="#f97316" stroke="#c2410c" stroke-width="2"/>
-            <rect x="34" y="42" width="92" height="22" rx="8" fill="#fb923c" stroke="#c2410c" stroke-width="2"/>
-            <rect x="70" y="42" width="20" height="70" rx="3" fill="#fde047" stroke="#ca8a04" stroke-width="1.5"/>
-            <path d="M80 42 C66 20 44 26 52 42 Z" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
-            <path d="M80 42 C94 20 116 26 108 42 Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.5"/>
-            <circle cx="80" cy="42" r="7" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+        <div style="font-size:10.5px;font-weight:800;letter-spacing:0.08em;color:#fbbf24;text-transform:uppercase;">HuluBet Referral Bonus</div>
+        <div style="font-size:20px;font-weight:800;color:#f8fafc;">1 ሰው ሲጋብዙ</div>
+        <div style="font-size:40px;font-weight:900;color:#fbbf24;line-height:1.05;" id="invitePromoAmtTxt">10 ብር</div>
+        <div style="font-size:12px;color:#fde68a;font-weight:700;margin-bottom:4px;">ቦነስ ወዲያውኑ ያገኛሉ!</div>
+        <div style="font-size:15px;font-weight:800;line-height:1.35;color:#ffffff;">Invite 1 Friend &amp; Get <span id="invitePromoSubAmtTxt">10</span> ETB Bonus</div>
+        <div style="margin:8px 0 4px;position:relative;width:146px;height:112px;display:flex;align-items:center;justify-content:center;">
+          <svg viewBox="0 0 160 130" width="140" height="110" aria-hidden="true">
+            <ellipse cx="80" cy="70" rx="68" ry="42" fill="none" stroke="rgba(251,191,36,0.3)" stroke-width="1.2"/>
+            <path d="M22 86 L25 92 L31 95 L25 98 L22 104 L19 98 L13 95 L19 92 Z" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+            <path d="M136 52 L139 58 L145 61 L139 64 L136 70 L133 64 L127 61 L133 58 Z" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+            <rect x="38" y="54" width="84" height="58" rx="12" fill="#f59e0b" stroke="#b45309" stroke-width="2"/>
+            <rect x="34" y="42" width="92" height="22" rx="8" fill="#fbbf24" stroke="#b45309" stroke-width="2"/>
+            <rect x="70" y="42" width="20" height="70" rx="3" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
+            <path d="M80 42 C66 20 44 26 52 42 Z" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+            <path d="M80 42 C94 20 116 26 108 42 Z" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
+            <circle cx="80" cy="42" r="7" fill="#ffffff" stroke="#ca8a04" stroke-width="1.5"/>
           </svg>
         </div>
-        <div style="font-size:10.5px;color:#cbd5e1;font-weight:600;">የመጀመሪያ የውጭ ገንዘብ ገቢ ሲያደርግ</div>
+        <div style="font-size:10.5px;color:#cbd5e1;font-weight:600;">ጓደኛዎ ገቢ ሲያደርግ 10 ብር ቦነስ በቀጥታ ይገባልዎታል</div>
       </div>
       <button type="button" class="invite-promo-cta" id="btnInvitePromoDirectCta" onclick="triggerDirectInviteFromModal()">
         <span>ጓደኛ አሁኑኑ ይጋብዙ</span>
@@ -2615,10 +2620,10 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     </div>
   </div>
 
-  <!-- REQUIRED OFFICIAL CHANNEL JOIN MODAL (Shown after closing startup Invite 10 Birr popup) -->
-  <div class="modal-overlay" id="modalFirstOpenCards" style="align-items:flex-end;z-index:355;">
+  <!-- JOIN COMMUNITY CHANNEL & PROMO CODE MODAL (Sky-Cyan / Navy theme — shown separately every 3rd mini app open) -->
+  <div class="modal-overlay" id="modalFirstOpenCards" style="align-items:center;z-index:355;" onclick="dismissFirstOpenCards()">
     <div class="ch-welcome-sheet" onclick="event.stopPropagation()">
-      <div class="ch-drag-handle" aria-hidden="true"></div>
+      <button type="button" class="ch-close-btn" id="btnCommunityCloseX" aria-label="Close community modal" onclick="dismissFirstOpenCards()">✕</button>
       <div class="ch-header-row">
         <div class="ch-brand-badge">
           <span class="ch-brand-emblem">🦁</span>
@@ -2626,25 +2631,28 @@ body.is-tg-app .browser-back-pill { display: none !important; }
           <span class="ch-tg-mini" aria-hidden="true"><i class="fa-brands fa-telegram"></i></span>
         </div>
         <div style="min-width:0;flex:1;">
-          <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:#f97316;text-transform:uppercase;">Required Channel Step</div>
-          <div style="font-family:'Outfit';font-size:16.5px;font-weight:900;color:#fff;line-height:1.2;margin-top:2px;">HuluBet Official</div>
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:#38bdf8;text-transform:uppercase;">Official Community</div>
+          <div style="font-family:'Outfit';font-size:17px;font-weight:900;color:#fff;line-height:1.2;margin-top:2px;">HuluBet Official</div>
           <div style="font-size:12px;color:#94a3b8;margin-top:1px;">@HuluBetOfficial</div>
         </div>
       </div>
 
-      <div style="font-family:'Outfit';font-size:21px;font-weight:900;color:#fff;line-height:1.25;margin-bottom:6px;">
-        Join @HuluBetOfficial to Continue
+      <div class="ch-promo-pill">
+        <i class="fa-solid fa-ticket"></i>
+        <span>EXCLUSIVE PROMO CODE DROPS</span>
       </div>
-      <p style="font-size:13px;color:#cbd5e1;line-height:1.45;margin:0 0 18px;">
-        Please join our official Telegram channel (@HuluBetOfficial) for instant cashout alerts, daily winners &amp; bonus drops before entering.
+
+      <div style="font-family:'Outfit';font-size:21px;font-weight:900;color:#fff;line-height:1.25;margin-bottom:8px;">
+        Join Community Channel &amp; Get Promo Codes!
+      </div>
+      <p style="font-size:13px;color:#cbd5e1;line-height:1.5;margin:0 0 18px;">
+        በየቀኑ ነፃ <b style="color:#7dd3fc;">Promo Code</b> እና ልዩ ቦነሶችን ለማግኘት የ Telegram ቻናላችንን (<b style="color:#fff;">@HuluBetOfficial</b>) አሁኑኑ ይቀላቀሉ!
       </p>
 
       <button type="button" class="ch-join-cta" id="btnChJoinChannel" onclick="handleRequiredChannelJoinClick()">
-        <i class="fa-solid fa-paper-plane"></i>
-        <span>Join @HuluBetOfficial</span>
+        <i class="fa-brands fa-telegram" style="font-size:18px;"></i>
+        <span>Join Channel &amp; Get Promo Code</span>
       </button>
-
-      <button type="button" class="ch-not-now-btn" id="btnChContinueApp" onclick="confirmRequiredChannelJoin()" style="opacity:0.5;cursor:not-allowed;" disabled>I Have Joined — Enter App</button>
     </div>
   </div>
 
@@ -2707,6 +2715,7 @@ body.is-tg-app .browser-back-pill { display: none !important; }
      MASTER JAVASCRIPT LOGIC
 ======================================================== -->
 <script src="/terms-view.js"></script>
+<script src="/startup-modals.js"></script>
 <script>
 const DEFAULT_REMOTE_SERVER = "https://hulubetserver.app.aletcloud.com";
 function validateBackendUrl(raw) {
@@ -3568,28 +3577,11 @@ const openPromoModal = () => {
   if (inp) inp.value = '';
   openModal('modalPromo');
 };
-let startupInviteFlowPending = false;
-let requiredChannelClicked = false;
-const openInvitePromoModal = (isStartup = false) => {
-  startupInviteFlowPending = Boolean(isStartup);
-  try { sessionStorage.setItem('hulubet_invite_promo_seen', '1'); } catch (_) {}
+const openInvitePromoModal = () => {
   openModal('modalInvitePromo');
 };
 function closeInvitePromoModal() {
-  const shouldShowChannel = startupInviteFlowPending;
-  startupInviteFlowPending = false;
   closeModal('modalInvitePromo');
-  if (shouldShowChannel) {
-    requiredChannelClicked = false;
-    const contBtn = document.getElementById('btnChContinueApp');
-    if (contBtn) {
-      contBtn.disabled = true;
-      contBtn.style.opacity = '0.5';
-      contBtn.style.cursor = 'not-allowed';
-    }
-    openModal('modalFirstOpenCards');
-    return;
-  }
   if (!currentLoadedGame && currentActiveTab !== 'casino') {
     navigateToTab('casino');
   }
@@ -3599,25 +3591,11 @@ function triggerDirectInviteFromModal() {
   shareInviteLink();
 }
 function handleRequiredChannelJoinClick() {
-  requiredChannelClicked = true;
-  const contBtn = document.getElementById('btnChContinueApp');
-  if (contBtn) {
-    contBtn.disabled = false;
-    contBtn.style.opacity = '1';
-    contBtn.style.cursor = 'pointer';
-    contBtn.style.color = '#fb923c';
-  }
+  try { localStorage.setItem('hulubet_channel_joined_v1', '1'); } catch (_) {}
+  dismissFirstOpenCards();
   const url = 'https://t.me/HuluBetOfficial';
   if (tg?.openTelegramLink) tg.openTelegramLink(url);
   else window.open(url, '_blank');
-}
-function confirmRequiredChannelJoin() {
-  if (!requiredChannelClicked) {
-    toast('Please join @HuluBetOfficial first', 'info');
-    return;
-  }
-  try { localStorage.setItem('hulubet_channel_joined_v1', '1'); } catch (_) {}
-  dismissFirstOpenCards();
 }
 
 /* ========================================================
@@ -4985,9 +4963,17 @@ function dismissFirstOpenCards() {
   closeModal('modalFirstOpenCards');
 }
 
+let startupModalCheckedThisLoad = false;
 function maybeShowFirstOpenCards() {
-  // Invitation & required channel startup popups temporarily disabled per user request
-  return;
+  if (startupModalCheckedThisLoad) return;
+  startupModalCheckedThisLoad = true;
+  if (currentLoadedGame || !window.HuluStartupModals) return;
+  const res = window.HuluStartupModals.nextMiniAppPopup(window.localStorage, 3);
+  if (res.popup === 'community') {
+    openModal('modalFirstOpenCards');
+  } else if (res.popup === 'invite') {
+    openInvitePromoModal();
+  }
 }
 
 /* ========================================================
