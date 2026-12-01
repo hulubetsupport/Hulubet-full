@@ -15,12 +15,13 @@ const MODULES = [
   require('./plinko'),
   require('./roulette'),
   require('./mega-block'),
-  require('./buffalo')
+  require('./buffalo'),
+  require('./hit-coins')
 ];
 
 const INSTANT_GAMES = [
   'KenoFast', 'ClassicKeno', 'Slot777', 'AviaMasters', 'PlinkoX',
-  'Roulette', 'ChickenRoad2', 'RoastedChicken', 'MegaBlock', 'YoungBuffalo'
+  'Roulette', 'ChickenRoad2', 'RoastedChicken', 'MegaBlock', 'YoungBuffalo', 'HitCoins2'
 ];
 const CRASH_GAMES = ['Aviator', 'JetX'];
 

@@ -1490,22 +1490,37 @@ app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req,
 }));
 
 app.post('/api/promo/redeem', userAuth, limit('promo', 10, 60e3), h(async (req, res) => {
-  const code = String(req.body.code || '').trim().toUpperCase().slice(0, 40);
+  const code = String(req.body?.code || '').trim().toUpperCase().slice(0, 40);
   if (!code) throw new Biz('Enter a promo code');
   const out = await tx(async c => {
     const u = await lockUser(c, req.tg.id);
-    const p = (await c.query(`SELECT * FROM promo_codes WHERE code=$1 AND LOWER(COALESCE(is_active::text,'false')) IN ('true','t','1','yes') FOR UPDATE`, [code])).rows[0];
-    if (!p) throw new Biz('Invalid or expired promo code', 404);
-    if (p.times_used >= p.max_uses) throw new Biz('Promo code limit reached');
-    if ((await c.query('SELECT 1 FROM promo_redemptions WHERE user_id=$1 AND code=$2', [req.tg.id, code])).rows.length) throw new Biz('You already claimed this promo code');
-    const bonus = num(p.bonus_amount), wr = r2(bonus * CONFIG.WAGER_REQ_MULT), before = num(u.balance), after = r2(before + bonus);
-    await c.query('UPDATE users SET balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3 WHERE user_id=$4', [after, bonus, wr, req.tg.id]);
-    await c.query('INSERT INTO promo_redemptions (user_id,code,amount_awarded) VALUES ($1,$2,$3)', [req.tg.id, code, bonus]);
-    await c.query('UPDATE promo_codes SET times_used=times_used+1 WHERE code=$1', [code]);
-    await audit(c, req.tg.id, 'PROMO_CLAIM', bonus, before, after, code);
-    return { bonus, wr, after };
+    const p = (await c.query(`SELECT * FROM promo_codes WHERE UPPER(TRIM(code))=$1 FOR UPDATE`, [code])).rows[0];
+    if (!p) throw new Biz('Invalid promo code', 404);
+    const active = ['true', 't', '1', 'yes'].includes(String(p.is_active ?? 'false').trim().toLowerCase());
+    if (!active) throw new Biz('Invalid or expired promo code', 404);
+    const canonCode = String(p.code || code).trim().toUpperCase();
+    const timesUsed = Number(p.times_used || 0);
+    const maxUses = Number(p.max_uses || 0);
+    if (maxUses <= 0 || timesUsed >= maxUses) throw new Biz('Promo code limit reached');
+    if ((await c.query('SELECT 1 FROM promo_redemptions WHERE user_id=$1 AND UPPER(TRIM(code))=$2', [req.tg.id, canonCode])).rows.length) {
+      throw new Biz('You already claimed this promo code');
+    }
+    const bonus = r2(p.bonus_amount);
+    if (!(bonus > 0)) throw new Biz('Promo code has invalid bonus amount');
+    const wr = r2(bonus * CONFIG.WAGER_REQ_MULT), before = num(u.balance), after = r2(before + bonus);
+    await c.query(
+      'UPDATE users SET balance=$1,bonus_balance=COALESCE(bonus_balance,0)+$2,wager_requirement_left=COALESCE(wager_requirement_left,0)+$3 WHERE user_id=$4',
+      [after, bonus, wr, req.tg.id]
+    );
+    await c.query('INSERT INTO promo_redemptions (user_id,code,amount_awarded) VALUES ($1,$2,$3)', [req.tg.id, canonCode, bonus]);
+    await c.query('UPDATE promo_codes SET times_used=COALESCE(times_used,0)+1 WHERE code=$1', [p.code]);
+    await audit(c, req.tg.id, 'PROMO_CLAIM', bonus, before, after, canonCode);
+    return { bonus, wr, after, code: canonCode };
   });
-  res.json({ success: true, awarded: out.bonus, message: `+${out.bonus.toFixed(2)} ETB added (wager ${out.wr} ETB to withdraw)`, newBalance: out.after });
+  vaultAdd({ bonus: out.bonus });
+  cacheInvalidate('admin:dashboard');
+  cacheInvalidate(`userhist:${req.tg.id}:`);
+  res.json({ success: true, code: out.code, awarded: out.bonus, message: `+${out.bonus.toFixed(2)} ETB added (wager ${out.wr} ETB to withdraw)`, newBalance: out.after });
 }));
 
 // ---------------------------------------------------------------- 4. admin
@@ -2696,22 +2711,29 @@ async function cashbackTick() {
 setInterval(() => cashbackTick().catch(e => console.error('cashback tick:', e.message)), 60e3).unref();
 
 app.post('/api/admin/create-promo', admin, h(async (req, res) => {
-  const code = String(req.body.code || '').trim().toUpperCase().slice(0, 40), amt = r2(req.body.bonusAmount), max = parseInt(req.body.maxUses || 100, 10);
+  const code = String(req.body?.code || '').trim().toUpperCase().slice(0, 40);
+  const amt = r2(req.body?.bonusAmount);
+  const max = parseInt(req.body?.maxUses || 100, 10);
   if (!code || !(amt > 0 && amt <= 10000) || !(max > 0)) throw new Biz('Valid code, bonus amount and max uses required');
-  await pool.query('INSERT INTO promo_codes (code,bonus_amount,max_uses) VALUES ($1,$2,$3)', [code, amt, max]);
+  await pool.query(
+    `INSERT INTO promo_codes (code,bonus_amount,max_uses,times_used,is_active)
+     VALUES ($1,$2,$3,0,TRUE)
+     ON CONFLICT (code) DO UPDATE SET bonus_amount=EXCLUDED.bonus_amount,max_uses=EXCLUDED.max_uses,is_active=TRUE`,
+    [code, amt, max]
+  );
   cacheInvalidate('admin:dashboard');
   alog(req, 'create-promo', `${code} +${amt} x${max}`);
-  res.json({ success: true, message: `Promo ${code} created (+${amt} ETB)` });
+  res.json({ success: true, code, message: `Promo ${code} saved (+${amt} ETB, max ${max})` });
 }));
 app.post('/api/admin/toggle-promo', admin, h(async (req, res) => {
-  const code = String(req.body.code || '').trim().toUpperCase().slice(0, 40);
+  const code = String(req.body?.code || '').trim().toUpperCase().slice(0, 40);
   if (!code) throw new Biz('Promo code required');
-  const r = await pool.query(`UPDATE promo_codes SET is_active=NOT is_active WHERE code=$1 RETURNING code,is_active`, [code]);
+  const r = await pool.query(`UPDATE promo_codes SET is_active=NOT COALESCE(is_active,FALSE) WHERE UPPER(TRIM(code))=$1 RETURNING code,is_active`, [code]);
   if (!r.rowCount) throw new Biz('Promo code not found', 404);
   const on = Boolean(r.rows[0].is_active);
   cacheInvalidate('admin:dashboard');
-  alog(req, 'toggle-promo', `${code} -> ${on ? 'active' : 'off'}`);
-  res.json({ success: true, code, isActive: on, message: `Promo ${code} is now ${on ? 'active' : 'disabled'}` });
+  alog(req, 'toggle-promo', `${r.rows[0].code} -> ${on ? 'active' : 'off'}`);
+  res.json({ success: true, code: r.rows[0].code, isActive: on, message: `Promo ${r.rows[0].code} is now ${on ? 'active' : 'disabled'}` });
 }));
 app.post('/api/admin/reward-users', admin, h(async (req, res) => {
   const ids = Array.isArray(req.body.userIds) ? [...new Set(req.body.userIds.map(String))].slice(0, 500) : [], amt = r2(req.body.rewardAmount);

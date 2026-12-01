@@ -366,12 +366,12 @@ function createMockPool() {
       u.last_cashback_at = new Date();
       return { rows: [], rowCount: 1 };
     }
-    if (low.startsWith('update users set balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3')) {
+    if (low.startsWith('update users set balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3') || low.startsWith('update users set balance=$1,bonus_balance=coalesce(bonus_balance,0)+$2,wager_requirement_left=coalesce(wager_requirement_left,0)+$3')) {
       const u = db.users.get(String(params[3]));
       if (!u) return { rows: [], rowCount: 0 };
       u.balance = Number(params[0]);
-      u.bonus_balance += Number(params[1]);
-      u.wager_requirement_left += Number(params[2]);
+      u.bonus_balance = Number(u.bonus_balance || 0) + Number(params[1]);
+      u.wager_requirement_left = Number(u.wager_requirement_left || 0) + Number(params[2]);
       return { rows: [], rowCount: 1 };
     }
     if (low.startsWith('update users set balance=balance+$1,bonus_balance=bonus_balance+$1,wager_requirement_left=wager_requirement_left+$2')) {
@@ -1309,40 +1309,53 @@ function createMockPool() {
       const rows = [...db.promo_codes.values()].sort((a, b) => a.code.localeCompare(b.code));
       return { rows, rowCount: rows.length };
     }
-    if (low.startsWith('select * from promo_codes where code=$1')) {
-      const p = db.promo_codes.get(params[0]);
-      return p && p.is_active ? { rows: [{ ...p }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    if (low.startsWith('select * from promo_codes where')) {
+      const target = String(params[0] || '').trim().toUpperCase();
+      const p = [...db.promo_codes.values()].find(row => String(row.code || '').trim().toUpperCase() === target);
+      if (!p) return { rows: [], rowCount: 0 };
+      if (low.includes('is_active') && !p.is_active) return { rows: [], rowCount: 0 };
+      return { rows: [{ ...p }], rowCount: 1 };
     }
     if (low.startsWith('insert into promo_codes')) {
       const m = sql.match(/values\s*\(\s*'([^']+)'\s*,\s*([0-9.]+)\s*,\s*([0-9]+)\s*\)/i);
-      const code = m ? m[1] : params[0];
+      const code = String(m ? m[1] : params[0]).trim().toUpperCase();
       const bonus_amount = m ? Number(m[2]) : Number(params[1]);
       const max_uses = m ? Number(m[3]) : Number(params[2]);
       if (db.promo_codes.has(code)) {
         if (low.includes('do nothing')) return { rows: [], rowCount: 0 };
+        if (low.includes('do update')) {
+          const prev = db.promo_codes.get(code);
+          prev.bonus_amount = bonus_amount;
+          prev.max_uses = max_uses;
+          prev.is_active = true;
+          return { rows: [], rowCount: 1 };
+        }
         throw dupErr();
       }
       db.promo_codes.set(code, { code, bonus_amount, max_uses, times_used: 0, is_active: true });
       return { rows: [], rowCount: 1 };
     }
-    if (low.startsWith('update promo_codes set times_used=times_used+1')) {
-      const p = db.promo_codes.get(params[0]);
-      if (p) p.times_used += 1;
+    if (low.startsWith('update promo_codes set times_used=')) {
+      const target = String(params[0] || '').trim().toUpperCase();
+      const p = [...db.promo_codes.values()].find(row => String(row.code || '').trim().toUpperCase() === target);
+      if (p) p.times_used = Number(p.times_used || 0) + 1;
       return { rows: [], rowCount: p ? 1 : 0 };
     }
-    if (low.startsWith('update promo_codes set is_active=not is_active')) {
-      const p = db.promo_codes.get(params[0]);
+    if (low.startsWith('update promo_codes set is_active=not')) {
+      const target = String(params[0] || '').trim().toUpperCase();
+      const p = [...db.promo_codes.values()].find(row => String(row.code || '').trim().toUpperCase() === target);
       if (!p) return { rows: [], rowCount: 0 };
-      p.is_active = !p.is_active;
+      p.is_active = !Boolean(p.is_active);
       return { rows: [{ code: p.code, is_active: p.is_active }], rowCount: 1 };
     }
     if (low.startsWith('select 1 from promo_redemptions')) {
-      const found = db.promo_redemptions.some(r => r.user_id === String(params[0]) && r.code === params[1]);
+      const target = String(params[1] || '').trim().toUpperCase();
+      const found = db.promo_redemptions.some(r => r.user_id === String(params[0]) && String(r.code || '').trim().toUpperCase() === target);
       return found ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     if (low.startsWith('insert into promo_redemptions')) {
       const [user_id, code, amount_awarded] = params;
-      db.promo_redemptions.push({ user_id: String(user_id), code, amount_awarded });
+      db.promo_redemptions.push({ user_id: String(user_id), code: String(code || '').trim().toUpperCase(), amount_awarded });
       return { rows: [], rowCount: 1 };
     }
 
