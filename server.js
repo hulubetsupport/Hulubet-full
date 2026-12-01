@@ -507,7 +507,7 @@ async function verifyWithGateway(ref, amount, claimMeta = null) {
     u.searchParams.set('token', ENV.VERIFI_TOKEN); u.searchParams.set('ref', ref); u.searchParams.set('amount', String(amount));
     if (claimMeta?.username) u.searchParams.set('username', String(claimMeta.username));
     if (claimMeta?.txnId) u.searchParams.set('txn_id', String(claimMeta.txnId));
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 35000);
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
     try {
       const r = await fetch(u, { signal: ctl.signal }), text = await r.text();
       if (r.status === 401 || r.status === 403) {
@@ -1122,8 +1122,8 @@ registerBroadcastRoutes(app, { pool, env: ENV, admin, h, Biz, alog });
 
 // Safety net: settle rounds whose player disappeared + enforce 12-hour audit & retention cleanup
 async function expireDeposits() {
-  await pool.query(`UPDATE transactions SET status='FAILED',bank_txn_id=NULL,remarks='Verification timed out',updated_at=NOW() WHERE type='DEPOSIT' AND status='VERIFYING' AND created_at < NOW() - INTERVAL '5 minutes'`).catch(() => {});
-  const r = await pool.query(`UPDATE transactions SET status='EXPIRED',remarks='Expired: not confirmed in time',updated_at=NOW() WHERE type='DEPOSIT' AND status='PENDING' AND created_at < NOW() - ($1 || ' hours')::interval`, [String(CONFIG.DEP_EXPIRE_HOURS)]);
+  await pool.query(`UPDATE transactions SET status='FAILED',bank_txn_id=NULL,remarks='Verification timed out',updated_at=NOW() WHERE type='DEPOSIT' AND status='VERIFYING' AND COALESCE(updated_at,created_at) < NOW() - INTERVAL '2 minutes'`).catch(() => {});
+  const r = await pool.query(`UPDATE transactions SET status='EXPIRED',bank_txn_id=NULL,remarks=CASE WHEN bank_txn_id IS NOT NULL THEN LEFT('Expired: not confirmed in time [' || bank_txn_id || ']',200) ELSE 'Expired: not confirmed in time' END,updated_at=NOW() WHERE type='DEPOSIT' AND status='PENDING' AND created_at < NOW() - ($1 || ' hours')::interval`, [String(CONFIG.DEP_EXPIRE_HOURS)]);
   if (r.rowCount) console.log(`Expired ${r.rowCount} stale deposit requests`);
 }
 async function closeLegacyRounds() {
@@ -1238,22 +1238,71 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
   let id = newId('DEP');
   let existedAsPending = false;
   const initialAgent = targetAcc?.ownerLabel || 'Owner';
-  try {
-    await pool.query(
-      `INSERT INTO transactions (txn_id,user_id,username,type,method,amount,net_amount,agent_assigned,bank_txn_id,target_account_id,target_account_name,target_account_number,status,remarks,processed_by)
-       VALUES ($1,$2,$3,'DEPOSIT',$4,$5,$5,$6,$7,$8,$9,$10,'VERIFYING','Checking payment','AUTO')`,
-      [id, uid, req.tg.username || 'player', method, amt, initialAgent, ref, targetAcc?.id || null, targetAcc?.accountName || '', targetAcc?.accountNumber || '']
-    );
-  } catch (e) {
-    if (e.code !== '23505') throw e;
-    const ex = (await pool.query(`SELECT txn_id,user_id,status FROM transactions WHERE bank_txn_id=$1`, [ref])).rows[0];   // his own pending request with this reference: use it
-    if (!ex || ex.user_id !== uid || ex.status !== 'PENDING') {
-      throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+  for (let claimTry = 0; claimTry < 2; claimTry++) {
+    try {
+      await pool.query(
+        `INSERT INTO transactions (txn_id,user_id,username,type,method,amount,net_amount,agent_assigned,bank_txn_id,target_account_id,target_account_name,target_account_number,status,remarks,processed_by)
+         VALUES ($1,$2,$3,'DEPOSIT',$4,$5,$5,$6,$7,$8,$9,$10,'VERIFYING','Checking payment','AUTO')`,
+        [id, uid, req.tg.username || 'player', method, amt, initialAgent, ref, targetAcc?.id || null, targetAcc?.accountName || '', targetAcc?.accountNumber || '']
+      );
+      break;
+    } catch (e) {
+      if (e.code !== '23505') throw e;
+      const ex = (await pool.query(
+        `SELECT txn_id,user_id,status,remarks,agent_assigned,created_at,updated_at FROM transactions WHERE bank_txn_id=$1`,
+        [ref]
+      )).rows[0];
+      if (!ex) {
+        if (claimTry === 0) continue;
+        throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+      }
+      const exStatus = String(ex.status || '').toUpperCase();
+      if (['FAILED', 'CANCELLED', 'EXPIRED', 'REJECTED'].includes(exStatus)) {
+        await pool.query(
+          `UPDATE transactions SET bank_txn_id=NULL,updated_at=NOW() WHERE txn_id=$1 AND status IN ('FAILED','CANCELLED','EXPIRED','REJECTED')`,
+          [ex.txn_id]
+        );
+        if (claimTry === 0) continue;
+      }
+      if (exStatus === 'VERIFYING') {
+        const ageMs = Date.now() - new Date(ex.updated_at || ex.created_at || Date.now()).getTime();
+        if (ageMs > 40000) {
+          await pool.query(
+            `UPDATE transactions SET status='FAILED',bank_txn_id=NULL,remarks='Previous verification attempt timed out',updated_at=NOW() WHERE txn_id=$1 AND status='VERIFYING'`,
+            [ex.txn_id]
+          );
+          if (claimTry === 0) continue;
+        }
+        if (ex.user_id === uid) {
+          throw new Biz('Payment verification is already in progress. Waiting for confirmation...', 404, { status: 'Pending', retryable: true });
+        }
+        throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+      }
+      if (ex.user_id !== uid || exStatus !== 'PENDING') {
+        throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+      }
+      if (String(ex.remarks || '').toLowerCase().includes('verified by gateway')) {
+        return res.json({
+          success: true,
+          pending: true,
+          txnId: ex.txn_id,
+          refNo: ref,
+          agent: ex.agent_assigned || initialAgent,
+          message: 'Payment already verified. Large deposits are approved by the cashier shortly.'
+        });
+      }
+      const up = await pool.query(
+        `UPDATE transactions SET status='VERIFYING',amount=$1,net_amount=$1,method=$2,agent_assigned=$4,remarks='Checking payment',processed_by='AUTO',updated_at=NOW() WHERE txn_id=$3 AND status='PENDING'`,
+        [amt, method, ex.txn_id, initialAgent]
+      );
+      if (!up.rowCount) {
+        if (claimTry === 0) continue;
+        throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
+      }
+      id = ex.txn_id;
+      existedAsPending = true;
+      break;
     }
-    const up = await pool.query(`UPDATE transactions SET status='VERIFYING',amount=$1,net_amount=$1,method=$2,agent_assigned=$4,remarks='Checking payment',processed_by='AUTO' WHERE txn_id=$3 AND status='PENDING'`, [amt, method, ex.txn_id, initialAgent]);
-    if (!up.rowCount) throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
-    id = ex.txn_id;
-    existedAsPending = true;
   }
   const release = (why) => pool.query(`UPDATE transactions SET status='FAILED',bank_txn_id=NULL,remarks=$1,updated_at=NOW() WHERE txn_id=$2 AND status='VERIFYING'`, [why, id]).catch(() => {});
   const releasePending = (why) => existedAsPending
@@ -1300,14 +1349,16 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
   }
 
   const verifiedAgent = String(g.body?.agent_name || g.body?.agent || initialAgent || 'Owner').slice(0, 64);
-  const returnedRef = String(g.body?.ref_no || '').trim().toUpperCase();
+  const rawReturnedRef = String(g.body?.ref_no || '').trim();
+  const returnedRef = /^v2-/i.test(rawReturnedRef) ? rawReturnedRef : rawReturnedRef.toUpperCase();
   const finalBankRef = returnedRef || ref;
 
   if (amt > AUTO_DEP_MAX) {
     try {
       await tx(async c => {
         if (finalBankRef !== ref) {
-          const dup = await c.query(`SELECT txn_id FROM transactions WHERE bank_txn_id=$1 AND txn_id<>$2`, [finalBankRef, id]);
+          await c.query(`UPDATE transactions SET bank_txn_id=NULL,updated_at=NOW() WHERE bank_txn_id=$1 AND txn_id<>$2 AND status IN ('FAILED','CANCELLED','EXPIRED','REJECTED')`, [finalBankRef, id]);
+          const dup = await c.query(`SELECT txn_id FROM transactions WHERE bank_txn_id=$1 AND txn_id<>$2 AND status IN ('APPROVED','PENDING','VERIFYING')`, [finalBankRef, id]);
           if (dup.rows.length) throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
         }
         await c.query(`UPDATE transactions SET status='PENDING',agent_assigned=$2,bank_txn_id=$3,remarks='Verified by gateway, waiting for cashier (large amount)',updated_at=NOW() WHERE txn_id=$1 AND status='VERIFYING'`, [id, verifiedAgent, finalBankRef]);
@@ -1329,7 +1380,8 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
       const t = (await c.query(`SELECT * FROM transactions WHERE txn_id=$1 AND status='VERIFYING' FOR UPDATE`, [id])).rows[0];
       if (!t) throw new Biz('This deposit was already processed', 409, { status: 'AlreadyUsed', retryable: false });
       if (finalBankRef !== ref) {
-        const dup = await c.query(`SELECT txn_id FROM transactions WHERE bank_txn_id=$1 AND txn_id<>$2`, [finalBankRef, id]);
+        await c.query(`UPDATE transactions SET bank_txn_id=NULL,updated_at=NOW() WHERE bank_txn_id=$1 AND txn_id<>$2 AND status IN ('FAILED','CANCELLED','EXPIRED','REJECTED')`, [finalBankRef, id]);
+        const dup = await c.query(`SELECT txn_id FROM transactions WHERE bank_txn_id=$1 AND txn_id<>$2 AND status IN ('APPROVED','PENDING','VERIFYING')`, [finalBankRef, id]);
         if (dup.rows.length) throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
       }
       const dep = await applyDepositCredit(c, uid, amt, id, 'DEPOSIT_AUTO', 'AUTO');
@@ -1372,8 +1424,11 @@ app.post('/api/cashier/cancel', userAuth, limit('cancel', 20, 60e3), h(async (re
       newBal = r2(before + amt);
       await c.query('UPDATE users SET balance=$1 WHERE user_id=$2', [newBal, req.tg.id]);
       await audit(c, req.tg.id, 'WITHDRAWAL_CANCEL', amt, before, newBal, id);
+      await c.query(`UPDATE transactions SET status='CANCELLED',remarks='Cancelled by player',updated_at=NOW() WHERE txn_id=$1`, [id]);
+    } else {
+      const cancelNote = t.bank_txn_id ? `Cancelled by player (${t.bank_txn_id})`.slice(0, 200) : 'Cancelled by player';
+      await c.query(`UPDATE transactions SET status='CANCELLED',bank_txn_id=NULL,remarks=$2,updated_at=NOW() WHERE txn_id=$1`, [id, cancelNote]);
     }
-    await c.query(`UPDATE transactions SET status='CANCELLED',remarks='Cancelled by player',updated_at=NOW() WHERE txn_id=$1`, [id]);
     return { type: t.type, newBal };
   });
   cacheInvalidate('admin:dashboard');
@@ -2452,7 +2507,7 @@ app.post('/api/admin/approve-deposit', admin, h(async (req, res) => {
 }));
 app.post('/api/admin/reject-deposit', admin, h(async (req, res) => {
   const reason = String(req.body.reason || 'Payment verification failed').slice(0, 200);
-  const r = await pool.query(`UPDATE transactions SET status='REJECTED',remarks=$1,processed_by=$2,updated_at=NOW() WHERE txn_id=$3 AND type='DEPOSIT' AND status='PENDING' RETURNING user_id,amount`,
+  const r = await pool.query(`UPDATE transactions SET status='REJECTED',bank_txn_id=NULL,remarks=CASE WHEN bank_txn_id IS NOT NULL THEN LEFT($1 || ' [' || bank_txn_id || ']',200) ELSE $1 END,processed_by=$2,updated_at=NOW() WHERE txn_id=$3 AND type='DEPOSIT' AND status='PENDING' RETURNING user_id,amount`,
     [reason, req.actor, String(req.body.txnId || '')]);
   if (!r.rowCount) throw new Biz('Deposit already processed or not found');
   cacheInvalidate('admin:dashboard');

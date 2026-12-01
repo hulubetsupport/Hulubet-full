@@ -2034,11 +2034,11 @@ body.is-tg-app .browser-back-pill { display: none !important; }
           <button type="button" class="icon-circle-btn" onclick="scrollComingSoon(-1)" aria-label="Swipe Left"><i class="fa-solid fa-chevron-left"></i></button>
           <button type="button" class="icon-circle-btn" onclick="scrollComingSoon(1)" aria-label="Swipe Right"><i class="fa-solid fa-chevron-right"></i></button>
           <button type="button" class="icon-circle-btn active" id="btnToggleSoonLayout" onclick="toggleComingSoonLayout()" title="Switch Swipe / Grid view" aria-label="Toggle Grid View">
-            <i class="fa-solid fa-grip"></i>
+            <i class="fa-solid fa-arrows-left-right"></i>
           </button>
         </div>
       </div>
-      <div class="coming-soon-carousel" id="comingSoonContainer">
+      <div class="coming-soon-grid" id="comingSoonContainer">
         <!-- 23 Coming Soon Game App Cards rendered cleanly via JS -->
       </div>
     </section>
@@ -3780,7 +3780,7 @@ try {
   if (Array.isArray(saved)) comingSoonNotifySet = new Set(saved);
 } catch (_) {}
 
-let comingSoonGridMode = false;
+let comingSoonGridMode = true;
 let activePreviewSoonGame = null;
 
 function handleSoonImgError(imgEl, title, grad, icon) {
@@ -4076,14 +4076,17 @@ function goToPaymentDetailsStep() {
 
 function extractPaymentRef(input) {
   const t = String(input || '').trim();
+  if (!t) return null;
   let m = t.match(/\b(FT[A-Z0-9]{8,15})\b/i);
   if (m) return { type: 'ft', ref: m[1].toUpperCase() };
   m = t.match(/\b(v2-[A-Za-z0-9_-]{6,})/i);
   if (m) return { type: 'v2', ref: 'v2-' + m[1].replace(/^v2-/i, '') }; // v2 is case-sensitive: never change its case
-  m = t.match(/receipt\/([A-Z0-9]{8,14})\b/i)
-   || t.match(/transaction\s*(?:number|no|id)\s*(?:is)?[\s:]*([A-Z0-9]{10,12})\b/i);
+  m = t.match(/receipt\/([A-Z0-9]{8,16})\b/i)
+   || t.match(/(?:የግብይት|የሂሳብ\s*እንቅስቃሴ)\s*ቁጥርዎ\s*:?\s*([A-Z0-9]{8,16})\b/i)
+   || t.match(/transaction\s*(?:number|no|id)\s*(?:is)?[\s:]*([A-Z0-9]{8,16})\b/i);
   if (m) return { type: 'tb', ref: m[1].toUpperCase() };
-  if (/^[A-Za-z0-9]{8,14}$/.test(t)) return { type: 'tb', ref: t.toUpperCase() };
+  const bare = t.replace(/[.,;!?]+$/g, '');
+  if (/^[A-Za-z0-9]{8,16}$/.test(bare)) return { type: 'tb', ref: bare.toUpperCase() };
   return null; // show: "Reference not found. Paste the reference, link, or full SMS."
 }
 
@@ -4368,7 +4371,9 @@ async function submitWithdrawOrder() {
   currentBalance = d.newBalance != null ? d.newBalance : (currentBalance - amount);
   updateBalanceDisplay();
   closeModal('modalWithdrawDrawer');
-  toast(`Cashout of ${amount} ETB submitted successfully!`, 'success');
+  invalidateClientCache('/api/cashier/history');
+  loadHistoryList();
+  toast(`Cashout of ${amount} ETB submitted! Processing timer: 25:00`, 'success');
 }
 
 /* ========================================================
@@ -4981,11 +4986,8 @@ function dismissFirstOpenCards() {
 }
 
 function maybeShowFirstOpenCards() {
-  try {
-    const qs = new URLSearchParams(window.location.search);
-    if (qs.get('skipOnboarding') === '1') return;
-    openInvitePromoModal(true);
-  } catch (_) {}
+  // Invitation & required channel startup popups temporarily disabled per user request
+  return;
 }
 
 /* ========================================================
@@ -5025,18 +5027,49 @@ function initRealtimeSocket() {
   document.head.appendChild(s);
 }
 
+let wdCountdownTimer = null;
+function formatWdCountdown(deadlineMs) {
+  const remMs = Math.max(0, Number(deadlineMs || 0) - Date.now());
+  if (remMs <= 0) return '⏳ Reviewing soon';
+  const totalSec = Math.ceil(remMs / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `⏱ ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+function tickWdCountdowns() {
+  const nodes = document.querySelectorAll('[data-wd-deadline]');
+  if (!nodes.length) {
+    if (wdCountdownTimer) { clearInterval(wdCountdownTimer); wdCountdownTimer = null; }
+    return;
+  }
+  nodes.forEach(el => {
+    const dl = Number(el.getAttribute('data-wd-deadline') || 0);
+    el.textContent = formatWdCountdown(dl);
+  });
+}
+
 async function loadHistoryList() {
   const box = document.getElementById('histList');
   if (!box) return;
+  if (wdCountdownTimer) { clearInterval(wdCountdownTimer); wdCountdownTimer = null; }
   box.innerHTML = '<p style="color:var(--text-muted);font-size:11px;">Loading transactions...</p>';
   const d = await api('/api/cashier/history', { cacheTtlMs: 15000 });
   if (!d.success || !d.items.length) {
     box.innerHTML = '<p style="color:var(--text-dim);font-size:11px;">No transactions yet</p>';
     return;
   }
+  let hasPendingWd = false;
   box.innerHTML = d.items.map(i => {
     const stCol = i.status === 'approved' ? 'var(--emerald-primary)' : i.status === 'rejected' ? '#f87171' : 'var(--gold-primary)';
     const noteHtml = i.note ? `<small style="color:#fca5a5;display:block;font-size:10px;margin-top:3px;line-height:1.3;">Reason: ${escHtml(i.note)}</small>` : '';
+    const isPendingWd = i.type === 'WITHDRAWAL' && String(i.status || '').toLowerCase() === 'pending';
+    let countdownHtml = '';
+    if (isPendingWd) {
+      hasPendingWd = true;
+      const createdMs = Date.parse(i.at) || Date.now();
+      const deadlineMs = createdMs + 25 * 60 * 1000;
+      countdownHtml = `<span class="tabular" data-wd-deadline="${deadlineMs}" style="display:inline-block;margin-top:3px;padding:2px 7px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#fbbf24;font-size:10px;font-weight:800;">${formatWdCountdown(deadlineMs)}</span>`;
+    }
     return `
     <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:11px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
       <div style="min-width:0;flex:1;">
@@ -5047,9 +5080,13 @@ async function loadHistoryList() {
       <div style="text-align:right;flex-shrink:0;">
         <b class="tabular" style="color:var(--emerald-primary);font-size:12px;">${Number(i.amount).toFixed(2)} ETB</b>
         <small style="display:block;font-size:9.5px;color:${stCol};font-weight:700;">${escHtml(i.status)}</small>
+        ${countdownHtml}
       </div>
     </div>`;
   }).join('');
+  if (hasPendingWd) {
+    wdCountdownTimer = setInterval(tickWdCountdowns, 1000);
+  }
 }
 
 async function bootApp() {

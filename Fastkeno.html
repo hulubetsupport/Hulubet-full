@@ -515,7 +515,7 @@ if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData
 async function api(path, opts = {}) {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
 
     const r = await fetch(API + path, {
       ...opts,
@@ -570,8 +570,10 @@ postParent({ type: 'GAME_READY' });
 
 // ---------------- 2. Server Clock Sync ----------------
 async function syncServerClock() {
+  if (isDrawingPhase || Date.now() < resultHoldUntilMs) return;
   try {
     const d = await api('/api/keno/round/current');
+    if (isDrawingPhase || Date.now() < resultHoldUntilMs) return;
     if (d && d.serverTime) {
       serverOffsetMs = d.serverTime - Date.now();
     }
@@ -648,6 +650,7 @@ function computeBaseRoundBets(rId) {
   return 2100 + ((rId * 37) % 1500);
 }
 
+const FALLBACK_IRREGULAR_BETS = [20, 73, 145, 230, 245, 315, 456, 780, 1250, 1650, 4500, 5000];
 function createPlayerTicket(rId) {
   simTicketSeq++;
   if (window.HuluDemoPlayers) {
@@ -662,13 +665,12 @@ function createPlayerTicket(rId) {
     id: `sim_${simTicketSeq}`,
     user: `${f}***${l}`,
     picks: pool.slice(0, 3),
-    amount: 25 + ((simTicketSeq * 15) % 275),
+    amount: FALLBACK_IRREGULAR_BETS[(simTicketSeq * 5) % FALLBACK_IRREGULAR_BETS.length],
     status: 'Waiting'
   };
 }
 
-function sortLiveTicketsDesc() {
-  dynamicLiveTickets.sort((a, b) => Number(b.amount) - Number(a.amount));
+function capLiveTickets() {
   if (dynamicLiveTickets.length > 200) dynamicLiveTickets = dynamicLiveTickets.slice(0, 200);
 }
 
@@ -679,17 +681,18 @@ function initPlayerFeed(roundId) {
   } else {
     dynamicLiveTickets = Array.from({ length: 160 }, () => createPlayerTicket(rid));
   }
-  sortLiveTicketsDesc();
+  capLiveTickets();
   renderPlayerFeed();
 }
 
 function renderPlayerFeed() {
   const c = $('live-dynamic-tickets-container');
   if (!c) return;
-  sortLiveTicketsDesc();
+  capLiveTickets();
   const drawnCount = $('drawn-tray')?.children?.length || 0;
   const drawnSet = isDrawingPhase ? new Set(currentRoundDrawnBalls.slice(0, drawnCount)) : null;
-  c.innerHTML = dynamicLiveTickets.map(t => {
+  const visibleFeed = dynamicLiveTickets.slice(0, 40);
+  c.innerHTML = visibleFeed.map(t => {
     const slots = Array.from({ length: 10 }, (_, i) => {
       const p = t.picks[i];
       const hit = p !== undefined && drawnSet && drawnSet.has(p);
@@ -714,7 +717,7 @@ async function refreshBalance() {
   const d = await api('/api/user/init');
   if (d && d.success) {
     serverBalance = d.balance;
-    if (!isDrawingPhase) {
+    if (!isDrawingPhase && pendingRoundPayout <= 0 && Date.now() >= resultHoldUntilMs) {
       shownBalance = d.balance;
       renderBalanceDisplay();
     }
@@ -735,7 +738,7 @@ async function refreshBalance() {
 function renderBalanceDisplay() {
   const bEl = $('lbl-balance');
   if (bEl) bEl.textContent = Number(shownBalance).toFixed(2);
-  postParent({ type: 'BALANCE_UPDATE', newBalance: serverBalance });
+  postParent({ type: 'BALANCE_UPDATE', newBalance: pendingRoundPayout > 0 ? shownBalance : serverBalance });
 }
 
 // ---------------- 7. Selection Grid & Swipe Animation ----------------
@@ -1077,8 +1080,8 @@ setInterval(async () => {
       dynamicAllCount += Math.floor(Math.random() * 25) + 6;
       if ($('lbl-all-count')) $('lbl-all-count').textContent = dynamicAllCount.toLocaleString();
       if (dynamicLiveTickets.length < 200 && Math.random() < 0.7) {
-        dynamicLiveTickets.push(createPlayerTicket(round.roundId));
-        sortLiveTicketsDesc();
+        dynamicLiveTickets.unshift(createPlayerTicket(round.roundId));
+        capLiveTickets();
         renderPlayerFeed();
       }
     }
@@ -1144,7 +1147,7 @@ setInterval(async () => {
         }
       });
 
-      dynamicLiveTickets.forEach(t => {
+      dynamicLiveTickets.slice(0, 40).forEach(t => {
         if (safePicks(t.picks).includes(b)) {
           const ds = $(`dslot_${t.id}_${b}`);
           if (ds) ds.classList.add('hit');
@@ -1152,9 +1155,10 @@ setInterval(async () => {
       });
     }
 
-    if (drawSec >= 19 && !isSettledThisRound) {
+    if (drawSec >= 19 && tray && tray.children.length >= 20 && !isSettledThisRound) {
       isSettledThisRound = true;
-      setTimeout(() => settleRoundLive(round.roundId, currentRoundDrawnBalls), 320);
+      resultHoldUntilMs = Date.now() + 2900;
+      setTimeout(() => settleRoundLive(round.roundId, currentRoundDrawnBalls), 750);
     }
   }
 }, 1000);
@@ -1202,14 +1206,13 @@ async function settleRoundLive(roundId, drawn) {
 
     shownBalance = serverBalance;
     renderBalanceDisplay();
-    try {
-      const userRes = await api('/api/user/init');
+    api('/api/user/init').then(userRes => {
       if (userRes && userRes.success) {
         serverBalance = userRes.balance;
         shownBalance = userRes.balance;
         renderBalanceDisplay();
       }
-    } catch (e) {}
+    }).catch(() => {});
   }
 
   const bigBall = $('current-drawn-ball');

@@ -1957,11 +1957,9 @@
 
     let data = [];
     if (activeTabName === 'all') {
-      data = getMergedCrashBets(liveRoomBets, gameState, currentMultiplier, currentMultiplier)
-        .sort((a, b) => Number(b.wager || 0) - Number(a.wager || 0));
+      data = getMergedCrashBets(liveRoomBets, gameState, currentMultiplier, currentMultiplier);
     } else if (activeTabName === 'prev') {
-      data = (prevRoundBets.length ? [...prevRoundBets] : getMergedCrashBets([], 'CRASHED', 3.25, 3.25))
-        .sort((a, b) => Number(b.wager || 0) - Number(a.wager || 0));
+      data = prevRoundBets.length ? [...prevRoundBets] : getMergedCrashBets([], 'CRASHED', 3.25, 3.25);
     } else {
       const demoTop = getMergedCrashBets([], 'CRASHED', 14.5, 14.5).filter(d => d.status === 'WON');
       data = [...topWinsFeed, ...demoTop].sort((a, b) =>

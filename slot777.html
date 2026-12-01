@@ -913,19 +913,6 @@
           <span class="status-unit">ETB</span>
         </div>
       </div>
-
-      <div class="status-box">
-        <div class="status-icon">
-          <svg viewBox="0 0 24 24" fill="#ffd269" width="18" height="18">
-            <circle cx="12" cy="9" r="6" stroke="#ffd269" stroke-width="2" fill="none"/>
-            <path d="M8.5 14.5L5 22l7-3 7 3-3.5-7.5" fill="#ffd269"/>
-          </svg>
-        </div>
-        <div class="status-vals">
-          <span class="status-num" id="ui-total-win">0.00</span>
-          <span class="status-unit">ETB</span>
-        </div>
-      </div>
     </div>
 
     <!-- Hexagon Buttons Row (Screenshot 1: Auto, 2X, Collect) -->
@@ -1093,65 +1080,14 @@
     class SoundEngine {
       constructor() {
         this.ctx = null;
+        this.muted = true;
       }
-      init() {
-        if (!this.ctx) {
-          const AudioContext = window.AudioContext || window.webkitAudioContext;
-          if (AudioContext) this.ctx = new AudioContext();
-        }
-        if (this.ctx && this.ctx.state === 'suspended') {
-          this.ctx.resume();
-        }
-      }
-      playTick() {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(320, this.ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(100, this.ctx.currentTime + 0.04);
-        gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.04);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.04);
-      }
-      playStop() {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(180, this.ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.08);
-        gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.08);
-      }
-      playWin() {
-        if (!this.ctx) return;
-        const notes = [523.25, 659.25, 783.99, 1046.50];
-        notes.forEach((f, i) => {
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = f;
-          const t = this.ctx.currentTime + (i * 0.08);
-          gain.gain.setValueAtTime(0.15, t);
-          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-          osc.start(t);
-          osc.stop(t + 0.25);
-        });
-      }
+      init() {}
+      playTick() {}
+      playStop() {}
+      playWin() {}
     }
     const sound = new SoundEngine();
-    window.addEventListener('click', () => sound.init(), { once: true });
-    window.addEventListener('touchstart', () => sound.init(), { once: true });
 
     /* =====================================================================
        2. MANDATORY HULU BET BOILERPLATE & INTEGRATION SPEC
@@ -1529,7 +1465,6 @@
 
       if (res.isWin && currentRoundWin > 0) {
         totalWinAccum += currentRoundWin;
-        document.getElementById('ui-total-win').textContent = totalWinAccum.toFixed(2);
         highlightWinLine(outcome.winReels, outcome.payline);
         showPayline(outcome.payline);
         sound.playWin();

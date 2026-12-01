@@ -1062,9 +1062,22 @@ function createMockPool() {
       const rows = db.transactions.filter(t => t.user_id === String(params[0]) && ['DEPOSIT', 'WITHDRAWAL'].includes(t.type)).slice(0, 30);
       return { rows, rowCount: rows.length };
     }
-    if (low.startsWith('select txn_id,user_id,status from transactions where bank_txn_id=$1')) {
+    if (low.startsWith('select txn_id,user_id,status') && low.includes('from transactions where bank_txn_id=$1')) {
       const t = db.transactions.find(x => x.bank_txn_id === params[0]);
-      return t ? { rows: [{ txn_id: t.txn_id, user_id: t.user_id, status: t.status }], rowCount: 1 } : { rows: [], rowCount: 0 };
+      return t ? { rows: [{ txn_id: t.txn_id, user_id: t.user_id, status: t.status, remarks: t.remarks || '', agent_assigned: t.agent_assigned || 'Owner', created_at: t.created_at, updated_at: t.updated_at || t.created_at }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
+    if (low.startsWith('select txn_id from transactions where bank_txn_id=$1 and txn_id<>$2')) {
+      const activeOnly = low.includes("status in ('approved','pending','verifying')");
+      const rows = db.transactions
+        .filter(x => x.bank_txn_id === params[0] && x.txn_id !== params[1] && (!activeOnly || ['APPROVED', 'PENDING', 'VERIFYING'].includes(x.status)))
+        .map(x => ({ txn_id: x.txn_id }));
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith("delete from transactions where txn_id=$1 and status='verifying'")) {
+      const idx = db.transactions.findIndex(x => x.txn_id === params[0] && x.status === 'VERIFYING');
+      if (idx < 0) return { rows: [], rowCount: 0 };
+      db.transactions.splice(idx, 1);
+      return { rows: [], rowCount: 1 };
     }
     if (low.startsWith('select * from transactions where txn_id=$1')) {
       const t = db.transactions.find(x => {
@@ -1129,6 +1142,22 @@ function createMockPool() {
       return { rows, rowCount: rows.length };
     }
     if (low.startsWith('update transactions set bank_txn_id=null')) {
+      if (low.includes('where txn_id=$1')) {
+        const t = db.transactions.find(x => x.txn_id === params[0] && ['FAILED', 'CANCELLED', 'EXPIRED', 'REJECTED'].includes(x.status));
+        if (t) { t.bank_txn_id = null; t.updated_at = new Date(); return { rows: [], rowCount: 1 }; }
+        return { rows: [], rowCount: 0 };
+      }
+      if (low.includes('where bank_txn_id=$1 and txn_id<>$2')) {
+        let count = 0;
+        db.transactions.forEach(t => {
+          if (t.bank_txn_id === params[0] && t.txn_id !== params[1] && ['FAILED', 'CANCELLED', 'EXPIRED', 'REJECTED'].includes(t.status)) {
+            t.bank_txn_id = null;
+            t.updated_at = new Date();
+            count++;
+          }
+        });
+        return { rows: [], rowCount: count };
+      }
       db.transactions.forEach(t => { if (t.bank_txn_id === '') t.bank_txn_id = null; });
       return { rows: [], rowCount: 0 };
     }
@@ -1143,15 +1172,31 @@ function createMockPool() {
       }
       if (low.startsWith("update transactions set status='failed'")) {
         if (params.length === 0) return { rows: [], rowCount: 0 };
+        if (params.length === 1 && low.includes('where txn_id=$1')) {
+          const t = db.transactions.find(x => x.txn_id === params[0] && x.status === 'VERIFYING');
+          if (t) { t.status = 'FAILED'; t.bank_txn_id = null; t.remarks = 'Previous verification attempt timed out'; t.updated_at = new Date(); }
+          return { rows: [], rowCount: t ? 1 : 0 };
+        }
         const t = db.transactions.find(x => x.txn_id === params[1] && x.status === 'VERIFYING');
         if (t) { t.status = 'FAILED'; t.bank_txn_id = null; t.remarks = params[0]; t.updated_at = new Date(); }
         return { rows: [], rowCount: t ? 1 : 0 };
       }
       if (low.startsWith("update transactions set status='pending'")) {
+        if (low.includes('where txn_id=$2')) {
+          const t = db.transactions.find(x => x.txn_id === params[1] && x.status === 'VERIFYING');
+          if (t) {
+            t.status = 'PENDING';
+            t.remarks = params[0];
+            t.processed_by = null;
+            t.updated_at = new Date();
+          }
+          return { rows: [], rowCount: t ? 1 : 0 };
+        }
         const t = db.transactions.find(x => x.txn_id === params[0] && x.status === 'VERIFYING');
         if (t) {
           t.status = 'PENDING';
           if (params[1]) t.agent_assigned = params[1];
+          if (params[2]) t.bank_txn_id = params[2];
           t.remarks = 'Verified by gateway, waiting for cashier (large amount)';
           t.updated_at = new Date();
         }
@@ -1162,6 +1207,7 @@ function createMockPool() {
         if (t) {
           t.status = 'APPROVED';
           if (params[1]) t.agent_assigned = params[1];
+          if (params[2]) t.bank_txn_id = params[2];
           t.remarks = 'Auto-verified by gateway';
           t.processed_by = 'AUTO';
           t.updated_at = new Date();
@@ -1187,7 +1233,12 @@ function createMockPool() {
       }
       if (low.startsWith("update transactions set status='cancelled'")) {
         const t = db.transactions.find(x => x.txn_id === params[0]);
-        if (t) { t.status = 'CANCELLED'; t.remarks = 'Cancelled by player'; t.updated_at = new Date(); }
+        if (t) {
+          t.status = 'CANCELLED';
+          if (low.includes('bank_txn_id=null')) t.bank_txn_id = null;
+          t.remarks = params[1] || 'Cancelled by player';
+          t.updated_at = new Date();
+        }
         return { rows: [], rowCount: t ? 1 : 0 };
       }
       if (low.startsWith("update transactions set status='approved'") && low.includes("processed_by='autoverify'") && low.includes('returning')) {
@@ -1214,7 +1265,12 @@ function createMockPool() {
         const [reason, actor, txnId] = params;
         const t = db.transactions.find(x => x.txn_id === txnId && x.type === 'DEPOSIT' && x.status === 'PENDING');
         if (!t) return { rows: [], rowCount: 0 };
-        t.status = 'REJECTED'; t.remarks = reason; t.processed_by = actor; t.updated_at = new Date();
+        const oldRef = t.bank_txn_id;
+        t.status = 'REJECTED';
+        t.bank_txn_id = null;
+        t.remarks = oldRef ? `${reason} [${oldRef}]`.slice(0, 200) : reason;
+        t.processed_by = actor;
+        t.updated_at = new Date();
         return { rows: [{ user_id: t.user_id, amount: t.amount }], rowCount: 1 };
       }
       if (low.startsWith("update transactions set status='approved'") && low.includes('returning')) {

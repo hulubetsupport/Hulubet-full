@@ -1365,7 +1365,7 @@
         INIT_DATA = d.initData;
         if (Number.isFinite(Number(d.balance))) {
           serverBalance = Number(d.balance);
-          if (shownBalance === null) document.getElementById('balanceDisplay').textContent = Number(serverBalance).toFixed(2) + ' ETB';
+          showBalance();
         }
         ready = true;
         syncServerClock();
@@ -1378,7 +1378,7 @@
       if (d.type === 'UPDATE_BALANCE') {
         if (Number.isFinite(Number(d.balance))) {
           serverBalance = Number(d.balance);
-          if (shownBalance === null) document.getElementById('balanceDisplay').textContent = Number(serverBalance).toFixed(2) + ' ETB';
+          showBalance();
         } else {
           refreshBalance();
         }
@@ -1397,9 +1397,11 @@
 
     let shownBalance = null;
     function showBalance() {
-      const v = shownBalance === null ? serverBalance : Math.max(0, shownBalance);
-      document.getElementById('balanceDisplay').textContent = Number(v || 0).toFixed(2) + ' ETB';
-      if (shownBalance === null) postParent({ type: 'BALANCE_UPDATE', newBalance: Number(serverBalance || 0) });
+      const v = shownBalance === null
+        ? Math.max(0, Number(serverBalance || 0) - Number(pendingRoundPayout || 0))
+        : Math.max(0, Number(shownBalance || 0));
+      document.getElementById('balanceDisplay').textContent = v.toFixed(2) + ' ETB';
+      postParent({ type: 'BALANCE_UPDATE', newBalance: v });
     }
 
     const TOTAL_NUMBERS = 80;
@@ -1463,8 +1465,10 @@
     const tabBtnLive = document.getElementById('tabBtnLive');
 
     async function syncServerClock() {
+      if (roundPhase === 'DRAWING' || roundPhase === 'RESULT' || Date.now() < holdResultUntilMs) return;
       try {
         const d = await api('/api/classic-keno/round/current');
+        if (roundPhase === 'DRAWING' || roundPhase === 'RESULT' || Date.now() < holdResultUntilMs) return;
         if (d && d.serverTime) {
           serverOffsetMs = d.serverTime - Date.now();
           if (d.phase === 'DRAWING' && Array.isArray(d.drawnNumbers) && d.drawnNumbers.length === 20) {
@@ -1890,7 +1894,7 @@
         wonText: `Won +${Number(w.win || 0).toFixed(2)} ETB`
       }));
       const drawnSet = currentRoundDraw.length ? new Set(currentRoundDraw) : null;
-      const items = [...realItems, ...demoCommunityTickets].slice(0, 200);
+      const items = [...realItems, ...demoCommunityTickets].slice(0, 40);
 
       latestBetsList.innerHTML = items.map(item => {
         const slots = Array.from({ length: 10 }, (_, i) => {
@@ -2106,7 +2110,9 @@
 
       if (targetCount >= 20 && settledRoundId !== g.roundId) {
         settledRoundId = g.roundId;
-        finalizeRoundOutcome(g.roundId, serverRoundDrawBalls);
+        holdResultUntilMs = Date.now() + 3150;
+        const settledDraw = [...serverRoundDrawBalls];
+        setTimeout(() => finalizeRoundOutcome(g.roundId, settledDraw), 950);
       }
     }, 500);
 

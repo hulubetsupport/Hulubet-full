@@ -1039,9 +1039,7 @@ function renderTab() {
     const demoEval = window.HuluDemoPlayers
       ? window.HuluDemoPlayers.evaluateCrashDemoBets(demoJetxRoster, { phase: phaseNow, currentMultiplier: mult, crashPoint: mult })
       : [];
-    const mergedPlayers = [...roundPlayers, ...demoEval]
-      .sort((a, b) => Number(b.wager || 0) - Number(a.wager || 0))
-      .slice(0, 200);
+    const mergedPlayers = [...roundPlayers, ...demoEval].slice(0, 200);
     const simCount = mergedPlayers.filter(w => w.isDemo).length;
     const metaBar = `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#0e131d;border-bottom:1px solid #1a2333;font-size:.7rem;color:#94a3b8;"><span>Total Bettors: <b style="color:#fff;">${mergedPlayers.length}</b></span><span>Bot Simulated: <b style="color:var(--accent-yellow);">${simCount}</b></span></div>`;
     c.innerHTML = metaBar + table(['User', 'Bet', 'Collect', 'Win'], mergedPlayers.map(w => {
