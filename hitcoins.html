@@ -35,17 +35,25 @@
       padding: 0;
       width: 100%;
       height: 100dvh;
-      overflow-x: hidden;
-      overflow-y: hidden;
+      max-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
       background: #140104;
       color: var(--text-main);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
     }
 
+    body {
+      padding: var(--safe-top) 0 var(--safe-bottom);
+    }
+
     .viewport-shell {
       position: relative;
+      flex: 1;
+      min-height: 0;
       width: 100%;
-      height: 100dvh;
+      height: 100%;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -57,12 +65,14 @@
       position: relative;
       width: 100%;
       max-width: 440px;
-      height: 100dvh;
+      height: 100%;
+      max-height: 100%;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding-top: calc(var(--safe-top) + 4px);
-      padding-bottom: calc(var(--safe-bottom) + 4px);
+      gap: 2px;
+      padding-top: 4px;
+      padding-bottom: 4px;
       background:
         radial-gradient(circle at 50% 34%, rgba(220, 20, 50, 0.55) 0%, rgba(110, 4, 18, 0.85) 45%, rgba(28, 1, 6, 0.98) 100%);
       overflow: hidden;
@@ -184,7 +194,7 @@
     .slot-crown-area {
       position: relative;
       z-index: 4;
-      padding: 2px 10px 4px;
+      padding: 0 10px 2px;
       flex-shrink: 0;
     }
 
@@ -353,20 +363,23 @@
     .reel-stage {
       position: relative;
       z-index: 4;
-      flex: 1;
+      flex: 1 1 0;
       min-height: 0;
+      width: 100%;
+      container-type: size;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       padding: 4px 10px;
+      overflow: hidden;
     }
 
     .cabinet-frame {
       position: relative;
-      width: 100%;
-      max-width: 396px;
-      aspect-ratio: 1.08 / 1;
+      width: min(100%, 380px);
+      width: min(96cqw, calc(96cqh * 1.06), 384px);
+      aspect-ratio: 1.06 / 1;
       max-height: 100%;
       border-radius: 14px;
       padding: 6px;
@@ -773,10 +786,10 @@
     .controls-deck {
       position: relative;
       z-index: 6;
-      padding: 4px 10px 6px;
+      padding: 2px 10px 4px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 4px;
       flex-shrink: 0;
     }
 
@@ -884,8 +897,8 @@
     }
 
     .spin-btn {
-      width: 68px;
-      height: 68px;
+      width: 60px;
+      height: 60px;
       border-radius: 50%;
       border: 3px solid #ffd54f;
       background: radial-gradient(circle at 32% 28%, #f472b6 0%, #be185d 52%, #701a45 100%);
@@ -1284,12 +1297,71 @@
       cursor: pointer;
     }
 
-    @media (max-height: 640px) {
+    /* Asset Preloader */
+    .hc-preloader {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: radial-gradient(circle at 50% 35%, #5c0412 0%, #190206 85%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 20px;
+      transition: opacity 0.32s ease, visibility 0.32s ease;
+    }
+    .hc-preloader.done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .hc-loader-ring {
+      width: 56px;
+      height: 56px;
+      border: 4px solid rgba(255, 213, 79, 0.2);
+      border-top-color: #ffd54f;
+      border-radius: 50%;
+      animation: spinLoader 0.8s linear infinite;
+    }
+    @keyframes spinLoader { to { transform: rotate(360deg); } }
+    .hc-loader-title {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #ffd54f;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+    }
+    .hc-loader-text {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: #ffe8d6;
+    }
+    .hc-loader-bar {
+      width: 210px;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 213, 79, 0.35);
+      overflow: hidden;
+    }
+    .hc-loader-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #f59e0b, #fff6b7);
+      transition: width 0.14s ease-out;
+    }
+
+    @media (max-height: 660px) {
       .jp-mult { font-size: 11px; }
-      .emblem-2 { width: 42px; height: 42px; font-size: 24px; }
-      .hill-mound { height: 44px; }
-      .spin-btn { width: 60px; height: 60px; }
+      .emblem-2 { width: 40px; height: 40px; font-size: 22px; }
+      .hill-mound { height: 42px; }
+      .spin-btn { width: 54px; height: 54px; }
+      .ctrl-circle { width: 38px; height: 38px; }
+      .bet-pill { height: 38px; }
       .ledger-bar { padding: 4px 10px; }
+      .status-ticker { height: 22px; font-size: 10.5px; }
     }
   </style>
 </head>
@@ -1477,6 +1549,15 @@
         <div class="cel-amount" id="celAmount">0.00 ETB</div>
         <div class="cel-sub" id="celSub">×0 Multiplier</div>
         <button class="primary-cta" id="btnCelContinue">CONTINUE</button>
+      </div>
+
+      <!-- Asset Preloader Overlay -->
+      <div class="hc-preloader" id="hcPreloader" aria-live="polite">
+        <div class="emblem-2" style="width:54px;height:54px;font-size:32px;">2</div>
+        <div class="hc-preloader-head hc-loader-title">HIT COINS 2</div>
+        <div class="hc-loader-ring"></div>
+        <div class="hc-loader-text" id="hcLoaderText">LOADING ASSETS 0%</div>
+        <div class="hc-loader-bar"><div class="hc-loader-fill" id="hcLoaderFill"></div></div>
       </div>
 
       <!-- Intro Splash Overlay -->
@@ -1722,11 +1803,49 @@
       const previewTag = $('previewTag');
       const toastBox = $('toastBox');
 
-      // Preload all symbol images so reel stops are instantaneous
-      SYMBOLS.forEach(s => {
-        const img = new Image();
-        img.src = s.url;
-      });
+      // Preload all symbol & UI assets with progress overlay
+      function preloadAllAssets() {
+        const preloaderEl = $('hcPreloader');
+        const textEl = $('hcLoaderText');
+        const fillEl = $('hcLoaderFill');
+        const urls = SYMBOLS.map(s => s.url);
+        const total = urls.length;
+        let loaded = 0;
+        let settled = false;
+
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (textEl) textEl.textContent = 'LOADING ASSETS 100%';
+          if (fillEl) fillEl.style.width = '100%';
+          setTimeout(() => {
+            if (preloaderEl) preloaderEl.classList.add('done');
+          }, 180);
+        };
+
+        if (!total) {
+          finish();
+          return;
+        }
+
+        const safetyTimer = setTimeout(finish, 2600);
+        urls.forEach(url => {
+          const img = new Image();
+          const onStep = () => {
+            loaded++;
+            const pct = Math.min(100, Math.round((loaded / total) * 100));
+            if (textEl) textEl.textContent = `LOADING ASSETS ${pct}%`;
+            if (fillEl) fillEl.style.width = `${pct}%`;
+            if (loaded >= total) {
+              clearTimeout(safetyTimer);
+              finish();
+            }
+          };
+          img.onload = onStep;
+          img.onerror = onStep;
+          img.src = url;
+        });
+      }
 
       // --- Helpers ---
       function formatETB(val) {
@@ -2723,11 +2842,13 @@
         if (d.type === 'INIT') {
           INIT_DATA = d.initData || '';
           isTelegramMode = !!d.isTelegram;
-          if (d.safeTop !== undefined) {
-            document.documentElement.style.setProperty('--safe-top', `${Number(d.safeTop) || 0}px`);
-          }
-          if (d.safeBottom !== undefined) {
-            document.documentElement.style.setProperty('--safe-bottom', `${Number(d.safeBottom) || 0}px`);
+          if (!isTelegramMode) {
+            if (d.safeTop !== undefined) {
+              document.documentElement.style.setProperty('--safe-top', `${Number(d.safeTop) || 0}px`);
+            }
+            if (d.safeBottom !== undefined) {
+              document.documentElement.style.setProperty('--safe-bottom', `${Number(d.safeBottom) || 0}px`);
+            }
           }
           if (isTelegramMode) {
             btnBack.style.display = 'none';
@@ -2771,6 +2892,7 @@
         [{ kind: 'sym', id: 'lemon' }, { kind: 'coin', coinType: 'collect', mult: 0 }, { kind: 'sym', id: 'plum2' }],
         [{ kind: 'sym', id: 'orange' }, { kind: 'sym', id: 'grapes' }, { kind: 'coin', coinType: 'regular', mult: 10 }]
       ];
+      preloadAllAssets();
       renderGrid(initialGrid, false);
       renderBetPresets();
       renderPaylinesDiagrams();

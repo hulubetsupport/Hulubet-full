@@ -91,7 +91,7 @@ body, html {
   overflow: hidden;
 }
 
-.screen-view > :not(.floating-support-btn) {
+.screen-view > :not(.floating-support-btn):not(.floating-20k-gift-btn) {
   flex-shrink: 0;
 }
 
@@ -865,6 +865,7 @@ body, html {
 }
 .soon-app-card:hover { transform: translateY(-2px); border-color: rgba(245, 180, 0, 0.45); }
 .soon-app-card.is-live:hover { border-color: var(--border-active); }
+.soon-app-card.is-live .soon-art-box { aspect-ratio: 1 / 1; }
 .soon-app-card:active { transform: scale(0.96); }
 .live-corner {
   position: absolute;
@@ -1321,6 +1322,31 @@ body, html {
   z-index: 60;
   cursor: pointer;
 }
+.floating-20k-gift-btn {
+  position: fixed;
+  bottom: calc(70px + var(--safe-bottom));
+  left: 12px;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  cursor: pointer;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.72));
+  transition: transform 0.2s ease;
+}
+.floating-20k-gift-btn:active { transform: scale(0.92); }
+.floating-20k-gift-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
 
 .sports-hub { padding: 4px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .virtual-pitch-box {
@@ -1671,37 +1697,45 @@ body, html {
   box-shadow: 0 12px 28px rgba(245, 158, 11, 0.36);
 }
 .invite-promo-cta:active { filter: brightness(0.95); }
-/* Join Community Channel & Promo Code Modal (Telegram Sky-Cyan & Deep Navy palette — distinct from Invite modal) */
+/* Join Community Channel Modal (Bottom-Sheet Warm Amber & Dark Slate style) */
 .ch-welcome-sheet {
-  width: min(92vw, 356px);
-  border-radius: 24px;
-  padding: 28px 20px 20px;
-  margin: auto;
+  width: 100%;
+  max-width: 440px;
+  border-radius: 26px 26px 0 0;
+  padding: 12px 20px calc(22px + var(--safe-bottom));
+  margin: 0 auto;
   background:
-    radial-gradient(ellipse at 22% 0%, rgba(14, 165, 233, 0.34) 0%, rgba(16, 185, 129, 0.1) 48%, transparent 76%),
-    linear-gradient(180deg, #0b182c 0%, #07101f 100%);
-  border: 1.5px solid rgba(56, 189, 248, 0.45);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.84);
+    radial-gradient(ellipse at 50% -8%, rgba(234, 88, 12, 0.34) 0%, rgba(120, 53, 15, 0.14) 40%, rgba(15, 23, 42, 0.98) 78%),
+    linear-gradient(180deg, #1b1718 0%, #0d121b 100%);
+  border-top: 1px solid rgba(251, 146, 60, 0.32);
+  box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.85);
   display: flex;
   flex-direction: column;
   align-items: stretch;
   position: relative;
-  animation: sheetRise 0.3s var(--ease-2027) both;
+  animation: sheetRise 0.28s var(--ease-2027) both;
+}
+.ch-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  margin: 0 auto 14px;
 }
 .ch-header-row {
   display: flex;
   align-items: center;
   gap: 13px;
   margin-bottom: 14px;
-  padding-right: 46px;
+  padding-right: 42px;
 }
 .ch-brand-badge {
   position: relative;
-  width: 54px;
-  height: 54px;
+  width: 52px;
+  height: 52px;
   border-radius: 15px;
-  background: linear-gradient(145deg, #0f2544 0%, #091529 100%);
-  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: linear-gradient(145deg, #1c1f29 0%, #0f131c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1709,49 +1743,48 @@ body, html {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
 }
 .ch-brand-emblem {
-  font-size: 26px;
+  font-size: 25px;
   line-height: 1;
 }
 .ch-tg-mini {
   position: absolute;
   right: -4px;
   bottom: -4px;
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
   border-radius: 50%;
   background: #0ea5e9;
   color: #fff;
-  border: 2px solid #091529;
+  border: 2px solid #12151f;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10.5px;
+  font-size: 10px;
 }
 .ch-live-dot {
   position: absolute;
   top: -3px;
   right: -3px;
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: #22c55e;
-  border: 2px solid #091529;
-  box-shadow: 0 0 10px rgba(34, 197, 94, 0.78);
+  background: #f43f5e;
+  border: 2px solid #12151f;
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.75);
 }
 .ch-close-btn {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 44px;
-  height: 44px;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.72);
-  background: rgba(15, 23, 42, 0.78);
-  color: #ffffff;
-  font-size: 22px;
-  font-weight: 900;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 16px;
+  font-weight: 800;
   line-height: 1;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1759,27 +1792,12 @@ body, html {
   z-index: 3;
 }
 .ch-close-btn:active { transform: scale(0.94); }
-.ch-promo-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  align-self: flex-start;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.42);
-  color: #7dd3fc;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  margin-bottom: 10px;
-}
 .ch-join-cta {
   width: 100%;
   min-height: 50px;
   border: none;
   border-radius: 15px;
-  background: linear-gradient(90deg, #0284c7 0%, #06b6d4 100%);
+  background: linear-gradient(90deg, #f97316 0%, #ef4444 100%);
   color: #fff;
   font-family: 'Outfit', sans-serif;
   font-size: 15.5px;
@@ -1789,9 +1807,24 @@ body, html {
   justify-content: center;
   gap: 9px;
   cursor: pointer;
-  box-shadow: 0 12px 28px rgba(14, 165, 233, 0.36);
+  box-shadow: 0 12px 28px rgba(239, 68, 68, 0.34);
 }
 .ch-join-cta:active { transform: scale(0.985); }
+.ch-already-btn {
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-align: center;
+}
+.ch-already-btn:active { color: #e2e8f0; }
 .sheet-close-x {
   position: absolute;
   top: 12px;
@@ -1863,7 +1896,7 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     padding: calc(10px + var(--safe-top)) max(24px, calc((100% - 1160px) / 2)) 10px;
   }
   .sub-nav-tabs,
-  .screen-view > :not(.floating-support-btn) {
+  .screen-view > :not(.floating-support-btn):not(.floating-20k-gift-btn) {
     width: calc(100% - 28px);
     max-width: 1160px;
     margin-left: auto;
@@ -2039,19 +2072,19 @@ body.is-tg-app .browser-back-pill { display: none !important; }
       </button>
     </div>
 
-    <!-- All 14 Verified Live Games (Auto-Slide Carousel + 3-Grid Toggle) -->
+    <!-- All 14 Verified Live Games (3-Column Grid + Slide Toggle) -->
     <div id="liveGamesBlock">
       <div class="section-header-title">
         <div class="sec-left"><i class="fa-solid fa-fire"></i> <span>14 Verified Live Games</span></div>
         <div class="section-header-actions">
           <button type="button" class="icon-circle-btn" onclick="scrollLiveGames(-1)" aria-label="Swipe Live Games Left"><i class="fa-solid fa-chevron-left"></i></button>
           <button type="button" class="icon-circle-btn" onclick="scrollLiveGames(1)" aria-label="Swipe Live Games Right"><i class="fa-solid fa-chevron-right"></i></button>
-          <button type="button" class="icon-circle-btn" id="btnToggleLiveLayout" onclick="toggleLiveGamesLayout()" title="Switch Slide / Grid view" aria-label="Toggle Live Games Layout">
-            <i class="fa-solid fa-grip"></i>
+          <button type="button" class="icon-circle-btn active" id="btnToggleLiveLayout" onclick="toggleLiveGamesLayout()" title="Switch Slide / Grid view" aria-label="Toggle Live Games Layout">
+            <i class="fa-solid fa-arrows-left-right"></i>
           </button>
         </div>
       </div>
-      <div class="live-games-carousel" id="liveGamesContainer">
+      <div class="live-games-grid" id="liveGamesContainer">
         <!-- 14 Verified Live Game App Cards rendered dynamically via JS -->
       </div>
     </div>
@@ -2075,6 +2108,11 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         <!-- 23 Coming Soon Game App Cards rendered cleanly via JS -->
       </div>
     </section>
+
+    <!-- Floating 20K Gift Promo Channel Button (bottom-left) -->
+    <button type="button" class="floating-20k-gift-btn" id="floating20kGiftBtn" onclick="openCommunityChannelLink()" aria-label="20K Users Get Promocode - Join @HuluBetOfficial">
+      <img src="/assets/aistudio/20261202_151604_9aa69e94.png" alt="20K Users Get Promocode">
+    </button>
 
     <!-- Floating Support Icon -->
     <div class="floating-support-btn" onclick="openSupportModal()" aria-label="24/7 Support">
@@ -2648,9 +2686,10 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     </div>
   </div>
 
-  <!-- JOIN COMMUNITY CHANNEL & PROMO CODE MODAL (Sky-Cyan / Navy theme — shown separately every 3rd mini app open) -->
-  <div class="modal-overlay" id="modalFirstOpenCards" style="align-items:center;z-index:355;" onclick="dismissFirstOpenCards()">
+  <!-- JOIN COMMUNITY CHANNEL MODAL (Bottom-Sheet matching Required Channel Step + X close) -->
+  <div class="modal-overlay" id="modalFirstOpenCards" style="align-items:flex-end;justify-content:center;padding:0;z-index:355;" onclick="dismissFirstOpenCards()">
     <div class="ch-welcome-sheet" onclick="event.stopPropagation()">
+      <div class="ch-sheet-handle" aria-hidden="true"></div>
       <button type="button" class="ch-close-btn" id="btnCommunityCloseX" aria-label="Close community modal" onclick="dismissFirstOpenCards()">✕</button>
       <div class="ch-header-row">
         <div class="ch-brand-badge">
@@ -2659,27 +2698,25 @@ body.is-tg-app .browser-back-pill { display: none !important; }
           <span class="ch-tg-mini" aria-hidden="true"><i class="fa-brands fa-telegram"></i></span>
         </div>
         <div style="min-width:0;flex:1;">
-          <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:#38bdf8;text-transform:uppercase;">Official Community</div>
-          <div style="font-family:'Outfit';font-size:17px;font-weight:900;color:#fff;line-height:1.2;margin-top:2px;">HuluBet Official</div>
+          <div style="font-size:10.5px;font-weight:800;letter-spacing:0.08em;color:#f97316;text-transform:uppercase;">Required Channel Step</div>
+          <div style="font-family:'Outfit';font-size:16.5px;font-weight:900;color:#fff;line-height:1.2;margin-top:2px;">HuluBet Official</div>
           <div style="font-size:12px;color:#94a3b8;margin-top:1px;">@HuluBetOfficial</div>
         </div>
       </div>
 
-      <div class="ch-promo-pill">
-        <i class="fa-solid fa-ticket"></i>
-        <span>EXCLUSIVE PROMO CODE DROPS</span>
-      </div>
-
-      <div style="font-family:'Outfit';font-size:21px;font-weight:900;color:#fff;line-height:1.25;margin-bottom:8px;">
-        Join Community Channel &amp; Get Promo Codes!
+      <div style="font-family:'Outfit';font-size:20px;font-weight:900;color:#fff;line-height:1.25;margin-bottom:8px;">
+        Join @HuluBetOfficial to Continue
       </div>
       <p style="font-size:13px;color:#cbd5e1;line-height:1.5;margin:0 0 18px;">
-        በየቀኑ ነፃ <b style="color:#7dd3fc;">Promo Code</b> እና ልዩ ቦነሶችን ለማግኘት የ Telegram ቻናላችንን (<b style="color:#fff;">@HuluBetOfficial</b>) አሁኑኑ ይቀላቀሉ!
+        Please join our official Telegram channel (@HuluBetOfficial) for instant cashout alerts, daily winners &amp; bonus drops before entering.
       </p>
 
       <button type="button" class="ch-join-cta" id="btnChJoinChannel" onclick="handleRequiredChannelJoinClick()">
-        <i class="fa-brands fa-telegram" style="font-size:18px;"></i>
-        <span>Join Channel &amp; Get Promo Code</span>
+        <i class="fa-solid fa-paper-plane" style="font-size:16px;"></i>
+        <span>Join @HuluBetOfficial</span>
+      </button>
+      <button type="button" class="ch-already-btn" id="btnChAlreadyJoined" onclick="dismissFirstOpenCards()">
+        I HAVE JOINED — ENTER APP
       </button>
     </div>
   </div>
@@ -3619,12 +3656,16 @@ function triggerDirectInviteFromModal() {
   closeInvitePromoModal();
   shareInviteLink();
 }
-function handleRequiredChannelJoinClick() {
-  try { localStorage.setItem('hulubet_channel_joined_v1', '1'); } catch (_) {}
-  dismissFirstOpenCards();
+function openCommunityChannelLink() {
+  haptic('light');
   const url = 'https://t.me/HuluBetOfficial';
   if (tg?.openTelegramLink) tg.openTelegramLink(url);
   else window.open(url, '_blank');
+}
+function handleRequiredChannelJoinClick() {
+  try { localStorage.setItem('hulubet_channel_joined_v1', '1'); } catch (_) {}
+  dismissFirstOpenCards();
+  openCommunityChannelLink();
 }
 
 /* ========================================================
@@ -3902,7 +3943,7 @@ function toggleComingSoonNotifyFromModal() {
 /* ========================================================
    UNIFIED LIVE GAMES RENDERER + CATEGORY FILTER & SEARCH
 ======================================================== */
-let liveGamesGridMode = false;
+let liveGamesGridMode = true;
 let currentLobbyCategory = 'all';
 
 function renderLiveGames(filterText = '', cat = currentLobbyCategory) {
