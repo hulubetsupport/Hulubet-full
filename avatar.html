@@ -167,12 +167,16 @@
 
     /* Flight Arena Canvas */
     .flight-arena {
-      width: 100%;
-      height: 215px;
-      background: #000;
+      width: calc(100% - 16px);
+      margin: 4px 8px 0;
+      height: 222px;
+      background: radial-gradient(circle at 50% 45%, #0a0c12 0%, #040507 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
       position: relative;
       overflow: hidden;
       flex-shrink: 0;
+      box-shadow: inset 0 0 32px rgba(0, 0, 0, 0.75);
     }
     #flightCanvas {
       width: 100%;
@@ -184,7 +188,7 @@
     .multiplier-hud {
       position: absolute;
       inset: 0;
-      display: flex;
+      display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
@@ -195,11 +199,12 @@
       font-size: 52px;
       font-weight: 900;
       color: #fff;
-      text-shadow: 0 0 25px rgba(255,255,255,0.25);
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65), 0 0 28px rgba(255, 255, 255, 0.25);
       letter-spacing: -1px;
     }
     .hud-mult-val.crashed {
       color: var(--spribe-red);
+      text-shadow: 0 0 26px rgba(229, 9, 20, 0.5);
     }
     .hud-crashed-lbl {
       font-size: 17px;
@@ -211,51 +216,123 @@
       display: none;
     }
 
-    /* Spribe UFC Official Partner Waiting Banner (Screenshot 7) */
+    /* Spribe UFC Official Partner Waiting Banner */
     .waiting-banner {
       position: absolute;
       inset: 0;
-      background: radial-gradient(circle at center, #1b0712 0%, #000000 85%);
+      background: radial-gradient(circle at 50% 45%, rgba(10, 12, 16, 0.42) 0%, rgba(0, 0, 0, 0.25) 100%);
       display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       z-index: 6;
+      padding: 10px 14px;
     }
-    .ufc-logo { font-size: 22px; font-weight: 900; color: #fff; font-style: italic; }
-    .ufc-logo span { color: var(--spribe-red); }
-    .spribe-verified-box {
-      margin-top: 8px;
-      background: #131417;
-      border: 1px solid #23252b;
-      border-radius: 6px;
-      padding: 3px 10px;
-      font-size: 10px;
-      color: var(--spribe-green);
-      font-weight: bold;
+    .ufc-partners-lockup {
       display: flex;
       align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .ufc-mark {
+      font-size: 27px;
+      font-weight: 900;
+      font-style: italic;
+      color: #d91b23;
+      letter-spacing: -1px;
+      line-height: 1;
+    }
+    .ufc-divider-v {
+      width: 1px;
+      height: 28px;
+      background: rgba(255, 255, 255, 0.45);
+    }
+    .aviator-partner-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1;
+    }
+    .aviator-partner-word {
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-weight: 900;
+      font-size: 18px;
+      color: #e50914;
+      letter-spacing: -0.4px;
+    }
+    .official-partners-sub {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 1.4px;
+      color: #ffffff;
+      margin-top: 4px;
+      text-transform: uppercase;
+    }
+    .official-partners-hr {
+      width: 150px;
+      height: 1.5px;
+      background: rgba(255, 255, 255, 0.28);
+      margin: 7px 0;
+    }
+    .spribe-verified-card {
+      background: rgba(14, 34, 15, 0.72);
+      border: 1px solid rgba(74, 222, 128, 0.42);
+      border-radius: 9px;
+      padding: 6px 12px 5px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       gap: 4px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+    }
+    .spribe-brand-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #e5e7eb;
+    }
+    .spribe-official-pill {
+      border: 1px solid rgba(74, 222, 128, 0.55);
+      background: rgba(10, 26, 12, 0.8);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #f3f4f6;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .spribe-since-txt {
+      font-size: 8.5px;
+      font-weight: 700;
+      color: #cbd5e1;
+      opacity: 0.85;
     }
     .waiting-progress-track {
-      width: 130px;
-      height: 3px;
-      background: #222;
-      border-radius: 2px;
+      width: 136px;
+      height: 3.5px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 3px;
       margin-top: 8px;
       overflow: hidden;
     }
     .waiting-progress-bar {
       width: 0%;
       height: 100%;
-      background: var(--spribe-red);
+      background: linear-gradient(90deg, #e50914, #ff4b5c);
       transition: width 0.1s linear;
     }
     .waiting-title-text {
-      font-size: 10px;
-      font-weight: bold;
-      color: var(--spribe-orange);
-      margin-top: 5px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      color: #d97706;
+      margin-top: 4px;
     }
 
     /* Dual Bet Panels */
@@ -807,13 +884,32 @@
           <div class="hud-crashed-lbl" id="lblCrashedStatus">FLEW AWAY!</div>
         </div>
 
-        <!-- Waiting Banner (Screenshot 7) -->
+        <!-- Waiting Banner (UFC | Aviator Official Partners + SPRIBE) -->
         <div class="waiting-banner" id="waitingBanner">
-          <div class="ufc-logo">UFC | <span>Aviator</span></div>
-          <div style="font-size:10px; font-weight:bold; color:#888; margin-top:2px;">OFFICIAL PARTNER</div>
-          <div class="spribe-verified-box">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#28a745" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-            Provably Fair Engine
+          <div class="ufc-partners-lockup">
+            <div class="ufc-mark">UFC</div>
+            <div class="ufc-divider-v"></div>
+            <div class="aviator-partner-col">
+              <svg width="26" height="12" viewBox="0 0 60 28" fill="#e50914" style="margin-bottom:1px;">
+                <path d="M5 17c14-1 28-4 44-9l4 3c-14 7-30 11-48 10z"/>
+                <path d="M22 4l8 9-11 2z"/>
+                <path d="M7 10l6 6H4z"/>
+              </svg>
+              <div class="aviator-partner-word">Aviator</div>
+            </div>
+          </div>
+          <div class="official-partners-sub">OFFICIAL PARTNERS</div>
+          <div class="official-partners-hr"></div>
+          <div class="spribe-verified-card">
+            <div class="spribe-brand-row">
+              <span style="display:inline-flex;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle,#fff 25%,transparent 65%);border:1px dashed #94a3b8;"></span>
+              <span>SPRIBE</span>
+            </div>
+            <div class="spribe-official-pill">
+              <span>Official Game</span>
+              <span style="display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;border-radius:50%;background:#22c55e;color:#041206;font-size:9px;font-weight:900;">✓</span>
+            </div>
+            <div class="spribe-since-txt">Since 2018</div>
           </div>
           <div class="waiting-progress-track">
             <div class="waiting-progress-bar" id="waitProgressFill"></div>
@@ -1400,6 +1496,8 @@
     waitEndsAtServer = waitEndsAt || (Date.now() - serverTimeOffsetMs + waitTotalMs);
 
     document.getElementById("lblCrashedStatus").style.display = "none";
+    const multHud = document.querySelector(".multiplier-hud");
+    if (multHud) multHud.style.display = "none";
     document.getElementById("waitingBanner").style.display = "flex";
     const multTxt = document.getElementById("lblMultiplier");
     multTxt.className = "hud-mult-val";
@@ -1425,6 +1523,8 @@
     currentMultiplier = calcMultiplier(safeElapsedMs / 1000);
     document.getElementById("waitingBanner").style.display = "none";
     document.getElementById("lblCrashedStatus").style.display = "none";
+    const multHud = document.querySelector(".multiplier-hud");
+    if (multHud) multHud.style.display = "flex";
     const multTxt = document.getElementById("lblMultiplier");
     multTxt.className = "hud-mult-val";
     multTxt.innerText = currentMultiplier.toFixed(2) + "x";
@@ -1543,6 +1643,8 @@
     const finalCrash = Number.isFinite(Number(crashPoint)) ? Number(crashPoint) : currentMultiplier;
     currentMultiplier = finalCrash;
     document.getElementById("waitingBanner").style.display = "none";
+    const multHud = document.querySelector(".multiplier-hud");
+    if (multHud) multHud.style.display = "flex";
     const multTxt = document.getElementById("lblMultiplier");
     multTxt.innerText = finalCrash.toFixed(2) + "x";
     multTxt.classList.add("crashed");
@@ -1694,51 +1796,123 @@
   });
   resizeCanvas();
 
+  function getArenaGlowPalette() {
+    if (gameState === "CRASHED") {
+      return {
+        c0: "rgba(229, 9, 20, 0.24)",
+        c1: "rgba(120, 10, 28, 0.12)"
+      };
+    }
+    if (gameState !== "FLYING") {
+      return {
+        c0: "rgba(30, 41, 59, 0.22)",
+        c1: "rgba(15, 23, 42, 0.08)"
+      };
+    }
+    const m = Math.max(1, Number(currentMultiplier || 1));
+    if (m < 2.0) {
+      // 1.00x - 1.99x: vivid sky/cerulean cyan glow + smooth blend into violet near 2.00x
+      const blend = Math.max(0, Math.min(1, (m - 1.72) / 0.28));
+      const r0 = Math.round(14 + (156 - 14) * blend);
+      const g0 = Math.round(165 + (64 - 165) * blend);
+      const b0 = Math.round(233 + (246 - 233) * blend);
+      return {
+        c0: `rgba(${r0}, ${g0}, ${b0}, 0.38)`,
+        c1: `rgba(${Math.round(6 + 98 * blend)}, ${Math.round(95 + 30 * blend)}, ${Math.round(180 - 20 * blend)}, 0.17)`
+      };
+    }
+    if (m < 10.0) {
+      // 2.00x - 9.99x: vibrant purple / magenta glow
+      const blend = Math.max(0, Math.min(1, (m - 7.5) / 2.5));
+      const r0 = Math.round(168 + (225 - 168) * blend);
+      const g0 = Math.round(85 + (29 - 85) * blend);
+      const b0 = Math.round(247 + (110 - 247) * blend);
+      return {
+        c0: `rgba(${r0}, ${g0}, ${b0}, 0.42)`,
+        c1: `rgba(${Math.round(140 + 50 * blend)}, 24, ${Math.round(175 - 45 * blend)}, 0.20)`
+      };
+    }
+    // 10.00x+: intense electric magenta / crimson glow
+    return {
+      c0: "rgba(232, 30, 120, 0.46)",
+      c1: "rgba(190, 18, 60, 0.22)"
+    };
+  }
+
   function renderCanvasScene(sec) {
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Center Red/Purple Radial Glow
-    const glow = ctx.createRadialGradient(w * 0.45, h * 0.5, 10, w * 0.45, h * 0.5, w * 0.55);
-    glow.addColorStop(0, "rgba(50, 15, 30, 0.45)");
-    glow.addColorStop(0.65, "rgba(18, 10, 25, 0.2)");
+    // 1. Base Dark Backdrop + Rotating Sunburst Wedges from Bottom-Left Origin
+    ctx.fillStyle = "#040508";
+    ctx.fillRect(0, 0, w, h);
+
+    const originX = 0;
+    const originY = h;
+    const wedgeCount = 15;
+    const span = Math.PI * 0.56;
+    const wedgeStep = span / wedgeCount;
+    const animSec = gameState === "WAITING" ? (performance.now() * 0.001) : sec;
+    const rotOffset = (animSec * 0.14) % (wedgeStep * 2);
+
+    ctx.save();
+    for (let i = -2; i < wedgeCount + 2; i++) {
+      if (i % 2 !== 0) continue;
+      const a0 = i * wedgeStep + rotOffset - 0.12;
+      const a1 = a0 + wedgeStep * 0.92;
+      const radius = Math.hypot(w, h) * 1.35;
+      ctx.beginPath();
+      ctx.moveTo(originX, originY);
+      ctx.lineTo(originX + Math.cos(a0) * radius, originY - Math.sin(a0) * radius);
+      ctx.lineTo(originX + Math.cos(a1) * radius, originY - Math.sin(a1) * radius);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.038)";
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2. Colorful Dynamic Radial Glow behind Multiplier
+    const pal = getArenaGlowPalette();
+    const glow = ctx.createRadialGradient(w * 0.5, h * 0.48, 8, w * 0.5, h * 0.48, Math.max(w, h) * 0.54);
+    glow.addColorStop(0, pal.c0);
+    glow.addColorStop(0.55, pal.c1);
     glow.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, h);
 
-    // 2. Continuous rotating sunburst fan rays
-    ctx.save();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.035)";
-    ctx.lineWidth = 1.5;
-    const scrollAngle = (sec * 0.8) % (Math.PI / 18);
-    for (let i = -1; i < 20; i++) {
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      const angle = (i / 18) * (Math.PI / 2) + scrollAngle;
-      ctx.lineTo(Math.cos(angle) * w * 1.5, h - Math.sin(angle) * h * 1.5);
-      ctx.stroke();
-    }
-    ctx.restore();
+    // 3. Subtle Axis Guide Lines + Left Blue Dots + Scrolling Bottom White Dots
+    const axisLeftX = 22;
+    const axisBotY = h - 18;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(axisLeftX, 8);
+    ctx.lineTo(axisLeftX, axisBotY);
+    ctx.lineTo(w - 8, axisBotY);
+    ctx.stroke();
 
-    // 3. Left Vertical Axis (Blue Dots)
-    ctx.fillStyle = "#38bdf8";
-    for (let y = 16; y < h - 16; y += 18) {
+    ctx.fillStyle = "#0ea5e9";
+    for (let y = 14; y < axisBotY - 6; y += 16) {
       ctx.beginPath();
-      ctx.arc(10, y, 1.8, 0, Math.PI * 2);
+      ctx.arc(11, y, 2.0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 4. Moving Horizontal White Dots
-    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-    const dotSpacing = 22;
-    const offset = (sec * 24) % dotSpacing;
-    for (let x = 25 - offset; x < w - 10; x += dotSpacing) {
-      if (x >= 20) {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
+    const dotSpacing = 24;
+    const offset = gameState === "FLYING" ? (sec * 28) % dotSpacing : 0;
+    for (let x = 32 - offset; x < w - 10; x += dotSpacing) {
+      if (x >= axisLeftX + 6) {
         ctx.beginPath();
-        ctx.arc(x, h - 8, 1.8, 0, Math.PI * 2);
+        ctx.arc(x, h - 9, 2.0, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    if (gameState === "WAITING") {
+      drawPlane(56, axisBotY - 14, animSec, true);
+      return;
     }
 
     if (gameState !== "FLYING") return;
@@ -1747,10 +1921,10 @@
     const tNorm = Math.min(1, sec / enterDuration);
     const easeT = 1 - Math.pow(1 - tNorm, 3);
 
-    const startX = 14;
-    const startY = h - 14;
-    const cruiseX = w - 85;
-    const cruiseY = 60;
+    const startX = axisLeftX + 2;
+    const startY = axisBotY - 1;
+    const cruiseX = w - 82;
+    const cruiseY = 58;
 
     const floatY = Math.sin(sec * 3.5) * 6 + Math.cos(sec * 1.8) * 3;
     const floatX = Math.cos(sec * 2.2) * 4;
@@ -1758,76 +1932,155 @@
     const planeX = startX + (cruiseX - startX) * easeT + (tNorm >= 1 ? floatX : 0);
     const planeY = startY + (cruiseY - startY) * easeT + (tNorm >= 1 ? floatY : 0);
 
-    const ctrlX = startX + (planeX - startX) * 0.55;
+    const ctrlX = startX + (planeX - startX) * 0.56;
     const ctrlY = startY;
 
+    // Under-curve rich red gradient fill
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.quadraticCurveTo(ctrlX, ctrlY, planeX, planeY);
     ctx.lineTo(planeX, startY);
     ctx.closePath();
     const grad = ctx.createLinearGradient(0, planeY, 0, startY);
-    grad.addColorStop(0, "rgba(229, 9, 20, 0.45)");
-    grad.addColorStop(1, "rgba(229, 9, 20, 0.0)");
+    grad.addColorStop(0, "rgba(229, 9, 20, 0.56)");
+    grad.addColorStop(0.6, "rgba(185, 10, 22, 0.30)");
+    grad.addColorStop(1, "rgba(110, 6, 16, 0.08)");
     ctx.fillStyle = grad;
     ctx.fill();
 
+    // Glowing Crimson Trajectory Curve
+    ctx.save();
+    ctx.shadowColor = "rgba(229, 9, 20, 0.85)";
+    ctx.shadowBlur = 10;
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.quadraticCurveTo(ctrlX, ctrlY, planeX, planeY);
     ctx.strokeStyle = "#e50914";
     ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
     ctx.stroke();
+    ctx.restore();
 
-    drawPlane(planeX, planeY, sec);
+    drawPlane(planeX, planeY, sec, false);
   }
 
-  function drawPlane(x, y, sec) {
+  function drawPlane(x, y, sec, isParked) {
     ctx.save();
     ctx.translate(x, y);
-    const tilt = -0.22 + Math.sin(sec * 3.5) * 0.04;
+    const tilt = isParked ? -0.10 : (-0.22 + Math.sin(sec * 3.5) * 0.04);
     ctx.rotate(tilt);
-    ctx.scale(1.3, 1.3);
+    ctx.scale(1.18, 1.18);
 
+    // Tail fin (curved swept vertical stabilizer)
+    ctx.fillStyle = "#c90812";
+    ctx.strokeStyle = "#190204";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-22, 2);
+    ctx.lineTo(-27, -9);
+    ctx.quadraticCurveTo(-22, -11, -18, -7);
+    ctx.lineTo(-14, 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Main fuselage silhouette (sleek retro Aviator X-plane)
     ctx.fillStyle = "#e50914";
     ctx.beginPath();
-    ctx.moveTo(-18, 0);
-    ctx.lineTo(12, -4);
-    ctx.lineTo(18, 0);
-    ctx.lineTo(12, 4);
-    ctx.lineTo(-18, 2);
+    ctx.moveTo(-22, 4);
+    ctx.quadraticCurveTo(-10, 8, 12, 6);
+    ctx.quadraticCurveTo(21, 5, 22, -1);
+    ctx.quadraticCurveTo(22, -7, 13, -8);
+    ctx.lineTo(-4, -7);
+    ctx.lineTo(-16, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Upper highlight stripe along fuselage nose
+    ctx.fillStyle = "#ff3b47";
+    ctx.beginPath();
+    ctx.moveTo(4, -7);
+    ctx.lineTo(15, -7);
+    ctx.quadraticCurveTo(20, -6, 20, -3);
+    ctx.lineTo(6, -4);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = "#b70710";
+    // Swept dorsal wing with trailing rib notches
+    ctx.fillStyle = "#b80610";
     ctx.beginPath();
-    ctx.moveTo(-4, -14);
-    ctx.lineTo(4, 0);
-    ctx.lineTo(-6, 0);
+    ctx.moveTo(-12, 1);
+    ctx.lineTo(-16, -13);
+    ctx.lineTo(-6, -12);
+    ctx.lineTo(5, -2);
+    ctx.lineTo(-4, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cockpit windscreen cutout
+    ctx.fillStyle = "#1f0407";
+    ctx.beginPath();
+    ctx.moveTo(-2, -7);
+    ctx.quadraticCurveTo(3, -12, 9, -7);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = "#ffffff";
+    // Lower belly skid / undercarriage bar
+    ctx.strokeStyle = "#e50914";
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.ellipse(3, -2, 4, 2, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(-18, 7);
+    ctx.quadraticCurveTo(-2, 10, 11, 7);
+    ctx.stroke();
 
-    ctx.fillStyle = "#b70710";
-    ctx.beginPath();
-    ctx.moveTo(-14, 0);
-    ctx.lineTo(-20, -8);
-    ctx.lineTo(-16, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = "#ff4444";
-    ctx.lineWidth = 2;
+    // Bold dark 'X' insignia on plane flank
     ctx.save();
-    ctx.translate(19, 0);
-    ctx.rotate(sec * 40);
+    ctx.strokeStyle = "#1a0204";
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(0, 8);
+    ctx.moveTo(8, -4.5);
+    ctx.lineTo(15, 2.5);
+    ctx.moveTo(15, -4.5);
+    ctx.lineTo(8, 2.5);
+    ctx.stroke();
+    ctx.restore();
+
+    // Nose spinner cone
+    ctx.fillStyle = "#e50914";
+    ctx.strokeStyle = "#1a0204";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(22, -4);
+    ctx.lineTo(27, -1);
+    ctx.lineTo(22, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Animated twin-blade propeller + spin motion arc
+    ctx.save();
+    ctx.translate(24, -1);
+    const bladeScale = isParked ? 0.9 : (0.55 + 0.45 * Math.abs(Math.sin(sec * 38)));
+    ctx.strokeStyle = "rgba(255, 70, 82, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 2.4, 12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = "#e50914";
+    ctx.strokeStyle = "#1a0204";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, -6.5 * bladeScale, 1.8, 6 * bladeScale, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 6.5 * bladeScale, 1.8, 6 * bladeScale, 0.08, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
     ctx.restore();
 

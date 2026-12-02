@@ -1311,6 +1311,7 @@ body, html {
   right: 14px;
   width: 44px;
   height: 44px;
+  border: none;
   border-radius: 50%;
   background: var(--emerald-gradient);
   color: #021208;
@@ -1324,10 +1325,10 @@ body, html {
 }
 .floating-20k-gift-btn {
   position: fixed;
-  bottom: calc(70px + var(--safe-bottom));
-  left: 12px;
-  width: 56px;
-  height: 56px;
+  bottom: calc(68px + var(--safe-bottom));
+  left: 10px;
+  width: 68px;
+  height: 68px;
   padding: 0;
   border: none;
   background: transparent;
@@ -1336,7 +1337,7 @@ body, html {
   justify-content: center;
   z-index: 60;
   cursor: pointer;
-  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.72));
   transition: transform 0.2s ease;
 }
 .floating-20k-gift-btn:active { transform: scale(0.92); }
@@ -2044,13 +2045,13 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     <!-- Search Input -->
     <div class="search-input-box">
       <i class="fa-solid fa-magnifying-glass" style="color:var(--text-dim);"></i>
-      <input type="text" id="gameSearchInput" placeholder="Search 14 live games &amp; 23 upcoming releases...">
+      <input type="text" id="gameSearchInput" placeholder="Search 16 live games &amp; 23 upcoming releases...">
     </div>
 
     <!-- Playable Category Filter Chips -->
     <div class="lobby-filter-bar" id="lobbyCategoryBar" role="tablist" aria-label="Game Categories">
       <button type="button" class="lobby-tab-chip active" data-cat="all" onclick="filterLobbyCategory('all', this)">
-        <i class="fa-solid fa-border-all"></i> All (14)
+        <i class="fa-solid fa-border-all"></i> All (16)
       </button>
       <button type="button" class="lobby-tab-chip" data-cat="keno" onclick="filterLobbyCategory('keno', this)">
         <i class="fa-solid fa-table-cells"></i> Keno
@@ -2072,10 +2073,10 @@ body.is-tg-app .browser-back-pill { display: none !important; }
       </button>
     </div>
 
-    <!-- All 14 Verified Live Games (3-Column Grid + Slide Toggle) -->
+    <!-- All 16 Verified Live Games (3-Column Grid + Slide Toggle) -->
     <div id="liveGamesBlock">
       <div class="section-header-title">
-        <div class="sec-left"><i class="fa-solid fa-fire"></i> <span>14 Verified Live Games</span></div>
+        <div class="sec-left"><i class="fa-solid fa-fire"></i> <span>16 Verified Live Games</span></div>
         <div class="section-header-actions">
           <button type="button" class="icon-circle-btn" onclick="scrollLiveGames(-1)" aria-label="Swipe Live Games Left"><i class="fa-solid fa-chevron-left"></i></button>
           <button type="button" class="icon-circle-btn" onclick="scrollLiveGames(1)" aria-label="Swipe Live Games Right"><i class="fa-solid fa-chevron-right"></i></button>
@@ -2085,7 +2086,7 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         </div>
       </div>
       <div class="live-games-grid" id="liveGamesContainer">
-        <!-- 14 Verified Live Game App Cards rendered dynamically via JS -->
+        <!-- 16 Verified Live Game App Cards rendered dynamically via JS -->
       </div>
     </div>
 
@@ -2108,16 +2109,6 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         <!-- 23 Coming Soon Game App Cards rendered cleanly via JS -->
       </div>
     </section>
-
-    <!-- Floating 20K Gift Promo Channel Button (bottom-left) -->
-    <button type="button" class="floating-20k-gift-btn" id="floating20kGiftBtn" onclick="openCommunityChannelLink()" aria-label="20K Users Get Promocode - Join @HuluBetOfficial">
-      <img src="/assets/aistudio/20261202_151604_9aa69e94.png" alt="20K Users Get Promocode">
-    </button>
-
-    <!-- Floating Support Icon -->
-    <div class="floating-support-btn" onclick="openSupportModal()" aria-label="24/7 Support">
-      <i class="fa-solid fa-headphones"></i>
-    </div>
   </div>
 
   <!-- ========================================================
@@ -2751,6 +2742,16 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     </div>
   </div>
 
+  <!-- Floating 20K Gift Promo Channel Button (viewport-pinned bottom-left) -->
+  <button type="button" class="floating-20k-gift-btn" id="floating20kGiftBtn" onclick="openCommunityChannelLink()" aria-label="20K Users Get Promocode - Join @HuluBetOfficial">
+    <img src="/assets/aistudio/20261202_151604_9aa69e94.png" alt="20K Users Get Promocode">
+  </button>
+
+  <!-- Floating Support Icon (viewport-pinned bottom-right) -->
+  <button type="button" class="floating-support-btn" id="floatingSupportBtn" onclick="openSupportModal()" aria-label="24/7 Support">
+    <i class="fa-solid fa-headphones"></i>
+  </button>
+
   <!-- BOTTOM DOCK NAVIGATION -->
   <nav class="bottom-dock-nav">
     <button type="button" class="dock-nav-item active" id="dockCasino" onclick="navigateToTab('casino')">
@@ -3339,6 +3340,8 @@ const GAME_ROUTES = {
   keno: { key: "keno", title: "Fast Keno", sub: "Instant 20/80 Draw", cat: "keno", minBet: "1 ETB", badge: "HOT", badgeCls: "new-corner", img: "https://i.postimg.cc/Gt3xf95Q/IMG-20260903-152505-649.jpg", path: "/Keno-fast/" },
   classickeno: { key: "classickeno", title: "Classic Keno", sub: "20/80 Keno Draw", cat: "keno", minBet: "1 ETB", badge: "LIVE", badgeCls: "live-corner", img: "https://i.postimg.cc/13BqrVhh/Screenshot-20261004-192546-Plus(1).jpg", path: "/Classic-Keno/" },
   hitcoins: { key: "hitcoins", title: "Hit Coins 2", sub: "Hold & Spin · Jackpots", cat: "slots", minBet: "5 ETB", badge: "NEW", badgeCls: "new-corner", img: "/assets/aistudio/1796154180411_24aac7f9.jpg", path: "/Hit-Coins-2/" },
+  winningclover5: { key: "winningclover5", title: "Winning Clover 5", sub: "5 Lines · Expanding Wild", cat: "slots", minBet: "2 ETB", badge: "NEW", badgeCls: "new-corner", img: "/assets/aistudio/Screenshot_20261202_161842_Plus_1__8532da8d.jpg", path: "/Winning-Clover-5/" },
+  multihotmegawin: { key: "multihotmegawin", title: "Multi Hot Megawin", sub: "5x Multiplier Reel", cat: "slots", minBet: "2 ETB", badge: "NEW", badgeCls: "new-corner", img: "/assets/aistudio/Screenshot_20261202_161842_Plus_2__c78e8324.jpg", path: "/Multi-Hot-Megawin/" },
   aviator: { key: "aviator", title: "Aviator", sub: "Crash Multiplier", cat: "crash", minBet: "1 ETB", badge: "LIVE", badgeCls: "live-corner", img: "https://i.postimg.cc/FFPyRrqk/IMG-20260903-152505-514.jpg", path: "/Aveiter/" },
   jetx: { key: "jetx", title: "Jet-X", sub: "Supersonic Crash", cat: "crash", minBet: "1 ETB", badge: "LIVE", badgeCls: "live-corner", img: "https://i.postimg.cc/xTT6xFrG/IMG-20260903-152505-617.jpg", path: "/Jet-x/" },
   slot: { key: "slot", title: "777 Slot", sub: "Multi Hot 777", cat: "slots", minBet: "1 ETB", badge: "LIVE", badgeCls: "live-corner", img: "https://i.postimg.cc/59kzJPYp/IMG-20260903-152953-851.jpg", path: "/Slot-777-/" },
@@ -3528,6 +3531,11 @@ function navigateToTab(t, swipeDir = '') {
   if (navMap[t]) document.getElementById(navMap[t])?.classList.add('active');
 
   syncBackButton(t);
+  const giftBtn = document.getElementById('floating20kGiftBtn');
+  const supportBtn = document.getElementById('floatingSupportBtn');
+  if (giftBtn) giftBtn.style.display = t === 'casino' ? 'inline-flex' : 'none';
+  if (supportBtn) supportBtn.style.display = ['casino', 'sports', 'bets', 'profile', 'wallet'].includes(t) ? 'flex' : 'none';
+
   if (t === 'sports' && prevTab !== 'sports') loadSportsMatches(currentSportFilter);
   if (t === 'bets') {
     if (currentBetsSubTab === 'tickets') loadMySportsBets();
@@ -5038,7 +5046,7 @@ function maybeShowFirstOpenCards() {
   if (startupModalCheckedThisLoad) return;
   startupModalCheckedThisLoad = true;
   if (currentLoadedGame || !window.HuluStartupModals) return;
-  const res = window.HuluStartupModals.nextMiniAppPopup(window.localStorage, 3);
+  const res = window.HuluStartupModals.nextMiniAppPopup(window.localStorage, 2);
   if (res.popup === 'community') {
     openModal('modalFirstOpenCards');
   } else if (res.popup === 'invite') {

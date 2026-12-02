@@ -16,12 +16,15 @@ const MODULES = [
   require('./roulette'),
   require('./mega-block'),
   require('./buffalo'),
-  require('./hit-coins')
+  require('./hit-coins'),
+  require('./winning-clover-5'),
+  require('./multi-hot-megawin')
 ];
 
 const INSTANT_GAMES = [
   'KenoFast', 'ClassicKeno', 'Slot777', 'AviaMasters', 'PlinkoX',
-  'Roulette', 'ChickenRoad2', 'RoastedChicken', 'MegaBlock', 'YoungBuffalo', 'HitCoins2'
+  'Roulette', 'ChickenRoad2', 'RoastedChicken', 'MegaBlock', 'YoungBuffalo', 'HitCoins2',
+  'WinningClover5', 'MultiHotMegawin'
 ];
 const CRASH_GAMES = ['Aviator', 'JetX'];
 
@@ -37,6 +40,8 @@ function mountAllGames(app, ctx, rootDir) {
     });
     app.use('/api/games/' + mod.slug, mod.router);
   }
+  const multiHotMod = byName.get('MultiHotMegawin');
+  if (multiHotMod) app.use('/api/games/multi-hot', multiHotMod.router);
 
   // Registry metadata endpoint
   app.get('/api/games', (_req, res) => {
