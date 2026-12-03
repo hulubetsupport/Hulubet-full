@@ -41,6 +41,7 @@ const { evaluateVipStatus, claimUnlockedVipRewards } = require('./lib/vip-engine
 const { CHAT_RETENTION_MS, DEFAULT_AUTO_RAIN_AMOUNT, DEFAULT_AUTO_RAIN_WINNERS, DEFAULT_RAIN_DURATION_MIN, validateRainInput, hourlyRainSlotKey, formatRainDrop } = require('./lib/chat-rain');
 const { buildFinanceSummary } = require('./lib/finance-report');
 const { resolveAndLockWithdrawalProfile } = require('./lib/withdrawal-profile');
+const { DEFAULT_CHAT_SENDER_PRESETS, sanitizeChatSenderName, sanitizeChatMessage, sanitizeChatPresets, makeAdminChatUserId } = require('./lib/chat-control');
 
 const ENV = process.env;
 const HAS_DB = Boolean(ENV.DATABASE_URL);
@@ -105,10 +106,12 @@ const CONFIG = {
   KENO_RTP: 0.70,   // Keno return-to-player (0.20 - 1.00)
   KENO_LIMITER_ENABLED: true,
   WITHDRAWALS_ENABLED: true,
+  CHAT_ENABLED: true,
   BUFFALO_RTP: 0.70, // Young Buffalo return-to-player
   MIN_BET: 1, MAX_BET: 1000, MAX_PAYOUT: 20000, SAFETY_BUFFER: 50000, MAX_CRASH: 100,
   DAILY_WTH_LIMIT: 100000, MAX_PENDING_WTH: 2, REVIEW_AMOUNT: 10000, DEP_EXPIRE_HOURS: 24
 };
+let chatSenderPresets = DEFAULT_CHAT_SENDER_PRESETS.slice();
 const kenoLimiter = createKenoRtpLimiter({ enabled: CONFIG.KENO_LIMITER_ENABLED, targetRtp: CONFIG.KENO_RTP });
 const depositMissingRefGuard = createMissingRefGuard({ maxAttempts: 3, blockMs: 5 * 60 * 1000 });
 const _cbPct = parseFloat(ENV.CASHBACK_PERCENT);
@@ -488,6 +491,8 @@ async function loadSettings() {
       if (key === 'max_wth') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 50 && v <= 1000000) CONFIG.MAX_WTH = v; }
       if (key === 'daily_wth_limit') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 50 && v <= 5000000) CONFIG.DAILY_WTH_LIMIT = v; }
       if (key === 'withdrawals_enabled') CONFIG.WITHDRAWALS_ENABLED = !['0', 'false', 'off', 'no'].includes(String(value || '').toLowerCase());
+      if (key === 'chat_enabled') CONFIG.CHAT_ENABLED = !['0', 'false', 'off', 'no'].includes(String(value || '').toLowerCase());
+      if (key === 'chat_sender_names' && typeof value === 'string' && value.trim()) chatSenderPresets = sanitizeChatPresets(value);
       if (key === 'agent_pin_hash' && typeof value === 'string' && value.includes(':')) agentPinHash = value;
       if (key === 'owner_expense_pin_hash' && typeof value === 'string' && value.includes(':')) ownerExpensePinHash = value;
       if (key === 'cashback_percent') { const v = parseFloat(value); if (Number.isFinite(v) && v >= 1 && v <= 50) CASHBACK.percent = v; }
@@ -703,6 +708,7 @@ app.get('/api/public/config', h(async (_q, res) => {
     maxWth: CONFIG.MAX_WTH,
     dailyWthLimit: CONFIG.DAILY_WTH_LIMIT,
     withdrawalsEnabled: CONFIG.WITHDRAWALS_ENABLED,
+    chatEnabled: Boolean(CONFIG.CHAT_ENABLED),
     botUsername: ENV.BOT_USERNAME || 'Hulubetethbot',
     paymentAccounts: accs.list,
     primaryAccounts: {
@@ -1076,12 +1082,14 @@ app.get('/api/chat/messages', limit('chatread', 120, 60e3), h(async (req, res) =
   if (!chatBuffer.isHydrated()) await hydrateChatBuffer();
   const viewerId = getOptionalViewerId(req);
   const activeRains = await loadActiveRainDrops(viewerId);
-  res.json({ success: true, messages: chatBuffer.list(), activeRains });
+  res.json({ success: true, chatEnabled: Boolean(CONFIG.CHAT_ENABLED), messages: chatBuffer.list(), activeRains });
 }));
 
 app.post('/api/chat/send', userAuth, limit('chat', 15, 60e3), h(async (req, res) => {
-  const clean = String(req.body?.message || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 200);
-  if (!clean) throw new Biz('Enter a message');
+  if (!CONFIG.CHAT_ENABLED) throw new Biz('Live Community Chat is currently closed by Admin.', 403);
+  const msgCheck = sanitizeChatMessage(req.body?.message);
+  if (!msgCheck.ok) throw new Biz(msgCheck.error);
+  const clean = msgCheck.value;
   const uname = req.tg.name || (req.tg.username ? '@' + req.tg.username : mask(req.tg.id));
   const r = await pool.query(
     `INSERT INTO chat_messages (user_id,username,message) VALUES ($1,$2,$3) RETURNING id,user_id,username,message,created_at`,
@@ -1195,6 +1203,81 @@ app.post('/api/admin/chat/rain', admin, h(async (req, res) => {
     rain,
     message: `Rain Promo launched in Live Chat! ${rain.amountPerWinner} ETB for first ${rain.maxWinners} players.`
   });
+}));
+
+app.get('/api/admin/chat/messages', admin, h(async (_req, res) => {
+  if (!chatBuffer.isHydrated()) await hydrateChatBuffer();
+  res.json({
+    success: true,
+    chatEnabled: Boolean(CONFIG.CHAT_ENABLED),
+    messages: chatBuffer.list(),
+    presets: chatSenderPresets
+  });
+}));
+
+app.post('/api/admin/chat/toggle', admin, h(async (req, res) => {
+  const hasExplicit = req.body?.enabled !== undefined;
+  const next = hasExplicit
+    ? (req.body.enabled === true || req.body.enabled === 'true' || req.body.enabled === 1 || req.body.enabled === '1')
+    : !CONFIG.CHAT_ENABLED;
+  CONFIG.CHAT_ENABLED = Boolean(next);
+  await pool.query(
+    `INSERT INTO system_settings (key,value) VALUES ('chat_enabled',$1) ON CONFLICT (key) DO UPDATE SET value=$1`,
+    [CONFIG.CHAT_ENABLED ? '1' : '0']
+  );
+  cacheInvalidate('admin:dashboard');
+  io.emit('chat:status', { chatEnabled: Boolean(CONFIG.CHAT_ENABLED) });
+  alog(req, 'chat-toggle', CONFIG.CHAT_ENABLED ? 'OPEN' : 'CLOSED');
+  res.json({
+    success: true,
+    chatEnabled: Boolean(CONFIG.CHAT_ENABLED),
+    message: CONFIG.CHAT_ENABLED ? 'Live Chat is now OPEN' : 'Live Chat is now CLOSED'
+  });
+}));
+
+app.post('/api/admin/chat/send', admin, h(async (req, res) => {
+  const nameCheck = sanitizeChatSenderName(req.body?.senderName || chatSenderPresets[0] || 'HuluBet Official');
+  if (!nameCheck.ok) throw new Biz(nameCheck.error);
+  const msgCheck = sanitizeChatMessage(req.body?.message);
+  if (!msgCheck.ok) throw new Biz(msgCheck.error);
+  const senderName = nameCheck.value;
+  const clean = msgCheck.value;
+  const senderId = makeAdminChatUserId(senderName);
+  const r = await pool.query(
+    `INSERT INTO chat_messages (user_id,username,message) VALUES ($1,$2,$3) RETURNING id,user_id,username,message,created_at`,
+    [senderId, senderName, clean]
+  );
+  const row = r.rows[0] || { id: Date.now(), user_id: senderId, username: senderName, message: clean, created_at: new Date() };
+  const msgObj = {
+    id: row.id,
+    userId: row.user_id,
+    username: row.username,
+    message: row.message,
+    createdAt: row.created_at
+  };
+  chatBuffer.push(msgObj);
+  io.emit('chat:msg', msgObj);
+  alog(req, 'admin-chat', `[${senderName}] ${clean.slice(0, 60)}`);
+  res.json({ success: true, msg: msgObj, message: `Sent as ${senderName}` });
+}));
+
+app.post('/api/admin/chat/presets', admin, h(async (req, res) => {
+  const next = sanitizeChatPresets(req.body?.presets);
+  chatSenderPresets = next;
+  await pool.query(
+    `INSERT INTO system_settings (key,value) VALUES ('chat_sender_names',$1) ON CONFLICT (key) DO UPDATE SET value=$1`,
+    [JSON.stringify(next)]
+  );
+  alog(req, 'chat-presets', next.join(', ').slice(0, 120));
+  res.json({ success: true, presets: next, message: `Saved ${next.length} chat names` });
+}));
+
+app.post('/api/admin/chat/clear', admin, h(async (req, res) => {
+  await pool.query(`DELETE FROM chat_messages`);
+  chatBuffer.clear();
+  io.emit('chat:cleared', { at: new Date().toISOString() });
+  alog(req, 'chat-clear', 'cleared live chat history');
+  res.json({ success: true, message: 'Live Chat history cleared' });
 }));
 
 const INSTANT_FEED_GAMES = ['ClassicKeno', 'KenoFast', 'Slot777', 'Buffalo', 'HitCoins2', 'WinningClover5', 'MultiHotMegawin'];
@@ -2126,7 +2209,8 @@ const dashboard = h(async (req, res) => {
         minWd: CONFIG.MIN_WTH,
         maxWd: CONFIG.MAX_WTH,
         dailyWdLimit: CONFIG.DAILY_WTH_LIMIT,
-        withdrawalsEnabled: Boolean(CONFIG.WITHDRAWALS_ENABLED)
+        withdrawalsEnabled: Boolean(CONFIG.WITHDRAWALS_ENABLED),
+        chatEnabled: Boolean(CONFIG.CHAT_ENABLED)
       },
       system: {
         databaseConnected: HAS_DB,
@@ -3071,7 +3155,7 @@ app.post('/api/admin/update-settings', admin, h(async (req, res) => {
   const {
     targetRtp, agentCommission, kenoRtp, kenoLimiterEnabled, buffaloRtp,
     welcomeBonus, referralBonus, cashbackPercent, firstDepBonusPct, firstDepBonusMin, wagerReqMult,
-    minWd, maxWd, dailyWdLimit, withdrawalsEnabled
+    minWd, maxWd, dailyWdLimit, withdrawalsEnabled, chatEnabled
   } = req.body;
   if (kenoRtp !== undefined) {
     const v = normalizeKenoRtp(kenoRtp); if (v === null) throw new Biz('Keno RTP must be between 20% and 100%');
@@ -3138,8 +3222,13 @@ app.post('/api/admin/update-settings', admin, h(async (req, res) => {
     const wdOn = withdrawalsEnabled === true || withdrawalsEnabled === 'true' || withdrawalsEnabled === 1 || withdrawalsEnabled === '1';
     CONFIG.WITHDRAWALS_ENABLED = wdOn; await saveKey('withdrawals_enabled', wdOn ? '1' : '0');
   }
+  if (chatEnabled !== undefined) {
+    const chOn = chatEnabled === true || chatEnabled === 'true' || chatEnabled === 1 || chatEnabled === '1';
+    CONFIG.CHAT_ENABLED = chOn; await saveKey('chat_enabled', chOn ? '1' : '0');
+    io.emit('chat:status', { chatEnabled: chOn });
+  }
   cacheInvalidate('admin:dashboard');
-  alog(req, 'update-settings', JSON.stringify({ targetRtp, kenoRtp, kenoLimiterEnabled, buffaloRtp, agentCommission, minWd, maxWd, dailyWdLimit, withdrawalsEnabled }));
+  alog(req, 'update-settings', JSON.stringify({ targetRtp, kenoRtp, kenoLimiterEnabled, buffaloRtp, agentCommission, minWd, maxWd, dailyWdLimit, withdrawalsEnabled, chatEnabled }));
   res.json({ success: true, message: 'Settings saved & applied immediately' });
 }));
 app.post('/api/admin/keno-limiter/reset', admin, h(async (req, res) => {

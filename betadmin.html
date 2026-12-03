@@ -288,6 +288,8 @@ let LOGIN_MODE = (pathLow.includes('/agent') || urlMode === 'agent') ? 'agent' :
 
 let PIN = '', ACTOR = 'Admin', ROLE = 'admin';
 let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null, RAINS = [];
+let CHAT_MSGS = [], CHAT_PRESETS = ['HuluBet Official', 'VIP Host', 'Support', 'Abebe B.', 'Dawit K.'];
+let chatSenderName = 'HuluBet Official', chatMsgDraft = '';
 let page = 'Overview', prev = { d: 0, w: 0 };
 let adminRange = 'all', userListQ = '', selectedBetUser = 'ALL', betListQ = '';
 let wdFilterQ = '', wdFilterMethod = 'ALL', wdStatusFilter = 'ALL', wdSortBy = 'pending_first';
@@ -455,6 +457,27 @@ async function loadRains(silent) {
   if (d && d.success) {
     RAINS = Array.isArray(d.rains) ? d.rains : [];
     if (!modalOpen() && page === 'Promo') R();
+  } else if (!silent && d?.message) {
+    toast(d.message, true);
+  }
+  return d;
+}
+async function loadAdminChat(silent) {
+  if (ROLE !== 'admin') return null;
+  const d = await call('/api/admin/chat/messages');
+  if (d && d.success) {
+    CHAT_MSGS = Array.isArray(d.messages) ? d.messages : [];
+    if (Array.isArray(d.presets) && d.presets.length) {
+      CHAT_PRESETS = d.presets;
+      if (!chatSenderName) chatSenderName = CHAT_PRESETS[0];
+    }
+    if (D && D.settings && d.chatEnabled !== undefined) {
+      D.settings.chatEnabled = Boolean(d.chatEnabled);
+    }
+    const activeId = document.activeElement?.id;
+    if (!modalOpen() && page === 'Settings' && activeId !== 'admChatName' && activeId !== 'admChatMsg') {
+      R();
+    }
   } else if (!silent && d?.message) {
     toast(d.message, true);
   }
@@ -692,20 +715,79 @@ const ACT = {
     const fdp = parseFloat($('#s_fdp').value), fdm = parseFloat($('#s_fdm').value), wrx = parseFloat($('#s_wrx').value);
     const minWd = parseFloat($('#s_minwd').value), maxWd = parseFloat($('#s_maxwd').value), dailyWdLimit = parseFloat($('#s_daywd').value);
     const withdrawalsEnabled = $('#s_wden')?.value !== 'OFF';
+    const chatEnabled = $('#s_chaten')?.value !== 'OFF';
     if (!(rtp >= 50 && rtp <= 99) || !(krtp >= 20 && krtp <= 100) || !(brtp >= 50 && brtp <= 99) || !(com >= 0 && com <= 20)) return toast('RTP 50-99, Keno RTP 20-100, Buffalo 50-99, Commission 0-20', true);
     if (!(wb >= 0 && wb <= 500) || !(rb >= 0 && rb <= 1000) || !(cb >= 1 && cb <= 50)) return toast('Welcome 0-500, Referral 0-1000, Cashback 1-50%', true);
     if (!(fdp >= 0 && fdp <= 200) || !(fdm >= 50 && fdm <= 50000) || !(wrx >= 1 && wrx <= 100)) return toast('1st Dep Bonus 0-200%, Min 50+, Wager 1-100x', true);
     if (!(minWd >= 10 && minWd <= 50000) || !(maxWd >= minWd && maxWd <= 1000000) || !(dailyWdLimit >= maxWd && dailyWdLimit <= 5000000)) {
       return toast('Check Withdrawal Limits: Min >= 10, Max >= Min, Daily >= Max', true);
     }
-    sure('Save settings?', `RTP ${rtp}%, Keno ${krtp}% (Limiter ${klen ? 'ON' : 'OFF'}), Buffalo ${brtp}%, WD ${withdrawalsEnabled ? `${minWd}-${maxWd} ETB (Daily ${dailyWdLimit})` : 'PAUSED'}.`,
+    sure('Save settings?', `RTP ${rtp}%, Keno ${krtp}% (Limiter ${klen ? 'ON' : 'OFF'}), Buffalo ${brtp}%, Chat ${chatEnabled ? 'OPEN' : 'CLOSED'}, WD ${withdrawalsEnabled ? `${minWd}-${maxWd} ETB (Daily ${dailyWdLimit})` : 'PAUSED'}.`,
       () => act('/api/admin/update-settings', {
         targetRtp: rtp / 100, kenoRtp: krtp / 100, kenoLimiterEnabled: klen, buffaloRtp: brtp / 100,
         agentCommission: com / 100, welcomeBonus: wb, referralBonus: rb, cashbackPercent: cb,
         firstDepBonusPct: fdp, firstDepBonusMin: fdm, wagerReqMult: wrx,
-        minWd, maxWd, dailyWdLimit, withdrawalsEnabled
+        minWd, maxWd, dailyWdLimit, withdrawalsEnabled, chatEnabled
       }));
   },
+  chatToggle: async () => {
+    const next = D?.settings?.chatEnabled === false;
+    const r = await act('/api/admin/chat/toggle', { enabled: next });
+    if (r?.success && D?.settings) {
+      D.settings.chatEnabled = Boolean(r.chatEnabled);
+      R();
+    }
+  },
+  chatRefresh: () => loadAdminChat(),
+  chatPickName: d => {
+    if (!d?.name) return;
+    chatSenderName = String(d.name);
+    R();
+    setTimeout(() => $('#admChatMsg')?.focus(), 20);
+  },
+  chatAddPreset: async () => {
+    const inp = $('#admChatName');
+    const nm = String(inp?.value || chatSenderName || '').replace(/[<>]/g, '').trim();
+    if (nm.length < 2) return toast('Enter a sender name (min 2 chars)', true);
+    const merged = [nm, ...CHAT_PRESETS.filter(x => x.toLowerCase() !== nm.toLowerCase())].slice(0, 15);
+    const r = await call('/api/admin/chat/presets', 'POST', { presets: merged });
+    if (!r?.success) return toast(r?.message || 'Could not save chat name', true);
+    CHAT_PRESETS = Array.isArray(r.presets) ? r.presets : merged;
+    chatSenderName = nm;
+    toast(`Saved "${nm}" to chat names`);
+    R();
+  },
+  chatDelPreset: async d => {
+    const nm = String(d?.name || '');
+    if (CHAT_PRESETS.length <= 1) return toast('Keep at least 1 saved chat name', true);
+    const next = CHAT_PRESETS.filter(x => x !== nm);
+    const r = await call('/api/admin/chat/presets', 'POST', { presets: next });
+    if (!r?.success) return toast(r?.message || 'Could not remove chat name', true);
+    CHAT_PRESETS = Array.isArray(r.presets) ? r.presets : next;
+    if (chatSenderName === nm) chatSenderName = CHAT_PRESETS[0] || 'HuluBet Official';
+    R();
+  },
+  chatSend: async () => {
+    const nameEl = $('#admChatName');
+    const msgEl = $('#admChatMsg');
+    const senderName = String(nameEl?.value || chatSenderName || '').trim();
+    const message = String(msgEl?.value || chatMsgDraft || '').trim();
+    if (senderName.length < 2) return toast('Enter or pick a chat sender name (min 2 chars)', true);
+    if (!message) return toast('Write a message to send in Live Chat', true);
+    chatSenderName = senderName;
+    const r = await call('/api/admin/chat/send', 'POST', { senderName, message });
+    if (!r?.success) return toast(r?.message || 'Failed to send chat message', true);
+    chatMsgDraft = '';
+    if (msgEl) msgEl.value = '';
+    toast(r.message || `Sent as ${senderName}`);
+    await loadAdminChat(true);
+    R();
+    setTimeout(() => $('#admChatMsg')?.focus(), 20);
+  },
+  chatClear: () => sure('Clear all Live Chat messages?', 'Removes all visible chat messages for players right now.', async () => {
+    const r = await act('/api/admin/chat/clear', {});
+    if (r?.success) { CHAT_MSGS = []; R(); }
+  }),
   resetKenoStats: () => sure('Reset Keno RTP Tracking Window?', 'Resets the live KenoFast + ClassicKeno wagered/payout counter to 0 from now onward.', () => act('/api/admin/keno-limiter/reset', {})),
   setAgentPin: () => ask('Set Withdrawal Agent PIN', [
     { k: 'pin', label: 'New Withdrawal Agent PIN (4+ chars, must differ from Master PIN)', type: 'password' },
@@ -1765,8 +1847,22 @@ const V = {
     const s = D.settings, sys = D.system || {}, ks = D.kenoStats;
     const kEnabled = s.kenoLimiterEnabled !== false;
     const wdEnabled = s.withdrawalsEnabled !== false;
+    const chEnabled = s.chatEnabled !== false;
+    const chatNameChips = (CHAT_PRESETS || []).map(nm => {
+      const isCur = nm.toLowerCase() === String(chatSenderName || '').trim().toLowerCase();
+      return `<span style="display:inline-flex;align-items:center;gap:4px;background:${isCur ? 'rgba(16,185,129,.18)' : 'var(--bg2)'};border:1px solid ${isCur ? 'var(--ac)' : 'var(--bd2)'};border-radius:9px;padding:4px 8px;">
+        <button type="button" data-act="chatPickName" data-name="${esc(nm)}" style="border:0;background:none;color:${isCur ? 'var(--ac)' : 'var(--tx)'};font-size:12px;font-weight:700;cursor:pointer;padding:0;">${esc(nm)}</button>
+        ${CHAT_PRESETS.length > 1 ? `<button type="button" data-act="chatDelPreset" data-name="${esc(nm)}" title="Remove name" style="border:0;background:none;color:var(--mu);font-size:12px;cursor:pointer;padding:0 2px;line-height:1;">×</button>` : ''}
+      </span>`;
+    }).join('');
+    const chatFeedHtml = CHAT_MSGS.length
+      ? CHAT_MSGS.slice(-25).map(m => `<div style="padding:6px 8px;border-bottom:1px solid var(--bd);font-size:12.5px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+          <span><b style="color:${String(m.userId || '').startsWith('adm_') ? 'var(--ac)' : 'var(--am)'}">${esc(m.username || 'Player')}:</b> ${esc(m.message || '')}</span>
+          <span class="k" style="white-space:nowrap;font-size:11px">${m.createdAt ? ago(m.createdAt) : 'now'}</span>
+        </div>`).join('')
+      : `<p class="k" style="margin:10px;text-align:center;">No live messages in the last 10 minutes.</p>`;
     return `<div class="g2cols">
-      <div class="c"><h2>RTP, Keno Limiter &amp; Withdrawal Limits</h2>
+      <div class="c"><h2>RTP, Keno Limiter, Chat &amp; Withdrawal Limits</h2>
         <label class="k">Target RTP % (Crash, Slots, Plinko, Roulette, Chicken — 50–99%)</label><input id="s_rtp" type="number" step="0.5" value="${s.targetRtp}">
         <label class="k">Keno RTP % (Fast Keno &amp; Classic Keno — 20–100%)</label><input id="s_krtp" type="number" min="20" max="100" step="1" value="${s.kenoRtp ?? 70}">
         <label class="k">Keno Live RTP Limiter Switch</label>
@@ -1777,6 +1873,11 @@ const V = {
         ${ks ? `<div class="li"><span>Live Keno: <b>${ks.combined?.rtpPct ?? 0}%</b> (FK ${ks.games?.KenoFast?.rtpPct ?? 0}% · CK ${ks.games?.ClassicKeno?.rtpPct ?? 0}%) · ${etb(ks.combined?.paid || 0)} / ${etb(ks.combined?.wagered || 0)}</span>${btn('Reset Window', 'resetKenoStats', {}, 'm')}</div>` : ''}
         <label class="k">Young Buffalo RTP % (50–99%)</label><input id="s_brtp" type="number" step="0.5" value="${s.buffaloRtp ?? 70}">
         <hr style="border:0;border-top:1px solid var(--ln);margin:12px 0">
+        <label class="k">Live Community Chat Switch (Open / Close Player Chat)</label>
+        <select id="s_chaten">
+          <option value="ON" ${chEnabled ? 'selected' : ''}>ON — Live Chat Open (Players Can Write)</option>
+          <option value="OFF" ${!chEnabled ? 'selected' : ''}>OFF — Live Chat Closed (Paused by Admin)</option>
+        </select>
         <label class="k">Withdrawals Availability (Low-Cash Pause Switch)</label>
         <select id="s_wden">
           <option value="ON" ${wdEnabled ? 'selected' : ''}>ON — Allow Player Withdrawals</option>
@@ -1796,6 +1897,32 @@ const V = {
         ${btn('Save Settings', 'saveSet', {}, 'g2')}
       </div>
       <div>
+        <div class="c">
+          <div class="toolbar">
+            <div>
+              <h2 style="margin:0">💬 Live Chat Control &amp; Name Switcher</h2>
+              <p class="k" style="margin:2px 0 0">Open/close player chat, switch sender names &amp; send live messages.</p>
+            </div>
+            <div class="row">
+              ${badge(chEnabled ? 'OPEN (Live)' : 'CLOSED (Paused)', chEnabled ? 'ok' : 'no')}
+              ${btn(chEnabled ? 'Close Chat' : 'Open Chat', 'chatToggle', {}, chEnabled ? 'r' : 'g2')}
+              ${btn('⟳', 'chatRefresh', {}, 'm')}
+              ${btn('Clear', 'chatClear', {}, 'm')}
+            </div>
+          </div>
+          <label class="k">Switch Sender Name (Quick Presets)</label>
+          <div class="row" style="margin:5px 0 9px;gap:6px;">${chatNameChips}</div>
+          <div class="row" style="flex-wrap:nowrap;align-items:center;">
+            <input id="admChatName" maxlength="48" value="${esc(chatSenderName)}" oninput="chatSenderName=this.value;const l=$('#admChatAsLbl');if(l)l.textContent=this.value.trim()||'HuluBet Official';" placeholder="Sender display name (e.g. HuluBet Official)" style="margin:0;flex:1;">
+            ${btn('+ Save Name', 'chatAddPreset', {}, 'm')}
+          </div>
+          <label class="k" style="margin-top:8px;display:block">Write Message to Live Chat (Sending as <b id="admChatAsLbl">${esc(chatSenderName || 'HuluBet Official')}</b>)</label>
+          <div class="row" style="flex-wrap:nowrap;align-items:center;">
+            <input id="admChatMsg" maxlength="200" value="${esc(chatMsgDraft)}" oninput="chatMsgDraft=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();ACT.chatSend()}" placeholder="Write message to Live Community Chat..." style="margin:0;flex:1;">
+            ${btn('Send', 'chatSend', {}, 'g2')}
+          </div>
+          <div class="scroll-box" style="max-height:210px;margin-top:10px;background:var(--bg);">${chatFeedHtml}</div>
+        </div>
         <div class="c"><h2>💸 Withdrawal Agent Access</h2>
           <p class="k">Withdrawal Agents sign in to handle <b>pending withdrawals only</b> (Mark Paid / Reject &amp; Refund). They cannot see vault profits, players, deposits, or settings.</p>
           <div class="li"><span>Agent PIN Status</span>${badge(sys.agentPinConfigured ? (sys.agentPinEnvManaged ? 'Active (Env Var)' : 'Active (Custom DB Hash)') : 'Not Configured', sys.agentPinConfigured ? 'ok' : 'wa')}</div>
@@ -1901,6 +2028,7 @@ async function go(p) {
   if (p === 'Sports') { const d = await call('/api/admin/sports'); SM = d.success ? d.matches : []; R(); }
   if (p === 'Accounts & SMS') { await loadFinance(); }
   if (p === 'Promo') { await loadRains(); }
+  if (p === 'Settings') { await loadAdminChat(); }
   if (p === '12h Audit') {
     const [r12, botRes] = await Promise.all([
       call('/api/admin/reports-12h'),
@@ -1918,6 +2046,7 @@ setInterval(() => {
   if (['Overview', 'Deposits', 'Withdrawals', 'Bets'].includes(page)) load(true);
   if (page === 'Accounts & SMS') loadFinance(true);
   if (page === 'Promo') loadRains(true);
+  if (page === 'Settings') loadAdminChat(true);
   if (page === 'Sports') call('/api/admin/sports').then(d => { if (d.success) { SM = d.matches; R(); } });
 }, 15000);
 </script>

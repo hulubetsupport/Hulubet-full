@@ -1461,6 +1461,11 @@ function createMockPool() {
       return { rows, rowCount: rows.length };
     }
     if (low.startsWith('delete from chat_messages')) {
+      if (!low.includes('where')) {
+        const deleted = db.chat_messages.length;
+        db.chat_messages = [];
+        return { rows: [], rowCount: deleted };
+      }
       const cutoff = Date.now() - 600000;
       db.chat_messages = db.chat_messages.filter(m => new Date(m.created_at).getTime() >= cutoff);
       if (db.chat_messages.length > 120) db.chat_messages = db.chat_messages.slice(-120);
