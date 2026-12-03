@@ -10,6 +10,8 @@ function createMockPool() {
     balance_audit_logs: [],
     admin_actions: [],
     chat_messages: [],
+    chat_rain_drops: [],
+    chat_rain_claims: [],
     system_settings: new Map(),
     promo_codes: new Map([
       ['HULU50', { code: 'HULU50', bonus_amount: 50, max_uses: 100, times_used: 0, is_active: true }]
@@ -59,6 +61,8 @@ function createMockPool() {
       db.balance_audit_logs = [];
       db.admin_actions = [];
       db.chat_messages = [];
+      db.chat_rain_drops = [];
+      db.chat_rain_claims = [];
       db.promo_redemptions = [];
       db.cbe_transactions = [];
       db.telebirr_transactions = [];
@@ -182,6 +186,7 @@ function createMockPool() {
         last_cashback_at: null,
         last_spin_at: null,
         cashback_settled_loss: 0,
+        vip_claimed_tiers: '',
         last_active_at: new Date(),
         role: 'player',
         status: 'active',
@@ -364,6 +369,15 @@ function createMockPool() {
       u.wager_requirement_left += Number(params[1]);
       u.cashback_settled_loss = Number(params[2]);
       u.last_cashback_at = new Date();
+      return { rows: [], rowCount: 1 };
+    }
+    if (low.startsWith('update users set balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3,vip_claimed_tiers=$4')) {
+      const u = db.users.get(String(params[4]));
+      if (!u) return { rows: [], rowCount: 0 };
+      u.balance = Number(params[0]);
+      u.bonus_balance = Number(u.bonus_balance || 0) + Number(params[1]);
+      u.wager_requirement_left = Number(u.wager_requirement_left || 0) + Number(params[2]);
+      u.vip_claimed_tiers = String(params[3] || '');
       return { rows: [], rowCount: 1 };
     }
     if (low.startsWith('update users set balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3') || low.startsWith('update users set balance=$1,bonus_balance=coalesce(bonus_balance,0)+$2,wager_requirement_left=coalesce(wager_requirement_left,0)+$3')) {
@@ -571,8 +585,16 @@ function createMockPool() {
         .slice(0, 24);
       return { rows, rowCount: rows.length };
     }
-    if (low.startsWith("select username,game_name,payout,multiplier from universal_bets")) {
-      const rows = db.universal_bets.filter(b => b.status === 'WON' && b.payout >= 100).slice(0, 15);
+    if (low.startsWith("select user_id,username,game_name,payout,multiplier,created_at from universal_bets") ||
+        low.startsWith("select username,game_name,payout,multiplier from universal_bets")) {
+      const cutoff = Date.now() - 24 * 3600e3;
+      const gameFilter = params && params[0] ? String(params[0]) : null;
+      const rows = db.universal_bets.filter(b =>
+        b.status === 'WON' &&
+        b.payout >= 100 &&
+        new Date(b.created_at).getTime() >= cutoff &&
+        (!gameFilter || b.game_name === gameFilter)
+      ).slice(0, 40);
       return { rows, rowCount: rows.length };
     }
     if (low.startsWith("select game_data") && low.includes("from universal_bets where game_name=$1")) {
@@ -982,6 +1004,18 @@ function createMockPool() {
       db.owner_agent_ledger.unshift(row);
       return { rows: [{ ...row }], rowCount: 1 };
     }
+    if (low.startsWith('select entry_type,coalesce(nullif(trim(agent_name)') && low.includes('from owner_agent_ledger group by')) {
+      const map = new Map();
+      for (const l of db.owner_agent_ledger) {
+        const ag = String(l.agent_name || '').trim() || 'Owner';
+        const k = `${l.entry_type}::${ag}`;
+        const cur = map.get(k) || { entry_type: l.entry_type, agent_name: ag, total: 0 };
+        cur.total += Number(l.amount || 0);
+        map.set(k, cur);
+      }
+      const rows = [...map.values()];
+      return { rows, rowCount: rows.length };
+    }
     if (low.startsWith('select * from owner_agent_ledger')) {
       return { rows: db.owner_agent_ledger.slice(0, 60), rowCount: Math.min(60, db.owner_agent_ledger.length) };
     }
@@ -1027,7 +1061,15 @@ function createMockPool() {
         t = { txn_id, user_id: String(user_id), type: 'ADJUSTMENT', method: 'Adjustment', amount: Number(amount), net_amount: Number(amount), status: 'APPROVED', remarks, processed_by, created_at: new Date(), updated_at: new Date() };
       } else if (low.includes("'bonus'")) {
         const [txn_id, user_id, amount, remarks, processed_by] = params;
-        const method = low.includes("'luckyspin'") ? 'LuckySpin' : low.includes("'firstdepositbonus'") ? 'FirstDepositBonus' : 'Cashback';
+        const method = low.includes("'luckyspin'")
+          ? 'LuckySpin'
+          : low.includes("'firstdepositbonus'")
+            ? 'FirstDepositBonus'
+            : low.includes("'vipreward'")
+              ? 'VIPReward'
+              : low.includes("'chatrain'")
+                ? 'ChatRain'
+                : 'Cashback';
         t = { txn_id, user_id: String(user_id), type: 'BONUS', method, amount: Number(amount), net_amount: Number(amount), status: 'APPROVED', remarks, processed_by, created_at: new Date(), updated_at: new Date() };
       }
       if (t) db.transactions.unshift(t);
@@ -1106,12 +1148,47 @@ function createMockPool() {
       const rows = db.transactions.filter(t => t.type === 'WITHDRAWAL' && t.status === 'PENDING').slice(0, 200);
       return { rows, rowCount: rows.length };
     }
+    if (low.startsWith("select coalesce(nullif(trim(agent_assigned),''),'owner') as agent_assigned,count(*)::int as cnt") && low.includes("type='deposit' and status='approved'")) {
+      const map = new Map();
+      for (const t of db.transactions) {
+        if (t.type !== 'DEPOSIT' || t.status !== 'APPROVED') continue;
+        const ag = String(t.agent_assigned || '').trim() || 'Owner';
+        const cur = map.get(ag) || { agent_assigned: ag, cnt: 0, total: 0 };
+        cur.cnt += 1;
+        cur.total += Number(t.amount || 0);
+        map.set(ag, cur);
+      }
+      const rows = [...map.values()];
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith("select coalesce(nullif(trim(agent_assigned),''),'') as agent_assigned,coalesce(nullif(trim(processed_by),''),'') as processed_by") && low.includes("type='withdrawal' and status='approved'")) {
+      const map = new Map();
+      for (const t of db.transactions) {
+        if (t.type !== 'WITHDRAWAL' || t.status !== 'APPROVED') continue;
+        const ag = String(t.agent_assigned || '').trim();
+        const pb = String(t.processed_by || '').trim();
+        const k = `${ag}::${pb}`;
+        const cur = map.get(k) || { agent_assigned: ag, processed_by: pb, cnt: 0, total: 0, verified_cnt: 0, verified_total: 0 };
+        cur.cnt += 1;
+        cur.total += Number(t.amount || 0);
+        if (t.payout_verified) {
+          cur.verified_cnt += 1;
+          cur.verified_total += Number(t.amount || 0);
+        }
+        map.set(k, cur);
+      }
+      const rows = [...map.values()];
+      return { rows, rowCount: rows.length };
+    }
     if (low.startsWith("select txn_id,user_id,username,method,amount,agent_assigned,target_account_name,target_account_number,bank_txn_id,created_at from transactions where type='deposit' and status='approved'")) {
       const rows = db.transactions.filter(t => t.type === 'DEPOSIT' && t.status === 'APPROVED').slice(0, 300);
       return { rows, rowCount: rows.length };
     }
     if (low.startsWith("select txn_id,user_id,username,method,amount,sender_account,agent_assigned,processed_by,payout_ref,payout_verified,status,created_at,updated_at from transactions where type='withdrawal' and status in ('pending','approved')")) {
-      const rows = db.transactions.filter(t => t.type === 'WITHDRAWAL' && ['PENDING', 'APPROVED'].includes(t.status)).slice(0, 200);
+      const onlyUnv = low.includes('payout_verified,false)=false');
+      const rows = db.transactions
+        .filter(t => t.type === 'WITHDRAWAL' && ['PENDING', 'APPROVED'].includes(t.status) && (!onlyUnv || !t.payout_verified))
+        .slice(0, onlyUnv ? 50 : 200);
       return { rows, rowCount: rows.length };
     }
     if (low.startsWith("select user_id,type,coalesce(sum(amount),0) total,count(*) cnt from transactions")) {
@@ -1359,22 +1436,81 @@ function createMockPool() {
       return { rows: [], rowCount: 1 };
     }
 
-    // ---- chat_messages ----
+    // ---- chat_messages & chat_rain ----
     if (low.startsWith('insert into chat_messages')) {
       const [user_id, username, message] = params;
       const row = { id: db.seq++, user_id: String(user_id), username, message, created_at: new Date() };
       db.chat_messages.push(row);
-      if (db.chat_messages.length > 100) db.chat_messages = db.chat_messages.slice(-100);
+      if (db.chat_messages.length > 120) db.chat_messages = db.chat_messages.slice(-120);
       return { rows: [row], rowCount: 1 };
     }
     if (low.startsWith('select id,user_id,username,message,created_at from chat_messages')) {
-      const lim = Number(params[0] || 30);
-      const rows = db.chat_messages.slice(-lim).reverse();
+      const cutoff = Date.now() - 600000;
+      const rows = db.chat_messages.filter(m => new Date(m.created_at).getTime() >= cutoff).slice(-60).reverse();
       return { rows, rowCount: rows.length };
     }
     if (low.startsWith('delete from chat_messages')) {
-      if (db.chat_messages.length > 100) db.chat_messages = db.chat_messages.slice(-100);
+      const cutoff = Date.now() - 600000;
+      db.chat_messages = db.chat_messages.filter(m => new Date(m.created_at).getTime() >= cutoff);
+      if (db.chat_messages.length > 120) db.chat_messages = db.chat_messages.slice(-120);
       return { rows: [], rowCount: 0 };
+    }
+    if (low.startsWith('insert into chat_rain_drops')) {
+      const [rain_id, amount_per_winner, max_winners, note, created_by, slot_key, expires_at] = params;
+      const row = {
+        rain_id,
+        amount_per_winner: Number(amount_per_winner),
+        max_winners: Number(max_winners),
+        claimed_count: 0,
+        note: note || '',
+        created_by: created_by || 'System',
+        slot_key: slot_key || '',
+        status: 'ACTIVE',
+        expires_at: new Date(expires_at),
+        created_at: new Date()
+      };
+      db.chat_rain_drops.unshift(row);
+      return { rows: [{ ...row }], rowCount: 1 };
+    }
+    if (low.startsWith("select rain_id,amount_per_winner,max_winners,claimed_count,note,created_by,slot_key,status,expires_at,created_at from chat_rain_drops")) {
+      const now = Date.now();
+      const rows = db.chat_rain_drops
+        .filter(d => String(d.status).toUpperCase() === 'ACTIVE' && new Date(d.expires_at).getTime() > now)
+        .slice(0, 5)
+        .map(d => ({ ...d }));
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith('select * from chat_rain_drops where rain_id=$1')) {
+      const d = db.chat_rain_drops.find(x => x.rain_id === params[0]);
+      return d ? { rows: [{ ...d }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
+    if (low.startsWith('select * from chat_rain_drops order by created_at desc')) {
+      const rows = db.chat_rain_drops.slice(0, 20).map(d => ({ ...d }));
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith('update chat_rain_drops set claimed_count=$1,status=$2 where rain_id=$3')) {
+      const d = db.chat_rain_drops.find(x => x.rain_id === params[2]);
+      if (d) { d.claimed_count = Number(params[0]); d.status = String(params[1]); }
+      return { rows: d ? [{ ...d }] : [], rowCount: d ? 1 : 0 };
+    }
+    if (low.startsWith('update chat_rain_drops set status=')) {
+      const d = db.chat_rain_drops.find(x => x.rain_id === params[0]);
+      if (d) d.status = low.includes("'expired'") ? 'EXPIRED' : 'FINISHED';
+      return { rows: [], rowCount: d ? 1 : 0 };
+    }
+    if (low.startsWith('select rain_id from chat_rain_claims where user_id=$1')) {
+      const rows = db.chat_rain_claims.filter(c => c.user_id === String(params[0])).map(c => ({ rain_id: c.rain_id }));
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith('select 1 from chat_rain_claims where rain_id=$1 and user_id=$2')) {
+      const found = db.chat_rain_claims.some(c => c.rain_id === params[0] && c.user_id === String(params[1]));
+      return found ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
+    if (low.startsWith('insert into chat_rain_claims')) {
+      const [rain_id, user_id, amount] = params;
+      if (db.chat_rain_claims.some(c => c.rain_id === rain_id && c.user_id === String(user_id))) throw dupErr();
+      db.chat_rain_claims.push({ id: db.seq++, rain_id, user_id: String(user_id), amount: Number(amount), created_at: new Date() });
+      return { rows: [], rowCount: 1 };
     }
 
     // ---- sms_agents & agent_deposits & cbe_transactions & telebirr_transactions ----

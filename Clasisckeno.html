@@ -1886,15 +1886,8 @@
 
     function renderCommunityBets() {
       ensureClassicDemoTickets(activeRoundId);
-      const realItems = latestWins.slice(0, 15).map((w, idx) => ({
-        user: String(w.user || 'A***r'),
-        picks: [(idx * 7 + 4) % 79 + 1, (idx * 13 + 15) % 79 + 1, (idx * 19 + 29) % 79 + 1],
-        amount: Math.max(2, Math.round(Number(w.win || 100) / Math.max(1, Number(w.mult || 1)))),
-        bg: ['#78350f', '#9a3412', '#1e3a8a', '#166534'][idx % 4],
-        wonText: `Won +${Number(w.win || 0).toFixed(2)} ETB`
-      }));
       const drawnSet = currentRoundDraw.length ? new Set(currentRoundDraw) : null;
-      const items = [...realItems, ...demoCommunityTickets].slice(0, 40);
+      const items = demoCommunityTickets.slice(0, 40);
 
       latestBetsList.innerHTML = items.map(item => {
         const slots = Array.from({ length: 10 }, (_, i) => {
@@ -1967,7 +1960,7 @@
       const g = getGlobalRound();
       const roundSettled = settledRoundId === g.roundId || g.cycleSec >= 79;
       if (!INIT_DATA) { renderHistory(); return; }
-      const d = await api('/api/user/history?maxAgeHours=12');
+      const d = await api('/api/user/history?maxAgeHours=24');
       if (d && d.success && Array.isArray(d.history)) {
         const rows = d.history.filter(h => h.game === 'ClassicKeno' && Array.isArray(h.picks));
         const mapped = rows.map(h => ({

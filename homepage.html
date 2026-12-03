@@ -2392,6 +2392,29 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         </div>
       </div>
 
+      <!-- VIP RANK PROGRESS CARD -->
+      <div id="profileVipCard" style="background:radial-gradient(ellipse at 18% 0%,rgba(245,180,0,0.16) 0%,rgba(168,85,247,0.08) 45%,transparent 75%),var(--bg-card);border:1px solid rgba(245,180,0,0.28);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:9px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="profVipIcon" style="font-size:20px;line-height:1;">🥉</span>
+            <div>
+              <div style="font-size:10px;color:var(--text-muted);font-weight:800;letter-spacing:0.06em;">VIP RANK STATUS</div>
+              <div style="font-family:'Outfit';font-size:15px;font-weight:900;color:#fff;" id="profVipTier">Bronze</div>
+            </div>
+          </div>
+          <span id="profVipCashback" style="background:rgba(0,240,118,0.14);border:1px solid rgba(0,240,118,0.32);color:var(--emerald-primary);font-size:10.5px;font-weight:800;padding:4px 9px;border-radius:8px;">10% Cashback</span>
+        </div>
+        <div style="height:7px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
+          <div id="profVipProgressBar" style="height:100%;width:0%;background:linear-gradient(90deg,#f59e0b,#00f076);border-radius:999px;transition:width 0.35s ease;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--text-muted);">
+          <span id="profVipProgressTxt">Wager 5,000 ETB to reach Silver (+25 ETB)</span>
+          <span class="tabular" id="profVipPctTxt" style="font-weight:800;color:#fbbf24;">0%</span>
+        </div>
+        <div id="profVipTiersRow" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:10px;font-weight:800;text-align:center;"></div>
+        <button type="button" class="btn-emerald-huge" id="btnProfClaimVip" style="display:none;min-height:40px;padding:9px 12px;font-size:12.5px;" onclick="claimVipReward()">Claim VIP Bonus</button>
+      </div>
+
       <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:16px;overflow:hidden;">
         <div style="display:flex;justify-content:space-between;align-items:center;padding:14px;min-height:52px;border-bottom:1px solid var(--border-subtle);cursor:pointer;" onclick="openWithdrawDrawer()">
           <span><i class="fa-solid fa-money-bill-transfer" style="color:var(--emerald-primary);margin-right:10px;"></i> Cashout / Withdraw</span>
@@ -2532,9 +2555,11 @@ body.is-tg-app .browser-back-pill { display: none !important; }
   </div>
 
   <div class="modal-overlay" id="modalLiveChat" onclick="closeModal('modalLiveChat')">
-    <div class="bottom-sheet-card" onclick="event.stopPropagation()" style="height:65vh;">
+    <div class="bottom-sheet-card" onclick="event.stopPropagation()" style="height:68vh;">
       <span class="sheet-close-x" onclick="closeModal('modalLiveChat')">✕</span>
-      <h3 style="font-family:'Outfit';font-size:16px;font-weight:900;margin-bottom:8px;">Live Community Chat</h3>
+      <h3 style="font-family:'Outfit';font-size:16px;font-weight:900;margin-bottom:2px;">Live Community Chat</h3>
+      <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:8px;">Messages kept 10 min · Hourly Free Bet Rain drops</div>
+      <div id="chatRainContainer" style="width:100%;display:flex;flex-direction:column;gap:6px;margin-bottom:8px;"></div>
       <div style="flex:1;width:100%;overflow-y:auto;display:flex;flex-direction:column;gap:6px;" id="chatMsgFeed">
         <div style="color:var(--text-muted);font-size:11px;text-align:center;padding:16px;">Loading live community chat...</div>
       </div>
@@ -2630,6 +2655,13 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     <div class="bottom-sheet-card" onclick="event.stopPropagation()">
       <span class="sheet-close-x" onclick="closeModal('modalPromo')">✕</span>
       <h3 style="margin-bottom:10px;font-size:17px;font-family:'Outfit';font-weight:900;">Bonuses &amp; Promo</h3>
+      <div id="vipRankBonusCard" style="width:100%;background:linear-gradient(135deg,rgba(245,180,0,0.12),rgba(168,85,247,0.1));border:1px solid rgba(245,180,0,0.3);border-radius:14px;padding:11px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div style="min-width:0;">
+          <div style="font-size:12px;font-weight:900;color:#fff;" id="promoVipTitle">🥉 Bronze · 10% Cashback</div>
+          <div style="font-size:10.5px;color:var(--text-muted);" id="promoVipSub">Wager 5,000 ETB to unlock Silver (+25 ETB)</div>
+        </div>
+        <button type="button" class="btn-deposit-header" id="btnModalClaimVip" style="display:none;min-height:34px;padding:0 11px;font-size:11px;flex-shrink:0;" onclick="claimVipReward()">Claim VIP</button>
+      </div>
       <div class="cashback-banner-widget" id="cashbackBanner" style="width:100%;margin-bottom:14px;">
         <div>
           <span class="cashback-time-chip" id="cbChipTxt"><i class="fa-solid fa-clock"></i> DAILY 10% CASHBACK</span>
@@ -3050,6 +3082,69 @@ function haptic(t = 'light') {
 let currentBalance = null, bonusBal = 0, lockedBonusBal = 0, withdrawableBal = 0, wagerLeft = 0;
 let totalDepositedBal = 0, totalWageredBal = 0, depositOddReq = 5, depositOddsLeft = 0;
 let firstDepCompleted = false, firstDepBonusMin = 300, firstDepBonusPct = 20, wagerReqMult = 50, isBalanceHidden = false;
+let vipStatusCache = null;
+
+function renderVipUI(vip) {
+  if (!vip || typeof vip !== 'object') return;
+  vipStatusCache = vip;
+  const tierName = String(vip.tier || 'Bronze');
+  const icon = String(vip.icon || '🥉');
+  const cbPct = Number(vip.cashbackPercent || 10);
+  const pct = Math.max(0, Math.min(100, Number(vip.progressPct || 0)));
+
+  const iconEl = document.getElementById('profVipIcon');
+  const tierEl = document.getElementById('profVipTier');
+  const cbEl = document.getElementById('profVipCashback');
+  const barEl = document.getElementById('profVipProgressBar');
+  const progTxtEl = document.getElementById('profVipProgressTxt');
+  const pctEl = document.getElementById('profVipPctTxt');
+  const tiersRow = document.getElementById('profVipTiersRow');
+  const btnProf = document.getElementById('btnProfClaimVip');
+
+  if (iconEl) iconEl.textContent = icon;
+  if (tierEl) {
+    tierEl.textContent = tierName;
+    if (vip.color) tierEl.style.color = vip.color;
+  }
+  if (cbEl) cbEl.textContent = `${cbPct}% Cashback`;
+  if (barEl) barEl.style.width = `${pct}%`;
+  if (pctEl) pctEl.textContent = vip.nextTier ? `${pct.toFixed(0)}%` : 'MAX';
+
+  const subMsg = vip.nextTier
+    ? `${Number(vip.remainingToNext || 0).toLocaleString('en-US')} ETB more to ${vip.nextTier} (+${Number(vip.nextTierBonus || 0)} ETB, ${vip.nextTierCashbackPercent}% CB)`
+    : 'Top VIP rank unlocked! Maximum cashback active.';
+  if (progTxtEl) progTxtEl.textContent = subMsg;
+
+  if (tiersRow && Array.isArray(vip.tiers)) {
+    tiersRow.innerHTML = vip.tiers.map(t => {
+      const active = String(t.name) === tierName;
+      const bg = active ? 'rgba(245,180,0,0.18)' : (t.unlocked ? 'rgba(0,240,118,0.1)' : 'rgba(255,255,255,0.03)');
+      const brd = active ? 'rgba(245,180,0,0.55)' : (t.unlocked ? 'rgba(0,240,118,0.28)' : 'rgba(255,255,255,0.08)');
+      const col = active ? '#fbbf24' : (t.unlocked ? '#4ade80' : '#94a3b8');
+      return `<div style="background:${bg};border:1px solid ${brd};border-radius:8px;padding:5px 4px;color:${col};">
+        <div>${escHtml(t.icon)} ${escHtml(t.name)}</div>
+        <div style="font-size:9px;opacity:0.85;">${Number(t.cashbackPercent)}% CB</div>
+      </div>`;
+    }).join('');
+  }
+
+  const claimAmt = Number(vip.totalClaimableBonus || 0);
+  const canClaim = Boolean(vip.canClaimReward && claimAmt > 0);
+  if (btnProf) {
+    btnProf.style.display = canClaim ? 'flex' : 'none';
+    if (canClaim) btnProf.textContent = `Claim +${claimAmt.toFixed(0)} ETB VIP Rank Bonus`;
+  }
+
+  const pTitle = document.getElementById('promoVipTitle');
+  const pSub = document.getElementById('promoVipSub');
+  const pBtn = document.getElementById('btnModalClaimVip');
+  if (pTitle) pTitle.textContent = `${icon} ${tierName} · ${cbPct}% Cashback`;
+  if (pSub) pSub.textContent = subMsg;
+  if (pBtn) {
+    pBtn.style.display = canClaim ? 'inline-flex' : 'none';
+    if (canClaim) pBtn.textContent = `Claim +${claimAmt.toFixed(0)} ETB`;
+  }
+}
 
 function applyWalletSnapshot(d) {
   if (!d) return;
@@ -3070,6 +3165,7 @@ function applyWalletSnapshot(d) {
   if (d.firstDepBonusMin != null) firstDepBonusMin = Number(d.firstDepBonusMin);
   if (d.firstDepBonusPct != null) firstDepBonusPct = Number(d.firstDepBonusPct);
   if (d.wagerReqMult != null) wagerReqMult = Number(d.wagerReqMult);
+  if (d.vip) renderVipUI(d.vip);
 }
 
 /* Client-side request deduplication + TTL cache to reduce server & DB usage */
@@ -4851,10 +4947,31 @@ async function refreshBonusStatus(force = false) {
       btn.innerText = cb.eligible ? `Claim +${cb.cashbackAmount.toFixed(0)}` : `Claim ${cb.percent}%`;
     }
   }
+  if (d.vip) renderVipUI(d.vip);
   if (d.spin) {
     if (d.spin.slices) buildWheelLabels(d.spin.slices);
     updateSpinCooldownUI();
   }
+}
+
+async function claimVipReward() {
+  const b1 = document.getElementById('btnProfClaimVip');
+  const b2 = document.getElementById('btnModalClaimVip');
+  if (b1) b1.disabled = true;
+  if (b2) b2.disabled = true;
+  const d = await api('/api/bonus/claim-vip-reward', { method: 'POST', body: JSON.stringify({}) });
+  if (b1) b1.disabled = false;
+  if (b2) b2.disabled = false;
+  if (!d.success) {
+    toast(d.message || 'No VIP rank bonus available yet.', 'warning');
+    return;
+  }
+  haptic('success');
+  if (d.newBalance != null) currentBalance = Number(d.newBalance);
+  updateBalanceDisplay();
+  if (d.vip) renderVipUI(d.vip);
+  await refreshBonusStatus(true);
+  toast(d.message || 'VIP Rank Bonus credited!', 'success');
 }
 
 async function claimDailyCashback() {
@@ -4911,10 +5028,84 @@ async function spinFortuneWheel() {
 }
 
 /* ========================================================
-   LIVE CHAT
+   LIVE CHAT (10-MINUTE RETENTION + RAIN FREE BET DROPS)
 ======================================================== */
 const seenChatIds = new Set();
-const CHAT_TTL_MS = 120000;
+const CHAT_TTL_MS = 600000;
+let activeRainDrops = [];
+let rainCountdownTimer = null;
+
+function formatRainRemaining(expiresAt) {
+  const remMs = Math.max(0, new Date(expiresAt || 0).getTime() - Date.now());
+  if (remMs <= 0) return 'Ended';
+  const totalSec = Math.ceil(remMs / 1000);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function renderActiveRainDrops(list) {
+  if (Array.isArray(list)) activeRainDrops = list;
+  const box = document.getElementById('chatRainContainer');
+  if (!box) return;
+  if (rainCountdownTimer) { clearInterval(rainCountdownTimer); rainCountdownTimer = null; }
+  const visible = (activeRainDrops || []).filter(r => r && r.rainId && !r.isExpired && (r.isActive || r.userClaimed));
+  if (!visible.length) {
+    box.innerHTML = '';
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'flex';
+  box.innerHTML = visible.map(r => {
+    const spotsLeft = Math.max(0, Number(r.remainingSlots ?? (Number(r.maxWinners || 15) - Number(r.claimedCount || 0))));
+    const remTxt = formatRainRemaining(r.expiresAt);
+    const btnHtml = r.userClaimed
+      ? `<span style="background:rgba(0,240,118,0.16);border:1px solid rgba(0,240,118,0.4);color:var(--emerald-primary);font-size:10.5px;font-weight:900;padding:6px 10px;border-radius:9px;white-space:nowrap;">Claimed ✓</span>`
+      : r.canClaim
+      ? `<button type="button" class="btn-deposit-header" style="min-height:34px;padding:0 12px;font-size:11px;white-space:nowrap;" onclick="claimChatRain('${escHtml(r.rainId)}')">Claim Free Bet</button>`
+      : `<span style="background:rgba(255,255,255,0.08);color:var(--text-muted);font-size:10.5px;font-weight:800;padding:6px 10px;border-radius:9px;white-space:nowrap;">All Claimed</span>`;
+    return `<div style="background:linear-gradient(135deg,rgba(0,240,118,0.16),rgba(0,210,255,0.12));border:1px solid rgba(0,240,118,0.42);border-radius:12px;padding:9px 11px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+      <div style="min-width:0;">
+        <div style="font-size:12px;font-weight:900;color:#fff;">🌧️ RAIN +${Number(r.amountPerWinner || 0).toFixed(0)} ETB FREE BET</div>
+        <div style="font-size:10.5px;color:#cbd5e1;margin-top:2px;">${escHtml(r.note || 'Free Bet Rain!')}</div>
+        <div style="font-size:10px;color:#fbbf24;font-weight:800;margin-top:2px;">${spotsLeft} / ${Number(r.maxWinners || 15)} spots left · <span data-rain-exp="${escHtml(r.expiresAt)}">${remTxt}</span></div>
+      </div>
+      ${btnHtml}
+    </div>`;
+  }).join('');
+
+  rainCountdownTimer = setInterval(() => {
+    const nodes = box.querySelectorAll('[data-rain-exp]');
+    if (!nodes.length) { clearInterval(rainCountdownTimer); rainCountdownTimer = null; return; }
+    nodes.forEach(el => {
+      el.textContent = formatRainRemaining(el.getAttribute('data-rain-exp'));
+    });
+  }, 1000);
+}
+
+async function claimChatRain(rainId) {
+  const d = await api('/api/chat/rain/claim', {
+    method: 'POST',
+    body: JSON.stringify({ rainId })
+  });
+  if (!d.success) {
+    toast(d.message || 'Could not claim Rain Free Bet', 'warning');
+    loadChatHistory();
+    return;
+  }
+  haptic('success');
+  if (d.newBalance != null) currentBalance = Number(d.newBalance);
+  updateBalanceDisplay();
+  refreshBonusStatus(true);
+  if (d.rain) {
+    const idx = activeRainDrops.findIndex(x => x.rainId === d.rain.rainId);
+    if (idx >= 0) activeRainDrops[idx] = d.rain;
+    else activeRainDrops.unshift(d.rain);
+    renderActiveRainDrops(activeRainDrops);
+  }
+  toast(d.message || 'Rain Free Bet claimed!', 'success');
+}
+
 function pruneExpiredChatMessages() {
   const feed = document.getElementById('chatMsgFeed');
   if (!feed) return;
@@ -4927,7 +5118,7 @@ function pruneExpiredChatMessages() {
     feed.dataset.empty = '1';
     const empty = document.createElement('div');
     empty.style.cssText = 'color:var(--text-muted);font-size:11px;text-align:center;padding:16px;';
-    empty.textContent = 'No active messages (chat messages auto-delete after 2 minutes).';
+    empty.textContent = 'No active messages (chat messages auto-delete after 10 minutes).';
     feed.appendChild(empty);
   }
 }
@@ -4962,8 +5153,9 @@ function appendChatMessage(msg, scroll = true) {
 async function loadChatHistory() {
   const feed = document.getElementById('chatMsgFeed');
   if (!feed) return;
-  const d = await api('/api/chat/messages', { cacheTtlMs: 5000, force: true });
+  const d = await api('/api/chat/messages', { cacheTtlMs: 3000, force: true });
   if (!d.success) return;
+  renderActiveRainDrops(Array.isArray(d.activeRains) ? d.activeRains : []);
   seenChatIds.clear();
   feed.innerHTML = '';
   const cutoff = Date.now() - CHAT_TTL_MS;
@@ -4972,7 +5164,7 @@ async function loadChatHistory() {
     feed.dataset.empty = '1';
     const empty = document.createElement('div');
     empty.style.cssText = 'color:var(--text-muted);font-size:11px;text-align:center;padding:16px;';
-    empty.textContent = 'No messages yet. Messages auto-delete after 2 minutes.';
+    empty.textContent = 'No messages yet. Messages auto-delete after 10 minutes.';
     feed.appendChild(empty);
     return;
   }
@@ -5081,6 +5273,32 @@ function initRealtimeSocket() {
     });
     mainSocket.on('chat:msg', msg => {
       appendChatMessage(msg, true);
+    });
+    mainSocket.on('chat:rain', drop => {
+      if (!drop || !drop.rainId) return;
+      const idx = activeRainDrops.findIndex(x => x.rainId === drop.rainId);
+      if (idx >= 0) activeRainDrops[idx] = drop;
+      else activeRainDrops.unshift(drop);
+      renderActiveRainDrops(activeRainDrops);
+      const inGame = Boolean(currentLoadedGame) || document.getElementById('gameViewport')?.style.display === 'flex';
+      if (!inGame) {
+        toast(`🌧️ Rain Free Bet +${Number(drop.amountPerWinner || 0).toFixed(0)} ETB dropped in Live Chat!`, 'info');
+      }
+    });
+    mainSocket.on('chat:rain_update', drop => {
+      if (!drop || !drop.rainId) return;
+      const idx = activeRainDrops.findIndex(x => x.rainId === drop.rainId);
+      if (idx >= 0) {
+        const prevClaimed = Boolean(activeRainDrops[idx].userClaimed);
+        activeRainDrops[idx] = {
+          ...drop,
+          userClaimed: prevClaimed,
+          canClaim: Boolean(drop.isActive && !prevClaimed)
+        };
+      } else {
+        activeRainDrops.unshift(drop);
+      }
+      renderActiveRainDrops(activeRainDrops);
     });
   };
   if (typeof window.io === 'function') return connectNow();

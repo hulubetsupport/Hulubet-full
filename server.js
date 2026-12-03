@@ -37,6 +37,9 @@ const { FIRST_DEPOSIT_REQUIRED_MSG, ADMIN_NO_FIRST_DEP_MSG, attachFirstDepositIn
 const { createKenoRtpLimiter, normalizeKenoRtp } = require('./lib/keno-rtp-limiter');
 const { hashOwnerPassword, verifyOwnerExpenseAuth, validateExpenseInput } = require('./lib/owner-expenses');
 const { createMissingRefGuard } = require('./lib/deposit-guard');
+const { evaluateVipStatus, claimUnlockedVipRewards } = require('./lib/vip-engine');
+const { CHAT_RETENTION_MS, DEFAULT_AUTO_RAIN_AMOUNT, DEFAULT_AUTO_RAIN_WINNERS, DEFAULT_RAIN_DURATION_MIN, validateRainInput, hourlyRainSlotKey, formatRainDrop } = require('./lib/chat-rain');
+const { buildFinanceSummary } = require('./lib/finance-report');
 
 const ENV = process.env;
 const HAS_DB = Boolean(ENV.DATABASE_URL);
@@ -90,7 +93,7 @@ if (HAS_DB) pool.on('error', e => console.error('pg idle client error:', e.messa
 const cache = createTtlCache({ maxEntries: 300 });
 const cacheInvalidate = p => cache.invalidate(p);
 const rateTracker = createRateTracker({ maxKeys: 10000 });
-const chatBuffer = createChatBuffer(30, 120000);
+const chatBuffer = createChatBuffer(60, CHAT_RETENTION_MS);
 let schemaReady = false;
 let chatSendCount = 0;
 
@@ -115,6 +118,12 @@ const CASHBACK = {
   percent: Math.min(50, Math.max(1, Number.isFinite(_cbPct) ? (_cbPct > 0 && _cbPct < 1 ? _cbPct * 100 : _cbPct) : 10)),
   hour: Math.min(23, Math.max(0, Number.isFinite(_cbHr) ? _cbHr : 10)),
   minLoss: Math.max(10, Number.isFinite(_cbMin) ? _cbMin : 100)
+};
+const RAIN = {
+  auto: ENV.CHAT_RAIN_AUTO !== '0',
+  amount: Math.max(1, Math.min(500, r2(ENV.CHAT_RAIN_AMOUNT || DEFAULT_AUTO_RAIN_AMOUNT) || DEFAULT_AUTO_RAIN_AMOUNT)),
+  maxWinners: Math.max(10, Math.min(20, parseInt(ENV.CHAT_RAIN_WINNERS || DEFAULT_AUTO_RAIN_WINNERS, 10) || DEFAULT_AUTO_RAIN_WINNERS)),
+  durationMinutes: DEFAULT_RAIN_DURATION_MIN
 };
 const AGENTS = ['Agent1hulubet', 'Agent2hulubet'];
 const PAY_METHODS = ['Telebirr', 'CBE'];
@@ -317,6 +326,11 @@ const userView = (u, isNew) => {
     firstDepositCompleted: u.first_deposit_completed,
     depositOddReq: CONFIG.DEPOSIT_ODD_REQ
   });
+  const vip = evaluateVipStatus({
+    totalWagered: u.total_wagered,
+    claimedTiers: u.vip_claimed_tiers,
+    baseCashbackPercent: CASHBACK.percent
+  });
   return {
     success: true, isNew, userId: u.user_id, username: u.telegram_username, name: u.full_name,
     balance: num(u.balance), bonusBalance: num(u.bonus_balance),
@@ -331,6 +345,7 @@ const userView = (u, isNew) => {
     depositWagerLeft: wInfo.depositOddsLeft,
     firstDepBonusMin: CONFIG.FIRST_DEP_BONUS_MIN,
     firstDepBonusPct: CONFIG.FIRST_DEP_BONUS_PCT,
+    vip,
     role: u.role, status: u.status
   };
 };
@@ -339,13 +354,16 @@ const userView = (u, isNew) => {
 async function ensureSchema() {
   const S = [
     `CREATE TABLE IF NOT EXISTS casino_vault (id INTEGER PRIMARY KEY DEFAULT 1,vault_balance NUMERIC(14,2) DEFAULT 200000.00,total_wagered NUMERIC(14,2) DEFAULT 0,total_payouts NUMERIC(14,2) DEFAULT 0,gross_profit NUMERIC(14,2) DEFAULT 0,total_bonus_awarded NUMERIC(14,2) DEFAULT 0,updated_at TIMESTAMPTZ DEFAULT NOW())`,
-    `CREATE TABLE IF NOT EXISTS users (user_id VARCHAR(64) PRIMARY KEY,telegram_username VARCHAR(128) DEFAULT '',full_name VARCHAR(128) DEFAULT 'Player',balance NUMERIC(14,2) DEFAULT 0,bonus_balance NUMERIC(14,2) DEFAULT 0,wager_requirement_left NUMERIC(14,2) DEFAULT 0,deposit_odds_left NUMERIC(14,2) DEFAULT 0,total_deposited NUMERIC(14,2) DEFAULT 0,total_wagered NUMERIC(14,2) DEFAULT 0,total_won NUMERIC(14,2) DEFAULT 0,first_deposit_completed VARCHAR(8) DEFAULT 'NO',referrer_id VARCHAR(64) DEFAULT '',referral_paid BOOLEAN DEFAULT FALSE,last_cashback_at TIMESTAMPTZ,last_spin_at TIMESTAMPTZ,cashback_settled_loss NUMERIC(14,2) DEFAULT 0,last_active_at TIMESTAMPTZ DEFAULT NOW(),role VARCHAR(24) DEFAULT 'player',status VARCHAR(24) DEFAULT 'active',created_at TIMESTAMPTZ DEFAULT NOW())`,
+    `CREATE TABLE IF NOT EXISTS users (user_id VARCHAR(64) PRIMARY KEY,telegram_username VARCHAR(128) DEFAULT '',full_name VARCHAR(128) DEFAULT 'Player',balance NUMERIC(14,2) DEFAULT 0,bonus_balance NUMERIC(14,2) DEFAULT 0,wager_requirement_left NUMERIC(14,2) DEFAULT 0,deposit_odds_left NUMERIC(14,2) DEFAULT 0,total_deposited NUMERIC(14,2) DEFAULT 0,total_wagered NUMERIC(14,2) DEFAULT 0,total_won NUMERIC(14,2) DEFAULT 0,first_deposit_completed VARCHAR(8) DEFAULT 'NO',referrer_id VARCHAR(64) DEFAULT '',referral_paid BOOLEAN DEFAULT FALSE,last_cashback_at TIMESTAMPTZ,last_spin_at TIMESTAMPTZ,cashback_settled_loss NUMERIC(14,2) DEFAULT 0,vip_claimed_tiers TEXT DEFAULT '',last_active_at TIMESTAMPTZ DEFAULT NOW(),role VARCHAR(24) DEFAULT 'player',status VARCHAR(24) DEFAULT 'active',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS transactions (txn_id VARCHAR(64) PRIMARY KEY,user_id VARCHAR(64) NOT NULL,username VARCHAR(128) DEFAULT '',type VARCHAR(32) NOT NULL,method VARCHAR(32) DEFAULT '',amount NUMERIC(14,2) NOT NULL,net_amount NUMERIC(14,2) DEFAULT 0,bank_txn_id VARCHAR(64),sender_account VARCHAR(128) DEFAULT '',agent_assigned VARCHAR(64) DEFAULT '',status VARCHAR(32) DEFAULT 'PENDING',remarks TEXT DEFAULT '',processed_by VARCHAR(64) DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW(),updated_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS universal_bets (bet_id VARCHAR(64) PRIMARY KEY,user_id VARCHAR(64) NOT NULL,username VARCHAR(128) DEFAULT '',game_name VARCHAR(64) NOT NULL,bet_amount NUMERIC(14,2) NOT NULL,multiplier NUMERIC(10,4) DEFAULT 0,payout NUMERIC(14,2) DEFAULT 0,house_profit NUMERIC(14,2) DEFAULT 0,status VARCHAR(24) DEFAULT 'IN_FLIGHT',flight_start TIMESTAMPTZ DEFAULT NOW(),created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS balance_audit_logs (id BIGSERIAL PRIMARY KEY,user_id VARCHAR(64),action_type VARCHAR(40),amount NUMERIC(14,2),balance_before NUMERIC(14,2),balance_after NUMERIC(14,2),reference_id VARCHAR(64),created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS system_settings (key VARCHAR(64) PRIMARY KEY,value TEXT)`,
     `CREATE TABLE IF NOT EXISTS admin_actions (id BIGSERIAL PRIMARY KEY,actor TEXT,action TEXT,detail TEXT,ip TEXT,created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS chat_messages (id BIGSERIAL PRIMARY KEY,user_id VARCHAR(64),username VARCHAR(128),message TEXT NOT NULL,created_at TIMESTAMPTZ DEFAULT NOW())`,
+    `CREATE TABLE IF NOT EXISTS chat_rain_drops (rain_id VARCHAR(64) PRIMARY KEY,amount_per_winner NUMERIC(14,2) NOT NULL,max_winners INTEGER NOT NULL,claimed_count INTEGER DEFAULT 0,note TEXT DEFAULT '',created_by VARCHAR(64) DEFAULT 'System',slot_key VARCHAR(32) DEFAULT '',status VARCHAR(24) DEFAULT 'ACTIVE',expires_at TIMESTAMPTZ NOT NULL,created_at TIMESTAMPTZ DEFAULT NOW())`,
+    `CREATE TABLE IF NOT EXISTS chat_rain_claims (id BIGSERIAL PRIMARY KEY,rain_id VARCHAR(64) NOT NULL,user_id VARCHAR(64) NOT NULL,amount NUMERIC(14,2) NOT NULL,created_at TIMESTAMPTZ DEFAULT NOW())`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_rain_claim_user ON chat_rain_claims (rain_id, user_id)`,
     `CREATE TABLE IF NOT EXISTS game_12h_reports (id BIGSERIAL PRIMARY KEY,period_start TIMESTAMPTZ,period_end TIMESTAMPTZ,game_name VARCHAR(64),total_bets INTEGER,won_bets INTEGER,lost_bets INTEGER,total_wagered NUMERIC(14,2),total_payout NUMERIC(14,2),net_profit NUMERIC(14,2),actual_rtp NUMERIC(6,2),unique_players INTEGER,audit_entries_purged INTEGER DEFAULT 0,created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS promo_codes (code VARCHAR(64) PRIMARY KEY,bonus_amount NUMERIC(14,2) NOT NULL,max_uses INTEGER DEFAULT 100,times_used INTEGER DEFAULT 0,is_active BOOLEAN DEFAULT TRUE,created_at TIMESTAMPTZ DEFAULT NOW())`,
     `ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS bonus_amount NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS max_uses INTEGER DEFAULT 100, ADD COLUMN IF NOT EXISTS times_used INTEGER DEFAULT 0, ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE`,
@@ -355,7 +373,7 @@ async function ensureSchema() {
     `CREATE TABLE IF NOT EXISTS sports_bets (ticket_id VARCHAR(64) PRIMARY KEY,bet_id VARCHAR(64),user_id VARCHAR(64),username VARCHAR(128),match_id VARCHAR(64),match_title TEXT,market TEXT,odds NUMERIC(8,2),stake NUMERIC(14,2),potential_win NUMERIC(14,2),cashout_value NUMERIC(14,2),payout NUMERIC(14,2) DEFAULT 0,status VARCHAR(24) DEFAULT 'IN_PLAY',created_at TIMESTAMPTZ DEFAULT NOW(),settled_at TIMESTAMPTZ)`,
     `ALTER TABLE sports_bets ADD COLUMN IF NOT EXISTS ticket_id VARCHAR(64), ADD COLUMN IF NOT EXISTS bet_id VARCHAR(64), ADD COLUMN IF NOT EXISTS user_id VARCHAR(64), ADD COLUMN IF NOT EXISTS username VARCHAR(128), ADD COLUMN IF NOT EXISTS match_id VARCHAR(64), ADD COLUMN IF NOT EXISTS match_title TEXT, ADD COLUMN IF NOT EXISTS market TEXT, ADD COLUMN IF NOT EXISTS odds NUMERIC(8,2), ADD COLUMN IF NOT EXISTS stake NUMERIC(14,2), ADD COLUMN IF NOT EXISTS potential_win NUMERIC(14,2), ADD COLUMN IF NOT EXISTS cashout_value NUMERIC(14,2), ADD COLUMN IF NOT EXISTS payout NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS status VARCHAR(24) DEFAULT 'IN_PLAY', ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(), ADD COLUMN IF NOT EXISTS settled_at TIMESTAMPTZ`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_sports_ticket ON sports_bets (ticket_id) WHERE ticket_id IS NOT NULL`,
-    `ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_balance NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS wager_requirement_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS deposit_odds_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_won NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_wagered NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_deposited NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS referrer_id VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS referral_paid BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS last_cashback_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS last_spin_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cashback_settled_loss NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_balance NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS wager_requirement_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS deposit_odds_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_won NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_wagered NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_deposited NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS referrer_id VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS referral_paid BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS last_cashback_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS last_spin_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cashback_settled_loss NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS vip_claimed_tiers TEXT DEFAULT '', ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ`,
     `CREATE TABLE IF NOT EXISTS payment_accounts (id SERIAL PRIMARY KEY,method VARCHAR(32) NOT NULL,account_name VARCHAR(120) NOT NULL,account_number VARCHAR(64) NOT NULL,owner_label VARCHAR(80) DEFAULT 'Owner',sms_agent_id INTEGER,is_active BOOLEAN DEFAULT TRUE,is_primary BOOLEAN DEFAULT FALSE,notes TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS owner_agent_ledger (id SERIAL PRIMARY KEY,entry_type VARCHAR(32) NOT NULL,method VARCHAR(32) DEFAULT 'Telebirr',agent_name VARCHAR(80) NOT NULL,account_id INTEGER,amount NUMERIC(14,2) NOT NULL,bank_ref VARCHAR(64),owner_balance_before NUMERIC(14,2) DEFAULT 0,owner_balance_after NUMERIC(14,2) DEFAULT 0,raw_sms TEXT DEFAULT '',notes TEXT DEFAULT '',actor VARCHAR(80) DEFAULT 'Admin',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_owner_ledger_ref ON owner_agent_ledger (bank_ref) WHERE bank_ref IS NOT NULL AND bank_ref <> ''`,
@@ -827,17 +845,70 @@ app.get('/api/bonus/status', userAuth, limit('bonusstat', 240, 60e3), h(async (r
     welcomeBonus: CONFIG.WELCOME_BONUS,
     referralBonus: CONFIG.REFERRAL_BONUS,
     referralCount: Number(u.referral_count || 0),
+    vip: (() => evaluateVipStatus({
+      totalWagered: u.total_wagered,
+      claimedTiers: u.vip_claimed_tiers,
+      baseCashbackPercent: CASHBACK.percent
+    }))(),
     cashback: computeClaimableCashback({
       totalWagered: u.total_wagered,
       totalWon: u.total_won,
       settledLoss: u.cashback_settled_loss,
-      percent: CASHBACK.percent,
+      percent: evaluateVipStatus({ totalWagered: u.total_wagered, claimedTiers: u.vip_claimed_tiers, baseCashbackPercent: CASHBACK.percent }).cashbackPercent,
       minLoss: CASHBACK.minLoss
     }),
     spin: {
       ...getSpinAvailability(u.last_spin_at),
       slices: SPIN_SLICES.map(s => ({ label: s.label, amount: s.amount }))
     }
+  });
+}));
+
+app.post('/api/bonus/claim-vip-reward', userAuth, limit('vipreward', 20, 60e3), h(async (req, res) => {
+  const uid = req.tg.id;
+  const out = await tx(async c => {
+    const u = await lockUser(c, uid);
+    const claim = claimUnlockedVipRewards({
+      totalWagered: u.total_wagered,
+      claimedTiers: u.vip_claimed_tiers
+    });
+    if (!claim.ok) throw new Biz(claim.reason, 400);
+    const amt = claim.amount;
+    const wr = r2(amt * CONFIG.WAGER_REQ_MULT);
+    const before = num(u.balance);
+    const after = r2(before + amt);
+    const id = newId('VIP');
+    await c.query(
+      `UPDATE users SET balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3,vip_claimed_tiers=$4 WHERE user_id=$5`,
+      [after, amt, wr, claim.updatedClaimedCsv, uid]
+    );
+    await c.query(
+      `INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','VIPReward',$3,$3,'APPROVED',$4,'AUTO')`,
+      [id, uid, amt, `VIP Rank Up: ${claim.newlyClaimedTiers.join(', ')} (${CONFIG.WAGER_REQ_MULT}x wager)`]
+    );
+    await audit(c, uid, 'VIP_REWARD', amt, before, after, id);
+    return {
+      amt,
+      wr,
+      after,
+      newlyClaimedTiers: claim.newlyClaimedTiers,
+      vip: evaluateVipStatus({
+        totalWagered: u.total_wagered,
+        claimedTiers: claim.updatedClaimedCsv,
+        baseCashbackPercent: CASHBACK.percent
+      })
+    };
+  });
+  vaultAdd({ bonus: out.amt });
+  cacheInvalidate('admin:dashboard');
+  res.json({
+    success: true,
+    amount: out.amt,
+    wagerAdded: out.wr,
+    newBalance: out.after,
+    newlyClaimedTiers: out.newlyClaimedTiers,
+    vip: out.vip,
+    message: `Claimed +${out.amt.toFixed(2)} ETB VIP Rank Bonus (${out.newlyClaimedTiers.join(', ')})!`
   });
 }));
 
@@ -887,11 +958,16 @@ app.post('/api/bonus/claim-cashback', userAuth, limit('claimcb', 15, 60e3), h(as
   const uid = req.tg.id;
   const out = await tx(async c => {
     const u = await lockUser(c, uid);
+    const vip = evaluateVipStatus({
+      totalWagered: u.total_wagered,
+      claimedTiers: u.vip_claimed_tiers,
+      baseCashbackPercent: CASHBACK.percent
+    });
     const calc = computeClaimableCashback({
       totalWagered: u.total_wagered,
       totalWon: u.total_won,
       settledLoss: u.cashback_settled_loss,
-      percent: CASHBACK.percent,
+      percent: vip.cashbackPercent,
       minLoss: CASHBACK.minLoss
     });
     if (!calc.eligible || calc.cashbackAmount <= 0) {
@@ -909,7 +985,7 @@ app.post('/api/bonus/claim-cashback', userAuth, limit('claimcb', 15, 60e3), h(as
     );
     await c.query(
       `INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','Cashback',$3,$3,'APPROVED',$4,'SELF_CLAIM')`,
-      [id, uid, cb, `${calc.percent}% cashback claim (${CONFIG.WAGER_REQ_MULT}x wager)`]
+      [id, uid, cb, `${calc.percent}% ${vip.tier} cashback claim (${CONFIG.WAGER_REQ_MULT}x wager)`]
     );
     await audit(c, uid, 'CASHBACK_CLAIM', cb, before, after, id);
     return { cb, wr, after, unclaimedCleared: calc.unclaimedLoss };
@@ -928,8 +1004,8 @@ app.post('/api/bonus/claim-cashback', userAuth, limit('claimcb', 15, 60e3), h(as
 
 async function hydrateChatBuffer() {
   try {
-    await pool.query(`DELETE FROM chat_messages WHERE created_at < NOW() - INTERVAL '2 minutes'`).catch(() => {});
-    const r = await pool.query(`SELECT id,user_id,username,message,created_at FROM chat_messages WHERE created_at >= NOW() - INTERVAL '2 minutes' ORDER BY id DESC LIMIT 30`);
+    await pool.query(`DELETE FROM chat_messages WHERE created_at < NOW() - INTERVAL '10 minutes'`).catch(() => {});
+    const r = await pool.query(`SELECT id,user_id,username,message,created_at FROM chat_messages WHERE created_at >= NOW() - INTERVAL '10 minutes' ORDER BY id DESC LIMIT 60`);
     chatBuffer.seed(r.rows.reverse().map(m => ({
       id: m.id,
       userId: m.user_id,
@@ -943,12 +1019,60 @@ async function hydrateChatBuffer() {
 setInterval(() => {
   if (!schemaReady) return;
   chatBuffer.pruneExpired();
-  pool.query(`DELETE FROM chat_messages WHERE created_at < NOW() - INTERVAL '2 minutes'`).catch(() => {});
+  pool.query(`DELETE FROM chat_messages WHERE created_at < NOW() - INTERVAL '10 minutes'`).catch(() => {});
 }, 30000).unref();
 
-app.get('/api/chat/messages', limit('chatread', 120, 60e3), h(async (_req, res) => {
+function getOptionalViewerId(req) {
+  try {
+    const raw = req.headers['x-telegram-init-data'] || req.query.initData || '';
+    if (!raw || typeof parseInitData !== 'function') return null;
+    const tg = parseInitData(raw);
+    return tg?.id ? String(tg.id) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function loadActiveRainDrops(viewerId = null) {
+  const r = await pool.query(
+    `SELECT rain_id,amount_per_winner,max_winners,claimed_count,note,created_by,slot_key,status,expires_at,created_at FROM chat_rain_drops WHERE status='ACTIVE' AND expires_at > NOW() ORDER BY created_at DESC LIMIT 5`
+  ).catch(() => ({ rows: [] }));
+  let claimedSet = new Set();
+  if (viewerId && r.rows.length) {
+    const cl = await pool.query(`SELECT rain_id FROM chat_rain_claims WHERE user_id=$1`, [String(viewerId)]).catch(() => ({ rows: [] }));
+    claimedSet = new Set(cl.rows.map(x => String(x.rain_id)));
+  }
+  return r.rows
+    .map(row => formatRainDrop(row, { userClaimed: claimedSet.has(String(row.rain_id)) }))
+    .filter(d => d && d.isActive);
+}
+
+async function createChatRainDrop({ amountPerWinner, maxWinners, durationMinutes, note, createdBy = 'Admin', slotKey = '' }) {
+  const parsed = validateRainInput({ amountPerWinner, maxWinners, durationMinutes, note });
+  if (!parsed.ok) throw new Biz(parsed.error, 400);
+  const d = parsed.data;
+  const rainId = newId('RAIN');
+  const expiresAt = new Date(Date.now() + d.durationMinutes * 60 * 1000);
+  const ins = await pool.query(
+    `INSERT INTO chat_rain_drops (rain_id,amount_per_winner,max_winners,claimed_count,note,created_by,slot_key,status,expires_at)
+     VALUES ($1,$2,$3,0,$4,$5,$6,'ACTIVE',$7) RETURNING *`,
+    [rainId, d.amountPerWinner, d.maxWinners, d.note, String(createdBy || 'Admin').slice(0, 64), String(slotKey || '').slice(0, 32), expiresAt]
+  );
+  const row = ins.rows[0] || {
+    rain_id: rainId, amount_per_winner: d.amountPerWinner, max_winners: d.maxWinners,
+    claimed_count: 0, note: d.note, created_by: createdBy, slot_key: slotKey, status: 'ACTIVE',
+    expires_at: expiresAt, created_at: new Date()
+  };
+  const dto = formatRainDrop(row);
+  io.emit('chat:rain', dto);
+  return dto;
+}
+
+app.get('/api/chat/messages', limit('chatread', 120, 60e3), h(async (req, res) => {
   if (!chatBuffer.isHydrated()) await hydrateChatBuffer();
-  res.json({ success: true, messages: chatBuffer.list() });
+  const viewerId = getOptionalViewerId(req);
+  const activeRains = await loadActiveRainDrops(viewerId);
+  res.json({ success: true, messages: chatBuffer.list(), activeRains });
 }));
 
 app.post('/api/chat/send', userAuth, limit('chat', 15, 60e3), h(async (req, res) => {
@@ -961,7 +1085,7 @@ app.post('/api/chat/send', userAuth, limit('chat', 15, 60e3), h(async (req, res)
   );
   chatSendCount += 1;
   if (chatSendCount % 10 === 0) {
-    pool.query(`DELETE FROM chat_messages WHERE created_at < NOW() - INTERVAL '2 minutes' OR id NOT IN (SELECT id FROM chat_messages ORDER BY id DESC LIMIT 100)`).catch(() => {});
+    pool.query(`DELETE FROM chat_messages WHERE created_at < NOW() - INTERVAL '10 minutes' OR id NOT IN (SELECT id FROM chat_messages ORDER BY id DESC LIMIT 120)`).catch(() => {});
   }
   const row = r.rows[0] || { id: Date.now(), user_id: req.tg.id, username: uname, message: clean, created_at: new Date() };
   const msgObj = {
@@ -976,23 +1100,139 @@ app.post('/api/chat/send', userAuth, limit('chat', 15, 60e3), h(async (req, res)
   res.json({ success: true, msg: msgObj });
 }));
 
+app.post('/api/chat/rain/claim', userAuth, limit('rainclaim', 25, 60e3), h(async (req, res) => {
+  const rainId = String(req.body?.rainId || '').trim().slice(0, 64);
+  if (!rainId) throw new Biz('Rain drop ID is required');
+  const uid = req.tg.id;
+
+  const out = await tx(async c => {
+    const dRes = await c.query(`SELECT * FROM chat_rain_drops WHERE rain_id=$1 FOR UPDATE`, [rainId]);
+    const drop = dRes.rows[0];
+    if (!drop) throw new Biz('Rain Free Bet drop not found', 404);
+    if (String(drop.status || '').toUpperCase() !== 'ACTIVE') {
+      throw new Biz('All spots for this Rain Free Bet have been claimed!', 409);
+    }
+    if (new Date(drop.expires_at).getTime() <= Date.now()) {
+      await c.query(`UPDATE chat_rain_drops SET status='EXPIRED' WHERE rain_id=$1`, [rainId]).catch(() => {});
+      throw new Biz('This Rain Free Bet drop has expired', 410);
+    }
+    const maxW = Math.max(1, Number(drop.max_winners));
+    const curCount = Number(drop.claimed_count || 0);
+    if (curCount >= maxW) {
+      await c.query(`UPDATE chat_rain_drops SET status='FINISHED' WHERE rain_id=$1`, [rainId]).catch(() => {});
+      throw new Biz('All spots for this Rain Free Bet have been claimed!', 409);
+    }
+    const dup = await c.query(`SELECT 1 FROM chat_rain_claims WHERE rain_id=$1 AND user_id=$2`, [rainId, uid]);
+    if (dup.rows.length) {
+      throw new Biz('You already claimed this Rain Free Bet!', 409);
+    }
+
+    const amt = r2(drop.amount_per_winner);
+    const nextCount = curCount + 1;
+    const nextStatus = nextCount >= maxW ? 'FINISHED' : 'ACTIVE';
+    await c.query(`INSERT INTO chat_rain_claims (rain_id,user_id,amount) VALUES ($1,$2,$3)`, [rainId, uid, amt]);
+    const updDropRes = await c.query(
+      `UPDATE chat_rain_drops SET claimed_count=$1,status=$2 WHERE rain_id=$3 RETURNING *`,
+      [nextCount, nextStatus, rainId]
+    );
+
+    const u = await lockUser(c, uid);
+    const before = num(u.balance);
+    const after = r2(before + amt);
+    const wr = r2(amt * CONFIG.WAGER_REQ_MULT);
+    const txnId = newId('RNB');
+    await c.query(
+      `UPDATE users SET balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3 WHERE user_id=$4`,
+      [after, amt, wr, uid]
+    );
+    await c.query(
+      `INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','ChatRain',$3,$3,'APPROVED',$4,'AUTO')`,
+      [txnId, uid, amt, `Chat Rain ${rainId} (${CONFIG.WAGER_REQ_MULT}x wager)`]
+    );
+    await audit(c, uid, 'CHAT_RAIN', amt, before, after, txnId);
+
+    const updatedDrop = updDropRes.rows[0] || { ...drop, claimed_count: nextCount, status: nextStatus };
+    return { amt, wr, after, updatedDrop };
+  });
+
+  vaultAdd({ bonus: out.amt });
+  cacheInvalidate('admin:dashboard');
+  const publicDto = formatRainDrop(out.updatedDrop, { userClaimed: false });
+  io.emit('chat:rain_update', publicDto);
+  res.json({
+    success: true,
+    amount: out.amt,
+    wagerAdded: out.wr,
+    newBalance: out.after,
+    rain: formatRainDrop(out.updatedDrop, { userClaimed: true }),
+    message: `Claimed +${out.amt.toFixed(2)} ETB Rain Free Bet! (${CONFIG.WAGER_REQ_MULT}x wagering applies)`
+  });
+}));
+
+app.get('/api/admin/chat/rain', admin, h(async (_req, res) => {
+  const r = await pool.query(`SELECT * FROM chat_rain_drops ORDER BY created_at DESC LIMIT 20`).catch(() => ({ rows: [] }));
+  res.json({
+    success: true,
+    rains: r.rows.map(row => formatRainDrop(row))
+  });
+}));
+
+app.post('/api/admin/chat/rain', admin, h(async (req, res) => {
+  const rain = await createChatRainDrop({
+    amountPerWinner: req.body?.amountPerWinner,
+    maxWinners: req.body?.maxWinners,
+    durationMinutes: req.body?.durationMinutes,
+    note: req.body?.note,
+    createdBy: req.actor || 'Admin'
+  });
+  alog(req, 'chat-rain', `${rain.rainId}: ${rain.amountPerWinner} ETB x ${rain.maxWinners} winners`);
+  res.json({
+    success: true,
+    rain,
+    message: `Rain Promo launched in Live Chat! ${rain.amountPerWinner} ETB for first ${rain.maxWinners} players.`
+  });
+}));
+
+const INSTANT_FEED_GAMES = ['ClassicKeno', 'KenoFast', 'Slot777', 'Buffalo', 'HitCoins2', 'WinningClover5', 'MultiHotMegawin'];
 app.get('/api/public/feed', limit('feed', 240, 60e3), h(async (req, res) => {
-  const game = CRASH_GAMES.includes(req.query.game) ? req.query.game : 'JetX';
-  const liveMgr = gameShared?.crashEngine?.rooms?.get(game);
+  const reqGame = String(req.query.game || '');
+  const isCrash = CRASH_GAMES.includes(reqGame);
+  const isInstant = INSTANT_FEED_GAMES.includes(reqGame);
+  const game = (isCrash || isInstant) ? reqGame : 'JetX';
+  const liveMgr = isCrash ? gameShared?.crashEngine?.rooms?.get(game) : null;
   const liveCrashes = liveMgr && Array.isArray(liveMgr.room?.history) && liveMgr.room.history.length
     ? liveMgr.room.history.slice(0, 20).map(x => Number(x.crashPoint)).filter(Number.isFinite)
     : null;
   const payload = await cache.getOrLoad(`feed:${game}`, 5000, async () => {
     const [w, c] = await Promise.all([
-      pool.query(`SELECT username,game_name,payout,multiplier FROM universal_bets WHERE status='WON' AND payout>=100 ORDER BY created_at DESC LIMIT 15`),
-      liveCrashes ? Promise.resolve({ rows: [] }) : pool.query(`SELECT game_data FROM universal_bets WHERE game_name=$1 AND status IN ('WON','LOST') ORDER BY created_at DESC LIMIT 30`, [game])
+      isInstant
+        ? pool.query(
+            `SELECT user_id,username,game_name,payout,multiplier,created_at FROM universal_bets WHERE status='WON' AND payout>=100 AND game_name=$1 AND created_at >= NOW() - INTERVAL '24 hours' ORDER BY created_at DESC LIMIT 40`,
+            [game]
+          )
+        : pool.query(
+            `SELECT user_id,username,game_name,payout,multiplier,created_at FROM universal_bets WHERE status='WON' AND payout>=100 AND created_at >= NOW() - INTERVAL '24 hours' ORDER BY created_at DESC LIMIT 40`
+          ),
+      (!isCrash || liveCrashes) ? Promise.resolve({ rows: [] }) : pool.query(`SELECT game_data FROM universal_bets WHERE game_name=$1 AND status IN ('WON','LOST') ORDER BY created_at DESC LIMIT 30`, [game])
     ]);
     let crashes = liveCrashes || [];
-    if (!crashes.length) {
+    if (isCrash && !crashes.length) {
       const seen = new Set();
       for (const r of c.rows) { const g = parseJson(r.game_data); if (g.roundId && !seen.has(g.roundId)) { seen.add(g.roundId); crashes.push(g.crashPoint); } if (crashes.length >= 15) break; }
     }
-    return { success: true, wins: w.rows.map(r => ({ user: mask(r.username), game: r.game_name, win: num(r.payout), mult: num(r.multiplier) })), crashes };
+    const seenUsers = new Set();
+    const seenHandles = new Set();
+    const wins = [];
+    for (const r of w.rows) {
+      const uid = String(r.user_id || '');
+      const handle = mask(r.username);
+      if ((uid && seenUsers.has(uid)) || seenHandles.has(handle)) continue;
+      if (uid) seenUsers.add(uid);
+      seenHandles.add(handle);
+      wins.push({ user: handle, game: r.game_name, win: num(r.payout), mult: num(r.multiplier) });
+      if (wins.length >= 15) break;
+    }
+    return { success: true, wins, crashes };
   });
   if (liveCrashes && liveCrashes.length) {
     return res.json({ ...payload, crashes: liveCrashes });
@@ -1842,15 +2082,23 @@ const dashboard = h(async (req, res) => {
   });
   res.json(payload);
 });
-const userRow = u => ({
-  id: u.user_id, user_id: u.user_id, name: u.full_name || u.telegram_username, telegram_username: u.telegram_username,
-  bal: num(u.balance), balance: num(u.balance),
-  bonus_balance: num(u.bonus_balance), wager_requirement_left: num(u.wager_requirement_left),
-  first_deposit_completed: u.first_deposit_completed || 'NO',
-  st: String(u.status || 'active').toLowerCase(), status: String(u.status || 'active').toLowerCase(),
-  total_deposited: num(u.total_deposited), total_wagered: num(u.total_wagered), total_won: num(u.total_won),
-  kyc: num(u.total_deposited) >= CONFIG.MIN_FIRST_DEP ? 'verified' : 'pending', bets: Number(u.bet_count || 0), lim: 5000
-});
+const userRow = u => {
+  const vip = evaluateVipStatus({
+    totalWagered: u.total_wagered,
+    claimedTiers: u.vip_claimed_tiers,
+    baseCashbackPercent: CASHBACK.percent
+  });
+  return {
+    id: u.user_id, user_id: u.user_id, name: u.full_name || u.telegram_username, telegram_username: u.telegram_username,
+    bal: num(u.balance), balance: num(u.balance),
+    bonus_balance: num(u.bonus_balance), wager_requirement_left: num(u.wager_requirement_left),
+    first_deposit_completed: u.first_deposit_completed || 'NO',
+    st: String(u.status || 'active').toLowerCase(), status: String(u.status || 'active').toLowerCase(),
+    total_deposited: num(u.total_deposited), total_wagered: num(u.total_wagered), total_won: num(u.total_won),
+    vipTier: vip.tier, vipIcon: vip.icon, vipColor: vip.color, vipCashbackPercent: vip.cashbackPercent,
+    kyc: num(u.total_deposited) >= CONFIG.MIN_FIRST_DEP ? 'verified' : 'pending', bets: Number(u.bet_count || 0), lim: 5000
+  };
+};
 app.get('/api/admin/master-dashboard', admin, dashboard);
 app.get('/api/admin/analytics', admin, dashboard);
 
@@ -2128,7 +2376,7 @@ app.post('/api/admin/reset-launch-db', admin, h(async (req, res) => {
   }
   const vaultStart = Math.max(50000, Math.min(10000000, r2(req.body?.vaultBalance || 200000)));
   await tx(async c => {
-    await c.query(`TRUNCATE TABLE promo_redemptions, balance_audit_logs, universal_bets, sports_bets, transactions, game_12h_reports, chat_messages, admin_actions, cbe_transactions, telebirr_transactions, owner_agent_ledger, users RESTART IDENTITY CASCADE`);
+    await c.query(`TRUNCATE TABLE promo_redemptions, chat_rain_claims, chat_rain_drops, balance_audit_logs, universal_bets, sports_bets, transactions, game_12h_reports, chat_messages, admin_actions, cbe_transactions, telebirr_transactions, owner_agent_ledger, users RESTART IDENTITY CASCADE`);
     await c.query(`UPDATE casino_vault SET vault_balance=$1,total_wagered=0,total_payouts=0,gross_profit=0,total_bonus_awarded=0,updated_at=NOW() WHERE id=1`, [vaultStart]);
     await c.query(`UPDATE system_settings SET value='0' WHERE key='owner_wallet_balance'`);
     await c.query(`UPDATE promo_codes SET times_used=0`);
@@ -2222,13 +2470,15 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
   const host = req.headers['x-forwarded-host'] || req.get('host');
   const base = `${proto}://${host}`;
   const tok = smsVerifier.getTokens();
-  const [accsRes, smsAgRes, ownerBalRes, ledgerRes, depsRes, wdsRes, cbeSmsRes, tbSmsRes] = await Promise.all([
+  const [accsRes, smsAgRes, ownerBalRes, ledgerRes, depAggRes, wdAggRes, ledgerAggRes, unvWdRes, cbeSmsRes, tbSmsRes] = await Promise.all([
     pool.query(`SELECT id,method,account_name,account_number,owner_label,sms_agent_id,is_active,is_primary,notes,created_at FROM payment_accounts ORDER BY method ASC, is_primary DESC, id ASC`),
     pool.query(`SELECT id,name,token,match_text,active,created_at FROM sms_agents ORDER BY id ASC`).catch(() => ({ rows: [] })),
     pool.query(`SELECT value FROM system_settings WHERE key='owner_wallet_balance'`).catch(() => ({ rows: [] })),
     pool.query(`SELECT * FROM owner_agent_ledger ORDER BY id DESC LIMIT 60`).catch(() => ({ rows: [] })),
-    pool.query(`SELECT txn_id,user_id,username,method,amount,agent_assigned,target_account_name,target_account_number,bank_txn_id,created_at FROM transactions WHERE type='DEPOSIT' AND status='APPROVED' ORDER BY created_at DESC LIMIT 300`),
-    pool.query(`SELECT txn_id,user_id,username,method,amount,sender_account,agent_assigned,processed_by,payout_ref,payout_verified,status,created_at,updated_at FROM transactions WHERE type='WITHDRAWAL' AND status IN ('PENDING','APPROVED') ORDER BY created_at DESC LIMIT 200`),
+    pool.query(`SELECT COALESCE(NULLIF(TRIM(agent_assigned),''),'Owner') AS agent_assigned,COUNT(*)::int AS cnt,COALESCE(SUM(amount),0) AS total FROM transactions WHERE type='DEPOSIT' AND status='APPROVED' GROUP BY 1`),
+    pool.query(`SELECT COALESCE(NULLIF(TRIM(agent_assigned),''),'') AS agent_assigned,COALESCE(NULLIF(TRIM(processed_by),''),'') AS processed_by,COUNT(*)::int AS cnt,COALESCE(SUM(amount),0) AS total,COUNT(*) FILTER (WHERE payout_verified=TRUE)::int AS verified_cnt,COALESCE(SUM(amount) FILTER (WHERE payout_verified=TRUE),0) AS verified_total FROM transactions WHERE type='WITHDRAWAL' AND status='APPROVED' GROUP BY 1,2`),
+    pool.query(`SELECT entry_type,COALESCE(NULLIF(TRIM(agent_name),''),'Owner') AS agent_name,COALESCE(SUM(amount),0) AS total FROM owner_agent_ledger GROUP BY 1,2`).catch(() => ({ rows: [] })),
+    pool.query(`SELECT txn_id,user_id,username,method,amount,sender_account,agent_assigned,processed_by,payout_ref,payout_verified,status,created_at,updated_at FROM transactions WHERE type='WITHDRAWAL' AND status IN ('PENDING','APPROVED') AND COALESCE(payout_verified,FALSE)=FALSE ORDER BY created_at DESC LIMIT 50`),
     pool.query(`SELECT * FROM cbe_transactions ORDER BY id DESC LIMIT 40`).catch(() => ({ rows: [] })),
     pool.query(`SELECT * FROM telebirr_transactions ORDER BY id DESC LIMIT 40`).catch(() => ({ rows: [] }))
   ]);
@@ -2236,52 +2486,13 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
   const ownerWalletBalance = r2(num(ownerBalRes.rows[0]?.value || 0));
   const agentNameById = new Map(smsAgRes.rows.map(a => [a.id, a.name]));
 
-  // Aggregate per-agent/owner summary
-  const summaryMap = new Map();
-  const ensureBucket = label => {
-    const k = String(label || 'Owner').trim() || 'Owner';
-    if (!summaryMap.has(k)) {
-      summaryMap.set(k, {
-        agent: k,
-        depositsCount: 0, depositsAmount: 0,
-        withdrawalsCount: 0, withdrawalsAmount: 0,
-        withdrawalsVerifiedCount: 0, withdrawalsVerifiedAmount: 0,
-        floatFromOwner: 0, returnedToOwner: 0, outgoingExpenses: 0, netCashHeld: 0
-      });
-    }
-    return summaryMap.get(k);
-  };
-  ensureBucket('Owner');
-  accsRes.rows.forEach(a => ensureBucket(a.owner_label || 'Owner'));
-  smsAgRes.rows.forEach(a => ensureBucket(a.name));
-
-  for (const d of depsRes.rows) {
-    const b = ensureBucket(d.agent_assigned || 'Owner');
-    b.depositsCount++;
-    b.depositsAmount = r2(b.depositsAmount + num(d.amount));
-  }
-  for (const w of wdsRes.rows) {
-    if (w.status !== 'APPROVED') continue;
-    const rawActor = String(w.agent_assigned || '').trim() || String(w.processed_by || '').replace(/^Agent:\s*/i, '').trim() || 'Owner';
-    const b = ensureBucket(rawActor);
-    b.withdrawalsCount++;
-    b.withdrawalsAmount = r2(b.withdrawalsAmount + num(w.amount));
-    if (w.payout_verified) {
-      b.withdrawalsVerifiedCount++;
-      b.withdrawalsVerifiedAmount = r2(b.withdrawalsVerifiedAmount + num(w.amount));
-    }
-  }
-  for (const l of ledgerRes.rows) {
-    if (l.entry_type === 'OWNER_MANUAL_ADJ') continue;
-    const b = ensureBucket(l.agent_name);
-    if (l.entry_type === 'OWNER_TO_AGENT') b.floatFromOwner = r2(b.floatFromOwner + num(l.amount));
-    if (l.entry_type === 'AGENT_TO_OWNER') b.returnedToOwner = r2(b.returnedToOwner + num(l.amount));
-    if (l.entry_type === 'OWNER_EXPENSE') b.outgoingExpenses = r2(b.outgoingExpenses + num(l.amount));
-  }
-  const agentSummary = [...summaryMap.values()].map(b => ({
-    ...b,
-    netCashHeld: r2(b.depositsAmount + b.floatFromOwner - b.withdrawalsAmount - b.returnedToOwner - b.outgoingExpenses)
-  }));
+  const { agentSummary, systemSummary } = buildFinanceSummary({
+    accounts: accsRes.rows,
+    smsAgents: smsAgRes.rows,
+    depositBuckets: depAggRes.rows,
+    withdrawalBuckets: wdAggRes.rows,
+    ledgerBuckets: ledgerAggRes.rows
+  });
 
   const smsFeed = [
     ...cbeSmsRes.rows.map(x => ({
@@ -2300,7 +2511,7 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
     }))
   ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 60);
 
-  const unvWds = await attachPlayerNames(wdsRes.rows.filter(w => !w.payout_verified).slice(0, 50));
+  const unvWds = await attachPlayerNames(unvWdRes.rows);
 
   res.json({
     success: true,
@@ -2313,6 +2524,7 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
     verifyUrl: `${base}/api/verify?token=${tok.verifyToken}`,
     secretToken: tok.secretToken,
     agentSummary,
+    systemSummary,
     ledger: ledgerRes.rows,
     smsFeed,
     unverifiedWithdrawals: unvWds
@@ -2431,7 +2643,7 @@ app.post('/api/admin/owner-send-sms', admin, h(async (req, res) => {
         || allAccs.find(a => smsParsers.accountLastDigitsMatch(a.account_number, recipientAcc))
         || null;
     }
-    if (!agentName) agentName = targetAcc?.owner_label || party || 'Agent1';
+    if (!agentName) agentName = targetAcc?.owner_label || party || 'Agent 1';
 
     const cur = await db.query(`SELECT value FROM system_settings WHERE key='owner_wallet_balance'`);
     const before = r2(num(cur.rows[0]?.value || 0));
@@ -2645,17 +2857,24 @@ app.post('/api/admin/adjust-balance', admin, h(async (req, res) => {
   res.json({ success: true, message: `Adjusted ${amt} ETB (${action}) for ${uid}` });
 }));
 
-// Pays pct of each player's NEW net loss since the previous cashback (so it can never double-pay), with WAGER_REQ_MULT (50x) wagering.
-async function runCashback(pct, cutoff, actor, label) {
+// Pays pct (or VIP tier cashback %, whichever is higher) of each player's NEW net loss since previous cashback, with 50x wagering.
+async function runCashback(pct, cutoff, actor, label, { respectVip = true } = {}) {
   return tx(async c => {
-    const rows = (await c.query(`SELECT user_id,balance,(total_wagered-total_won) AS net_loss,COALESCE(cashback_settled_loss,0) AS settled FROM users
+    const rows = (await c.query(`SELECT user_id,balance,total_wagered,vip_claimed_tiers,(total_wagered-total_won) AS net_loss,COALESCE(cashback_settled_loss,0) AS settled FROM users
       WHERE (total_wagered-total_won-COALESCE(cashback_settled_loss,0))>=$1 AND LOWER(status)='active' ORDER BY user_id FOR UPDATE`, [cutoff])).rows;
     let n = 0, total = 0; const items = [];
     for (const u of rows) {
-      const fresh = num(u.net_loss) - num(u.settled), cb = r2(fresh * pct); if (cb <= 0) continue;
+      const vip = evaluateVipStatus({
+        totalWagered: u.total_wagered,
+        claimedTiers: u.vip_claimed_tiers,
+        baseCashbackPercent: r2(pct * 100)
+      });
+      const userPct = respectVip ? Math.max(pct, vip.cashbackPercent / 100) : pct;
+      const fresh = num(u.net_loss) - num(u.settled), cb = r2(fresh * userPct); if (cb <= 0) continue;
       const before = num(u.balance), after = r2(before + cb), wr = r2(cb * CONFIG.WAGER_REQ_MULT), id = newId('CB');
+      const pctNum = r2(userPct * 100);
       await c.query(`UPDATE users SET balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3,cashback_settled_loss=$4,last_cashback_at=NOW() WHERE user_id=$5`, [after, cb, wr, num(u.net_loss), u.user_id]);
-      await c.query(`INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','Cashback',$3,$3,'APPROVED',$4,$5)`, [id, u.user_id, cb, label, actor]);
+      await c.query(`INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','Cashback',$3,$3,'APPROVED',$4,$5)`, [id, u.user_id, cb, `${label} (${vip.tier} ${pctNum}%)`, actor]);
       await audit(c, u.user_id, 'CASHBACK', cb, before, after, id);
       n++; total += cb; items.push({ uid: u.user_id, cb, loss: r2(fresh) });
     }
@@ -2709,6 +2928,31 @@ async function cashbackTick() {
   }
 }
 setInterval(() => cashbackTick().catch(e => console.error('cashback tick:', e.message)), 60e3).unref();
+
+let rainDoneSlot = '';
+async function rainAutoTick() {
+  if (!schemaReady || !RAIN.auto) return;
+  const slot = hourlyRainSlotKey(new Date());
+  if (slot === rainDoneSlot) return;
+  await pool.query(`INSERT INTO system_settings (key,value) VALUES ('chat_rain_last_slot','') ON CONFLICT (key) DO NOTHING`).catch(() => {});
+  const claim = await pool.query(`UPDATE system_settings SET value=$1 WHERE key='chat_rain_last_slot' AND value<>$1`, [slot]).catch(() => ({ rowCount: 0 }));
+  if (claim.rowCount !== 1) { rainDoneSlot = slot; return; }
+  try {
+    await createChatRainDrop({
+      amountPerWinner: RAIN.amount,
+      maxWinners: RAIN.maxWinners,
+      durationMinutes: RAIN.durationMinutes,
+      note: 'Hourly Free Bet Rain! Tap Claim fast!',
+      createdBy: 'Hourly Auto',
+      slotKey: slot
+    });
+    rainDoneSlot = slot;
+  } catch (e) {
+    console.error('auto rain drop failed:', e.message);
+    await pool.query(`UPDATE system_settings SET value='' WHERE key='chat_rain_last_slot' AND value=$1`, [slot]).catch(() => {});
+  }
+}
+setInterval(() => rainAutoTick().catch(e => console.error('rain tick:', e.message)), 60e3).unref();
 
 app.post('/api/admin/create-promo', admin, h(async (req, res) => {
   const code = String(req.body?.code || '').trim().toUpperCase().slice(0, 40);
@@ -2872,5 +3116,6 @@ ensureSchema()
     schemaReady = true;
     smsVerifier.startCbeBackgroundResolver();
     setInterval(() => processAutoPaidWithdrawals().catch(() => {}), AUTO_WITHDRAWAL_POLL_MS).unref();
+    setTimeout(() => rainAutoTick().catch(() => {}), 5000).unref();
     server.listen(PORT, '0.0.0.0', () => console.log(`Hulu Bet server on 0.0.0.0:${PORT}`));
   });

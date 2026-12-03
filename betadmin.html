@@ -287,7 +287,7 @@ const urlMode = new URLSearchParams(location.search).get('mode');
 let LOGIN_MODE = (pathLow.includes('/agent') || urlMode === 'agent') ? 'agent' : 'admin';
 
 let PIN = '', ACTOR = 'Admin', ROLE = 'admin';
-let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null;
+let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null, RAINS = [];
 let page = 'Overview', prev = { d: 0, w: 0 };
 let adminRange = 'all', userListQ = '', selectedBetUser = 'ALL', betListQ = '';
 let wdFilterQ = '', wdFilterMethod = 'ALL', wdStatusFilter = 'ALL', wdSortBy = 'pending_first';
@@ -443,6 +443,18 @@ async function loadFinance(silent) {
   if (d && d.success) {
     FR = d;
     if (!modalOpen() && page === 'Accounts & SMS') R();
+  } else if (!silent && d?.message) {
+    toast(d.message, true);
+  }
+  return d;
+}
+
+async function loadRains(silent) {
+  if (ROLE !== 'admin') return null;
+  const d = await call('/api/admin/chat/rain');
+  if (d && d.success) {
+    RAINS = Array.isArray(d.rains) ? d.rains : [];
+    if (!modalOpen() && page === 'Promo') R();
   } else if (!silent && d?.message) {
     toast(d.message, true);
   }
@@ -639,6 +651,21 @@ const ACT = {
     v => v.reason ? act('/api/admin/adjust-balance', { userId: d.id, amount: v.amount, action: v.action, reason: v.reason }) : toast('Reason is required', true), 'Apply'),
   promoNew: () => ask('New promo code', [{ k: 'code', label: 'Code' }, { k: 'amt', label: 'Bonus Credit (ETB, 50x wager)', type: 'number' }, { k: 'max', label: 'Max uses', type: 'number', value: '100' }], v => act('/api/admin/create-promo', { code: v.code, bonusAmount: v.amt, maxUses: v.max }), 'Create'),
   promoToggle: d => act('/api/admin/toggle-promo', { code: d.code }),
+  rainRefresh: () => loadRains(),
+  rainLaunch: () => ask('Launch Live Chat Rain Drop', [
+    { k: 'amountPerWinner', label: 'Free Bet Amount Per Winner (ETB)', type: 'number', value: '10' },
+    { k: 'maxWinners', label: 'Max Fast Winners (10–20)', type: 'number', value: '15' },
+    { k: 'durationMinutes', label: 'Active Duration (minutes)', type: 'number', value: '10' },
+    { k: 'note', label: 'Chat Announcement Message', value: 'Free Bet Rain! Fast players win!' }
+  ], async v => {
+    const r = await act('/api/admin/chat/rain', {
+      amountPerWinner: Number(v.amountPerWinner),
+      maxWinners: parseInt(v.maxWinners, 10),
+      durationMinutes: parseInt(v.durationMinutes, 10),
+      note: v.note
+    });
+    if (r?.success) await loadRains(true);
+  }, 'Launch Rain'),
   cashback: () => ask('Distribute cashback', [{ k: 'pct', label: 'Percent of NEW net loss (1-50)', type: 'number', value: String(D?.settings?.cashbackPercent || 10) }, { k: 'min', label: 'Minimum new net loss (ETB)', type: 'number', value: String(D?.settings?.cashbackMinLoss || 100) }],
     v => sure('Pay ' + v.pct + '% cashback?', `Credits Bonus Balance to eligible players (${D?.settings?.wagerReqMult || 50}x wagering applies).`, () => act('/api/admin/distribute-cashback', { percentage: v.pct, minLoss: v.min })), 'Next'),
   reward: () => ask('Batch reward players', [{ k: 'ids', label: 'Player IDs (comma separated)', long: 1 }, { k: 'amt', label: 'Bonus Credit each (ETB, max 1000)', type: 'number' }],
@@ -735,7 +762,7 @@ const ACT = {
       { k: 'method', label: 'Provider', type: 'select', options: ['Telebirr', 'CBE'] },
       { k: 'accountName', label: 'Account Holder Name', ph: 'e.g. Aymen / Agent 1' },
       { k: 'accountNumber', label: 'Phone or Bank Account Number', ph: 'e.g. 09... or 1000...' },
-      { k: 'ownerLabel', label: 'Owner / Agent Label', value: 'Agent1', ph: 'Owner or Agent1' },
+      { k: 'ownerLabel', label: 'Owner / Agent Label', value: 'Agent 1', ph: 'Owner or Agent 1' },
       { k: 'smsAgentId', label: 'Link SMS Forwarder Agent (optional)', type: 'select', options: smsOpts },
       { k: 'isPrimary', label: 'Make Active Primary for Players?', type: 'select', options: ['YES', 'NO'] },
       { k: 'notes', label: 'Notes (optional)', ph: 'e.g. Secondary agent phone' }
@@ -882,7 +909,8 @@ const playersTable = (rawList, qText = '', opts = {}) => {
     ? ['ID', 'Player', 'Total Bal', 'Bonus (50x)', 'Bets', 'Wagered', 'Won', 'Net', 'Dep / Wd', 'Status', 'Actions']
     : ['ID', 'Player', 'Total Bal', 'Bonus (50x)', 'Wager Left', '1st Dep', 'Status', 'Wagered', 'Won', 'Actions'];
   const html = tbl(cols, list.map(u => {
-    const uDisp = esc(u.name) + (u.telegram_username ? ` <span class="k">@${esc(u.telegram_username)}</span>` : '');
+    const vipTag = u.vipTier ? ` <span class="b pu" title="${Number(u.vipCashbackPercent || 10)}% Cashback">${esc((u.vipIcon || '') + ' ' + u.vipTier)}</span>` : '';
+    const uDisp = esc(u.name) + vipTag + (u.telegram_username ? ` <span class="k">@${esc(u.telegram_username)}</span>` : '');
     const acts =
       btn('Bets', 'focusUserBets', { uid: u.id }, selectedBetUser === String(u.id) ? 'g2' : 'm') +
       btn('Top-up', 'topup', { id: u.id, name: u.name }, 'g2') +
@@ -1496,19 +1524,23 @@ const V = {
     const accs = fr.accounts || [];
     const pT = accs.find(a => a.method === 'Telebirr' && a.is_primary && a.is_active) || accs.find(a => a.method === 'Telebirr' && a.is_active);
     const pC = accs.find(a => a.method === 'CBE' && a.is_primary && a.is_active) || accs.find(a => a.method === 'CBE' && a.is_active);
-    const totDep = (fr.agentSummary || []).reduce((s, x) => s + Number(x.depositsAmount || 0), 0);
-    const totFloat = (fr.agentSummary || []).reduce((s, x) => s + Number(x.floatFromOwner || 0), 0);
-    const totWd = (fr.agentSummary || []).reduce((s, x) => s + Number(x.withdrawalsAmount || 0), 0);
-    const totWdVer = (fr.agentSummary || []).reduce((s, x) => s + Number(x.withdrawalsVerifiedCount || 0), 0);
+    const sysSum = fr.systemSummary || null;
+    const totDep = sysSum ? Number(sysSum.totalDepositsAmount || 0) : (fr.agentSummary || []).reduce((s, x) => s + Number(x.depositsAmount || 0), 0);
+    const totFloat = sysSum ? Number(sysSum.totalFloatSent || 0) : (fr.agentSummary || []).reduce((s, x) => s + Number(x.floatFromOwner || 0), 0);
+    const totWd = sysSum ? Number(sysSum.totalWithdrawalsAmount || 0) : (fr.agentSummary || []).reduce((s, x) => s + Number(x.withdrawalsAmount || 0), 0);
+    const totWdVer = sysSum ? Number(sysSum.totalWithdrawalsVerifiedCount || 0) : (fr.agentSummary || []).reduce((s, x) => s + Number(x.withdrawalsVerifiedCount || 0), 0);
+    const totWdMan = sysSum ? Number(sysSum.totalWithdrawalsManualCount || 0) : (fr.agentSummary || []).reduce((s, x) => s + Number(x.withdrawalsManualCount || 0), 0);
+    const totExp = sysSum ? Number(sysSum.totalExpensesAmount || 0) : (fr.agentSummary || []).reduce((s, x) => s + Number(x.outgoingExpenses || 0), 0);
+    const netSystemCash = sysSum ? Number(sysSum.netSystemCash || 0) : (totDep - totWd - totExp);
     const qSms = smsFilterQ.toLowerCase();
     const smsRows = (fr.smsFeed || []).filter(s => !qSms || [s.bank, s.txType, s.ref, s.party, s.recipientAccount, s.agentName, s.claimedUsername, s.claimedTxnId].some(v => String(v || '').toLowerCase().includes(qSms)));
     const unv = fr.unverifiedWithdrawals || [];
 
     return `<div class="g">
-      <div class="c kpi"><div class="k">Owner Wallet Balance</div><div class="v" style="color:var(--ac)">${etb(fr.ownerWalletBalance)}</div><div class="sub">Float Sent: ${etb(totFloat)}</div></div>
+      <div class="c kpi"><div class="k">Owner Wallet Balance</div><div class="v" style="color:var(--ac)">${etb(fr.ownerWalletBalance)}</div><div class="sub">Float Sent: ${etb(totFloat)} · Net Cash: ${etb(netSystemCash)}</div></div>
       <div class="c kpi"><div class="k">Active Telebirr</div><div class="v" style="font-size:16px;color:var(--cy)">${pT ? esc(pT.account_number) : 'None'}</div><div class="sub">${pT ? `${esc(pT.account_name)} · ${esc(pT.owner_label)}` : 'Set a primary Telebirr'}</div></div>
       <div class="c kpi"><div class="k">Active CBE</div><div class="v" style="font-size:16px;color:var(--am)">${pC ? esc(pC.account_number) : 'None'}</div><div class="sub">${pC ? `${esc(pC.account_name)} · ${esc(pC.owner_label)}` : 'Set a primary CBE'}</div></div>
-      <div class="c kpi"><div class="k">Deposits / Payouts</div><div class="v" style="font-size:16px">${etb(totDep)}</div><div class="sub">Paid: ${etb(totWd)} (${totWdVer} SMS ✓)</div></div>
+      <div class="c kpi"><div class="k">Deposits / Payouts</div><div class="v" style="font-size:16px">${etb(totDep)}</div><div class="sub">Paid: ${etb(totWd)} (${totWdVer} SMS ✓ · ${totWdMan} Manual)</div></div>
     </div>
 
     <div class="c">
@@ -1560,11 +1592,15 @@ const V = {
       <div class="c">
         <h2>📊 Agent &amp; Owner Reconciliation</h2>
         <p class="k" style="margin-top:0">Net Cash Held = Verified Deposits + Float − Withdrawals Paid − Returned − Outgoing Expenses</p>
+        <div class="li" style="margin-bottom:8px">
+          <span><b>System Cash Summary</b> <span class="k">(All-time SQL totals)</span></span>
+          <span>Dep <b>${etb(totDep)}</b> − Paid <b>${etb(totWd)}</b> − Exp <b>${etb(totExp)}</b> = <b style="color:${netSystemCash >= 0 ? 'var(--ac)' : 'var(--rd)'}">${etb(netSystemCash)}</b></span>
+        </div>
         ${(fr.agentSummary || []).length ? tbl(['Agent / Owner', 'Deposits (+)', 'Float (+)', 'Paid (-)', 'Expenses (-)', 'Net Held'], fr.agentSummary.map(s => [
           `<b>${esc(s.agent)}</b>`,
           `${etb(s.depositsAmount)}<br><span class="k">${s.depositsCount} deps</span>`,
           etb(s.floatFromOwner),
-          `${etb(s.withdrawalsAmount)}<br><span class="k">${s.withdrawalsVerifiedCount}/${s.withdrawalsCount} SMS ✓</span>`,
+          `${etb(s.withdrawalsAmount)}<br><span class="k">${s.withdrawalsVerifiedCount} SMS ✓ · ${s.withdrawalsManualCount ?? Math.max(0, Number(s.withdrawalsCount || 0) - Number(s.withdrawalsVerifiedCount || 0))} Manual</span>`,
           `<span style="color:var(--am)">${etb(s.outgoingExpenses || 0)}</span>`,
           `<b style="color:${s.netCashHeld >= 0 ? 'var(--ac)' : 'var(--rd)'}">${etb(s.netCashHeld)}</b>`
         ])) : empty('No reconciliation rows yet.')}
@@ -1695,10 +1731,32 @@ const V = {
   Promo() {
     const wrx = D.settings.wagerReqMult ?? 50, fdp = D.settings.firstDepBonusPct ?? 20, fdm = D.settings.firstDepBonusMin ?? 300;
     return `<div class="c">
-      <h2>Active Bonus Rules</h2>
+      <h2>Active Bonus Rules &amp; VIP Cashback</h2>
       <div class="li"><span>First Deposit Bonus (${fdm}+ ETB)</span>${badge(`+${fdp}% Credit · ${wrx}x Wager`, 'pu')}</div>
+      <div class="li"><span>VIP Rank Progression (Bronze → Silver → Gold → VIP)</span>${badge('10% / 12% / 14% / 16% Cashback + Rank Bonuses', 'ok')}</div>
       <div class="li"><span>Bonus Credit Withdrawal Policy</span>${badge(`Playable Only · No Direct Cashout Until ${wrx}x Cleared`, 'wa')}</div>
       <div class="li"><span>Welcome Bonus / Referral Bonus</span><span><b>${etb(D.settings.welcomeBonus)}</b> / <b>${etb(D.settings.referralBonus)}</b></span></div>
+    </div>
+    <div class="c">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0">🌧️ Live Chat &quot;Rain&quot; Promo Drops</h2>
+          <p class="k" style="margin:3px 0 0">Drop Claim Free Bet rewards for the fastest 10–20 players in Live Community Chat (auto hourly + manual admin drops).</p>
+        </div>
+        <div class="row">
+          ${btn('⟳ Refresh', 'rainRefresh', {}, 'm')}
+          ${btn('+ Launch Chat Rain', 'rainLaunch', {}, 'g2')}
+        </div>
+      </div>
+      ${RAINS.length ? tbl(['Rain ID', 'Amount', 'Winners', 'Note', 'By', 'Status', 'Expires'], RAINS.slice(0, 12).map(r => [
+        `<code>${esc(r.rainId)}</code>`,
+        `<b>${etb(r.amountPerWinner)}</b>`,
+        `<b>${r.claimedCount} / ${r.maxWinners}</b>`,
+        esc(r.note),
+        esc(r.createdBy),
+        badge(r.isActive ? 'ACTIVE' : r.isFull ? 'FULL' : 'ENDED', r.isActive ? 'ok' : r.isFull ? 'in' : 'no'),
+        r.expiresAt ? fmtTime(r.expiresAt) : '—'
+      ])) : empty('No Rain drops yet — click "+ Launch Chat Rain" to drop a Free Bet in Live Chat.')}
     </div>
     <div class="c"><h2>Promo Codes</h2>${D.promos.length ? D.promos.map(p => `<div class="li"><span><b>${esc(p.c)}</b><br><span class="k">${esc(p.d)}</span></span><span class="row">${badge(p.on ? 'active' : 'off', p.on ? 'ok' : 'no')}${btn(p.on ? 'Disable' : 'Enable', 'promoToggle', { code: p.c }, p.on ? 'm' : 'g2')}</span></div>`).join('') : empty('No promo codes')}<div style="margin-top:10px">${btn('+ New promo', 'promoNew', {}, 'g2')}</div></div>
     <div class="c"><h2>Cashback &amp; Batch Rewards</h2><p class="k">All bonus payouts credit the player's Bonus Balance with ${wrx}x wagering (cannot be withdrawn directly until wager requirement clears).</p>${btn('Distribute Cashback', 'cashback', {}, 'g2')}${btn('Batch Reward Players', 'reward', {}, 'm')}</div>`;
@@ -1842,6 +1900,7 @@ async function go(p) {
   if (p === 'Audit') { const d = await call('/api/admin/audit'); AL = d.success ? d.log : []; R(); }
   if (p === 'Sports') { const d = await call('/api/admin/sports'); SM = d.success ? d.matches : []; R(); }
   if (p === 'Accounts & SMS') { await loadFinance(); }
+  if (p === 'Promo') { await loadRains(); }
   if (p === '12h Audit') {
     const [r12, botRes] = await Promise.all([
       call('/api/admin/reports-12h'),
@@ -1858,6 +1917,7 @@ setInterval(() => {
   if (ROLE === 'agent') { load(true); return; }
   if (['Overview', 'Deposits', 'Withdrawals', 'Bets'].includes(page)) load(true);
   if (page === 'Accounts & SMS') loadFinance(true);
+  if (page === 'Promo') loadRains(true);
   if (page === 'Sports') call('/api/admin/sports').then(d => { if (d.success) { SM = d.matches; R(); } });
 }, 15000);
 </script>
