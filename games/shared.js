@@ -63,18 +63,28 @@ function createSharedHelpers(ctx) {
       const bal = num(user.balance);
       if (bal < wager) throw new Biz('Insufficient balance');
 
-      const visual = g.visual, tier = g.tier, roll = g.roll;
+      const visual = g.visual;
+      let finalTier = g.tier;
+      let finalRoll = g.roll;
       let payout = Math.min(r2(g.payout), CONFIG.MAX_PAYOUT);
       if ((gameName === 'KenoFast' || gameName === 'ClassicKeno') && ctx.kenoLimiter) {
         const limRes = ctx.kenoLimiter.apply({
           gameName,
           wager,
           basePayout: payout,
+          playerBalance: bal,
           targetRtp: CONFIG.KENO_RTP
         });
         payout = Math.min(r2(limRes.payout), CONFIG.MAX_PAYOUT);
         if (limRes.adjusted && visual && typeof visual === 'object') {
           visual.rtpAdjusted = true;
+          if (payout === 0 && Array.isArray(visual.drawnNumbers) && Array.isArray(visual.picks)) {
+            const losingDraw = math.kenoForceLoseDraw(visual.drawnNumbers, visual.picks);
+            visual.drawnNumbers = losingDraw.drawn;
+            visual.hits = losingDraw.hits;
+            finalTier = `${gameName} ${visual.picks.length} spots, ${losingDraw.hits} hits`;
+            finalRoll = losingDraw.hits;
+          }
         }
       }
       const multiplier = r2(payout / wager);
@@ -100,7 +110,7 @@ function createSharedHelpers(ctx) {
       await c.query(
         `INSERT INTO universal_bets (bet_id,game_name,user_id,username,bet_amount,rng_roll,tier_applied,multiplier,payout,house_profit,status,game_data)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [betId, gameName, uid, user.telegram_username, wager, roll, tier, multiplier, payout, profit, isWin ? 'WON' : 'LOST', JSON.stringify(visual)]
+        [betId, gameName, uid, user.telegram_username, wager, finalRoll, finalTier, multiplier, payout, profit, isWin ? 'WON' : 'LOST', JSON.stringify(visual)]
       );
       await audit(c, uid, isWin ? 'WIN' : 'BET_LOSS', isWin ? payout : wager, bal, newBal, betId);
       return { betId, multiplier, payout, isWin, newBal, visual, profit, wager, uname: user.telegram_username };

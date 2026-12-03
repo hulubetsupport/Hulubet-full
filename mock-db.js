@@ -173,6 +173,9 @@ function createMockPool() {
         user_id: id,
         telegram_username: uname || 'player',
         full_name: fname || 'Player',
+        withdraw_full_name: '',
+        withdraw_telebirr: '',
+        withdraw_cbe: '',
         balance: Number(bal),
         bonus_balance: Number(bal),
         wager_requirement_left: Number(wr || 0),
@@ -415,6 +418,14 @@ function createMockPool() {
       const u = db.users.get(String(params[1]));
       if (!u) return { rows: [], rowCount: 0 };
       u.balance = Number(params[0]);
+      return { rows: [], rowCount: 1 };
+    }
+    if (low.startsWith('update users set withdraw_full_name=$1,withdraw_telebirr=$2,withdraw_cbe=$3 where user_id=$4')) {
+      const u = db.users.get(String(params[3]));
+      if (!u) return { rows: [], rowCount: 0 };
+      u.withdraw_full_name = String(params[0] || '');
+      u.withdraw_telebirr = String(params[1] || '');
+      u.withdraw_cbe = String(params[2] || '');
       return { rows: [], rowCount: 1 };
     }
     if (low.startsWith('update users set referral_paid=true')) {

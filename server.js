@@ -40,6 +40,7 @@ const { createMissingRefGuard } = require('./lib/deposit-guard');
 const { evaluateVipStatus, claimUnlockedVipRewards } = require('./lib/vip-engine');
 const { CHAT_RETENTION_MS, DEFAULT_AUTO_RAIN_AMOUNT, DEFAULT_AUTO_RAIN_WINNERS, DEFAULT_RAIN_DURATION_MIN, validateRainInput, hourlyRainSlotKey, formatRainDrop } = require('./lib/chat-rain');
 const { buildFinanceSummary } = require('./lib/finance-report');
+const { resolveAndLockWithdrawalProfile } = require('./lib/withdrawal-profile');
 
 const ENV = process.env;
 const HAS_DB = Boolean(ENV.DATABASE_URL);
@@ -346,6 +347,9 @@ const userView = (u, isNew) => {
     firstDepBonusMin: CONFIG.FIRST_DEP_BONUS_MIN,
     firstDepBonusPct: CONFIG.FIRST_DEP_BONUS_PCT,
     vip,
+    withdrawFullName: String(u.withdraw_full_name || '').trim(),
+    withdrawTelebirr: String(u.withdraw_telebirr || '').trim(),
+    withdrawCbe: String(u.withdraw_cbe || '').trim(),
     role: u.role, status: u.status
   };
 };
@@ -354,7 +358,7 @@ const userView = (u, isNew) => {
 async function ensureSchema() {
   const S = [
     `CREATE TABLE IF NOT EXISTS casino_vault (id INTEGER PRIMARY KEY DEFAULT 1,vault_balance NUMERIC(14,2) DEFAULT 200000.00,total_wagered NUMERIC(14,2) DEFAULT 0,total_payouts NUMERIC(14,2) DEFAULT 0,gross_profit NUMERIC(14,2) DEFAULT 0,total_bonus_awarded NUMERIC(14,2) DEFAULT 0,updated_at TIMESTAMPTZ DEFAULT NOW())`,
-    `CREATE TABLE IF NOT EXISTS users (user_id VARCHAR(64) PRIMARY KEY,telegram_username VARCHAR(128) DEFAULT '',full_name VARCHAR(128) DEFAULT 'Player',balance NUMERIC(14,2) DEFAULT 0,bonus_balance NUMERIC(14,2) DEFAULT 0,wager_requirement_left NUMERIC(14,2) DEFAULT 0,deposit_odds_left NUMERIC(14,2) DEFAULT 0,total_deposited NUMERIC(14,2) DEFAULT 0,total_wagered NUMERIC(14,2) DEFAULT 0,total_won NUMERIC(14,2) DEFAULT 0,first_deposit_completed VARCHAR(8) DEFAULT 'NO',referrer_id VARCHAR(64) DEFAULT '',referral_paid BOOLEAN DEFAULT FALSE,last_cashback_at TIMESTAMPTZ,last_spin_at TIMESTAMPTZ,cashback_settled_loss NUMERIC(14,2) DEFAULT 0,vip_claimed_tiers TEXT DEFAULT '',last_active_at TIMESTAMPTZ DEFAULT NOW(),role VARCHAR(24) DEFAULT 'player',status VARCHAR(24) DEFAULT 'active',created_at TIMESTAMPTZ DEFAULT NOW())`,
+    `CREATE TABLE IF NOT EXISTS users (user_id VARCHAR(64) PRIMARY KEY,telegram_username VARCHAR(128) DEFAULT '',full_name VARCHAR(128) DEFAULT 'Player',withdraw_full_name VARCHAR(128) DEFAULT '',withdraw_telebirr VARCHAR(32) DEFAULT '',withdraw_cbe VARCHAR(32) DEFAULT '',balance NUMERIC(14,2) DEFAULT 0,bonus_balance NUMERIC(14,2) DEFAULT 0,wager_requirement_left NUMERIC(14,2) DEFAULT 0,deposit_odds_left NUMERIC(14,2) DEFAULT 0,total_deposited NUMERIC(14,2) DEFAULT 0,total_wagered NUMERIC(14,2) DEFAULT 0,total_won NUMERIC(14,2) DEFAULT 0,first_deposit_completed VARCHAR(8) DEFAULT 'NO',referrer_id VARCHAR(64) DEFAULT '',referral_paid BOOLEAN DEFAULT FALSE,last_cashback_at TIMESTAMPTZ,last_spin_at TIMESTAMPTZ,cashback_settled_loss NUMERIC(14,2) DEFAULT 0,vip_claimed_tiers TEXT DEFAULT '',last_active_at TIMESTAMPTZ DEFAULT NOW(),role VARCHAR(24) DEFAULT 'player',status VARCHAR(24) DEFAULT 'active',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS transactions (txn_id VARCHAR(64) PRIMARY KEY,user_id VARCHAR(64) NOT NULL,username VARCHAR(128) DEFAULT '',type VARCHAR(32) NOT NULL,method VARCHAR(32) DEFAULT '',amount NUMERIC(14,2) NOT NULL,net_amount NUMERIC(14,2) DEFAULT 0,bank_txn_id VARCHAR(64),sender_account VARCHAR(128) DEFAULT '',agent_assigned VARCHAR(64) DEFAULT '',status VARCHAR(32) DEFAULT 'PENDING',remarks TEXT DEFAULT '',processed_by VARCHAR(64) DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW(),updated_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS universal_bets (bet_id VARCHAR(64) PRIMARY KEY,user_id VARCHAR(64) NOT NULL,username VARCHAR(128) DEFAULT '',game_name VARCHAR(64) NOT NULL,bet_amount NUMERIC(14,2) NOT NULL,multiplier NUMERIC(10,4) DEFAULT 0,payout NUMERIC(14,2) DEFAULT 0,house_profit NUMERIC(14,2) DEFAULT 0,status VARCHAR(24) DEFAULT 'IN_FLIGHT',flight_start TIMESTAMPTZ DEFAULT NOW(),created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS balance_audit_logs (id BIGSERIAL PRIMARY KEY,user_id VARCHAR(64),action_type VARCHAR(40),amount NUMERIC(14,2),balance_before NUMERIC(14,2),balance_after NUMERIC(14,2),reference_id VARCHAR(64),created_at TIMESTAMPTZ DEFAULT NOW())`,
@@ -373,7 +377,7 @@ async function ensureSchema() {
     `CREATE TABLE IF NOT EXISTS sports_bets (ticket_id VARCHAR(64) PRIMARY KEY,bet_id VARCHAR(64),user_id VARCHAR(64),username VARCHAR(128),match_id VARCHAR(64),match_title TEXT,market TEXT,odds NUMERIC(8,2),stake NUMERIC(14,2),potential_win NUMERIC(14,2),cashout_value NUMERIC(14,2),payout NUMERIC(14,2) DEFAULT 0,status VARCHAR(24) DEFAULT 'IN_PLAY',created_at TIMESTAMPTZ DEFAULT NOW(),settled_at TIMESTAMPTZ)`,
     `ALTER TABLE sports_bets ADD COLUMN IF NOT EXISTS ticket_id VARCHAR(64), ADD COLUMN IF NOT EXISTS bet_id VARCHAR(64), ADD COLUMN IF NOT EXISTS user_id VARCHAR(64), ADD COLUMN IF NOT EXISTS username VARCHAR(128), ADD COLUMN IF NOT EXISTS match_id VARCHAR(64), ADD COLUMN IF NOT EXISTS match_title TEXT, ADD COLUMN IF NOT EXISTS market TEXT, ADD COLUMN IF NOT EXISTS odds NUMERIC(8,2), ADD COLUMN IF NOT EXISTS stake NUMERIC(14,2), ADD COLUMN IF NOT EXISTS potential_win NUMERIC(14,2), ADD COLUMN IF NOT EXISTS cashout_value NUMERIC(14,2), ADD COLUMN IF NOT EXISTS payout NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS status VARCHAR(24) DEFAULT 'IN_PLAY', ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(), ADD COLUMN IF NOT EXISTS settled_at TIMESTAMPTZ`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_sports_ticket ON sports_bets (ticket_id) WHERE ticket_id IS NOT NULL`,
-    `ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_balance NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS wager_requirement_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS deposit_odds_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_won NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_wagered NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_deposited NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS referrer_id VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS referral_paid BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS last_cashback_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS last_spin_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cashback_settled_loss NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS vip_claimed_tiers TEXT DEFAULT '', ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_balance NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS wager_requirement_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS deposit_odds_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_won NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_wagered NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_deposited NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS referrer_id VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS referral_paid BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS last_cashback_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS last_spin_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cashback_settled_loss NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS vip_claimed_tiers TEXT DEFAULT '', ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS withdraw_full_name VARCHAR(128) DEFAULT '', ADD COLUMN IF NOT EXISTS withdraw_telebirr VARCHAR(32) DEFAULT '', ADD COLUMN IF NOT EXISTS withdraw_cbe VARCHAR(32) DEFAULT ''`,
     `CREATE TABLE IF NOT EXISTS payment_accounts (id SERIAL PRIMARY KEY,method VARCHAR(32) NOT NULL,account_name VARCHAR(120) NOT NULL,account_number VARCHAR(64) NOT NULL,owner_label VARCHAR(80) DEFAULT 'Owner',sms_agent_id INTEGER,is_active BOOLEAN DEFAULT TRUE,is_primary BOOLEAN DEFAULT FALSE,notes TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS owner_agent_ledger (id SERIAL PRIMARY KEY,entry_type VARCHAR(32) NOT NULL,method VARCHAR(32) DEFAULT 'Telebirr',agent_name VARCHAR(80) NOT NULL,account_id INTEGER,amount NUMERIC(14,2) NOT NULL,bank_ref VARCHAR(64),owner_balance_before NUMERIC(14,2) DEFAULT 0,owner_balance_after NUMERIC(14,2) DEFAULT 0,raw_sms TEXT DEFAULT '',notes TEXT DEFAULT '',actor VARCHAR(80) DEFAULT 'Admin',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_owner_ledger_ref ON owner_agent_ledger (bank_ref) WHERE bank_ref IS NOT NULL AND bank_ref <> ''`,
@@ -1683,15 +1687,46 @@ app.get('/api/cashier/history', userAuth, limit('hist', 180, 60e3), h(async (req
     status: String(t.status).toLowerCase(), note: String(t.status).toUpperCase() === 'REJECTED' ? (t.remarks || '') : '', at: t.created_at })) });
 }));
 
+app.post('/api/cashier/withdraw-profile', userAuth, limit('wdprof', 20, 60e3), h(async (req, res) => {
+  const method = PAY_METHODS.includes(req.body.method) ? req.body.method : 'Telebirr';
+  const rawAcc = String(req.body.accountNumber || '').trim();
+  const rawName = String(req.body.fullName || req.body.firstName || req.body.customerName || req.body.recipientName || '').trim().slice(0, 120);
+  const out = await tx(async c => {
+    const u = await lockUser(c, req.tg.id);
+    const prof = resolveAndLockWithdrawalProfile({
+      existingFullName: u.withdraw_full_name,
+      existingTelebirr: u.withdraw_telebirr,
+      existingCbe: u.withdraw_cbe,
+      method,
+      fullNameInput: rawName,
+      accountInput: rawAcc
+    });
+    if (!prof.ok) throw new Biz(prof.message, 400, { code: prof.code });
+    if (prof.shouldLockFullName || prof.shouldLockTelebirr || prof.shouldLockCbe) {
+      await c.query(
+        'UPDATE users SET withdraw_full_name=$1,withdraw_telebirr=$2,withdraw_cbe=$3 WHERE user_id=$4',
+        [prof.nextFullName, prof.nextTelebirr, prof.nextCbe, req.tg.id]
+      );
+    }
+    return prof;
+  });
+  cacheInvalidate('admin:dashboard');
+  res.json({
+    success: true,
+    withdrawFullName: out.nextFullName,
+    withdrawTelebirr: out.nextTelebirr,
+    withdrawCbe: out.nextCbe,
+    message: 'Default withdrawal details saved & locked.'
+  });
+}));
+
 app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req, res) => {
   if (!CONFIG.WITHDRAWALS_ENABLED) {
     throw new Biz('Withdrawals are temporarily paused by admin. Please try again later.', 503, { code: 'WITHDRAWALS_PAUSED' });
   }
   const amt = r2(req.body.amount), acc = String(req.body.accountNumber || '').trim(), method = PAY_METHODS.includes(req.body.method) ? req.body.method : 'Telebirr';
-  const firstName = String(req.body.firstName || req.body.customerName || req.body.recipientName || '').trim().slice(0, 120);
+  const rawName = String(req.body.fullName || req.body.firstName || req.body.customerName || req.body.recipientName || '').trim().slice(0, 120);
   if (!(amt >= CONFIG.MIN_WTH && amt <= CONFIG.MAX_WTH)) throw new Biz(`Withdrawal must be between ${CONFIG.MIN_WTH} and ${CONFIG.MAX_WTH} ETB`);
-  if (firstName.length < 2) throw new Biz('Enter recipient first name (min 2 letters) for Telebirr / CBE payout');
-  if (!/^[0-9+\-\s]{8,20}$/.test(acc)) throw new Biz('Enter a valid phone / account number');
   const out = await tx(async c => {
     const u = await lockUser(c, req.tg.id), bal = num(u.balance);
     const fd = await checkUserFirstDeposit(c, req.tg.id, u);
@@ -1708,6 +1743,15 @@ app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req,
       depositOddReq: CONFIG.DEPOSIT_ODD_REQ
     });
     if (!check.allowed) throw new Biz(check.reason);
+    const prof = resolveAndLockWithdrawalProfile({
+      existingFullName: u.withdraw_full_name,
+      existingTelebirr: u.withdraw_telebirr,
+      existingCbe: u.withdraw_cbe,
+      method,
+      fullNameInput: rawName,
+      accountInput: acc
+    });
+    if (!prof.ok) throw new Biz(prof.message, 400, { code: prof.code });
     const inflight = await c.query(`SELECT 1 FROM universal_bets WHERE user_id=$1 AND status='IN_FLIGHT' AND flight_start > NOW() - INTERVAL '6 minutes' LIMIT 1`, [req.tg.id]);
     if (inflight.rows.length) throw new Biz('Finish your running game round first');
     const pend = await c.query(`SELECT COUNT(*) n FROM transactions WHERE user_id=$1 AND type='WITHDRAWAL' AND status='PENDING'`, [req.tg.id]);
@@ -1719,14 +1763,36 @@ app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req,
     const note = 'Awaiting admin payout' + (flags.length ? ' | REVIEW: ' + flags.join(', ') : '');
     const newBal = r2(bal - amt), id = newId('WTH');
     await c.query('UPDATE users SET balance=$1 WHERE user_id=$2', [newBal, req.tg.id]);
+    if (prof.shouldLockFullName || prof.shouldLockTelebirr || prof.shouldLockCbe) {
+      await c.query(
+        'UPDATE users SET withdraw_full_name=$1,withdraw_telebirr=$2,withdraw_cbe=$3 WHERE user_id=$4',
+        [prof.nextFullName, prof.nextTelebirr, prof.nextCbe, req.tg.id]
+      );
+    }
     await c.query(`INSERT INTO transactions (txn_id,user_id,username,type,method,amount,net_amount,bank_txn_id,sender_account,recipient_name,status,remarks)
-      VALUES ($1,$2,$3,'WITHDRAWAL',$4,$5,$5,NULL,$6,$7,'PENDING',$8)`, [id, req.tg.id, u.telegram_username, method, amt, acc, firstName, note]);
+      VALUES ($1,$2,$3,'WITHDRAWAL',$4,$5,$5,NULL,$6,$7,'PENDING',$8)`, [id, req.tg.id, u.telegram_username, method, amt, prof.accountNumber, prof.fullName, note]);
     await audit(c, req.tg.id, 'WITHDRAWAL_HOLD', amt, bal, newBal, id);
-    return { id, newBal, note, uname: u.telegram_username, firstName };
+    return {
+      id, newBal, note, uname: u.telegram_username,
+      firstName: prof.fullName,
+      accountNumber: prof.accountNumber,
+      withdrawFullName: prof.nextFullName,
+      withdrawTelebirr: prof.nextTelebirr,
+      withdrawCbe: prof.nextCbe
+    };
   });
   cacheInvalidate('admin:dashboard');
-  notifyAdmins(`NEW WITHDRAWAL ${out.id}\n${fmt(amt)} ETB via ${method} to ${acc}\nName: ${out.firstName}\nPlayer: @${out.uname || '-'} (${req.tg.id})${out.note.includes('REVIEW') ? '\n' + out.note.split('| ')[1] : ''}`);
-  res.json({ success: true, txnId: out.id, recipientName: out.firstName, newBalance: out.newBal });
+  notifyAdmins(`NEW WITHDRAWAL ${out.id}\n${fmt(amt)} ETB via ${method} to ${out.accountNumber}\nName: ${out.firstName}\nPlayer: @${out.uname || '-'} (${req.tg.id})${out.note.includes('REVIEW') ? '\n' + out.note.split('| ')[1] : ''}`);
+  res.json({
+    success: true,
+    txnId: out.id,
+    recipientName: out.firstName,
+    accountNumber: out.accountNumber,
+    withdrawFullName: out.withdrawFullName,
+    withdrawTelebirr: out.withdrawTelebirr,
+    withdrawCbe: out.withdrawCbe,
+    newBalance: out.newBal
+  });
 }));
 
 app.post('/api/promo/redeem', userAuth, limit('promo', 10, 60e3), h(async (req, res) => {
@@ -2096,6 +2162,9 @@ const userRow = u => {
     st: String(u.status || 'active').toLowerCase(), status: String(u.status || 'active').toLowerCase(),
     total_deposited: num(u.total_deposited), total_wagered: num(u.total_wagered), total_won: num(u.total_won),
     vipTier: vip.tier, vipIcon: vip.icon, vipColor: vip.color, vipCashbackPercent: vip.cashbackPercent,
+    withdraw_full_name: String(u.withdraw_full_name || ''),
+    withdraw_telebirr: String(u.withdraw_telebirr || ''),
+    withdraw_cbe: String(u.withdraw_cbe || ''),
     kyc: num(u.total_deposited) >= CONFIG.MIN_FIRST_DEP ? 'verified' : 'pending', bets: Number(u.bet_count || 0), lim: 5000
   };
 };

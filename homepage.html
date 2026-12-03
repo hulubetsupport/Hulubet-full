@@ -2618,15 +2618,18 @@ body.is-tg-app .browser-back-pill { display: none !important; }
 
       <div style="width:100%;margin-bottom:8px;">
         <label for="wdMethod" style="font-size:10.5px;color:var(--text-muted);display:block;margin-bottom:4px;">Withdrawal Method:</label>
-        <select id="wdMethod" style="width:100%;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:12px;color:#fff;font-weight:800;">
+        <select id="wdMethod" onchange="syncWithdrawProfileUI(true)" style="width:100%;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:12px;color:#fff;font-weight:800;">
           <option value="Telebirr">Telebirr (ቴሌብር)</option>
           <option value="CBE">CBE (የኢትዮጵያ ንግድ ባንክ)</option>
         </select>
       </div>
 
       <div style="width:100%;margin-bottom:8px;">
-        <label for="withdrawFirstName" style="font-size:10.5px;color:var(--text-muted);display:block;margin-bottom:4px;">First Name (Account Holder):</label>
-        <input type="text" id="withdrawFirstName" style="width:100%;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:12px;color:#fff;font-weight:800;" placeholder="Write your first name (e.g. Abebe)" maxlength="60" autocomplete="given-name">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <label for="withdrawFirstName" style="font-size:10.5px;color:var(--text-muted);">Full Name (Account Holder):</label>
+          <span id="wdNameLockBadge" style="font-size:10px;font-weight:800;color:var(--gold-primary);">One-time · Permanent</span>
+        </div>
+        <input type="text" id="withdrawFirstName" style="width:100%;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:12px;color:#fff;font-weight:800;" placeholder="Write your full name (e.g. Abebe Bikila)" maxlength="80" autocomplete="name">
       </div>
 
       <div style="width:100%;margin-bottom:8px;">
@@ -2641,11 +2644,15 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         <div style="flex:1;background:var(--bg-card);border:1px solid var(--border-subtle);padding:8px;border-radius:8px;text-align:center;cursor:pointer;font-size:11px;font-weight:800;color:var(--emerald-primary);" onclick="setWdMax()">MAX</div>
       </div>
 
-      <div style="width:100%;margin-bottom:14px;">
-        <label for="withdrawAccountInput" style="font-size:10.5px;color:var(--text-muted);display:block;margin-bottom:4px;">Account / Phone Number:</label>
-        <input type="tel" id="withdrawAccountInput" style="width:100%;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:12px;color:#fff;font-weight:800;" placeholder="09... / 1000...">
+      <div style="width:100%;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <label for="withdrawAccountInput" id="wdAccountLabel" style="font-size:10.5px;color:var(--text-muted);">Telebirr Number:</label>
+          <span id="wdAccLockBadge" style="font-size:10px;font-weight:800;color:var(--gold-primary);">One-time Default</span>
+        </div>
+        <input type="tel" id="withdrawAccountInput" style="width:100%;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:12px;color:#fff;font-weight:800;" placeholder="09... / 07... (Saved once)">
       </div>
 
+      <button type="button" class="btn-dark-huge" id="wdSaveProfileBtn" style="width:100%;margin-bottom:8px;font-size:12.5px;padding:10px;display:none;" onclick="saveWithdrawProfile()">Save Default Account (One-Time)</button>
       <button type="button" class="btn-emerald-huge" id="wdBtn" style="width:100%;" onclick="submitWithdrawOrder()">Confirm Cashout</button>
     </div>
   </div>
@@ -3146,6 +3153,8 @@ function renderVipUI(vip) {
   }
 }
 
+let savedWithdrawProfile = { fullName: '', telebirr: '', cbe: '' };
+
 function applyWalletSnapshot(d) {
   if (!d) return;
   if (d.balance != null) currentBalance = Number(d.balance);
@@ -3165,6 +3174,10 @@ function applyWalletSnapshot(d) {
   if (d.firstDepBonusMin != null) firstDepBonusMin = Number(d.firstDepBonusMin);
   if (d.firstDepBonusPct != null) firstDepBonusPct = Number(d.firstDepBonusPct);
   if (d.wagerReqMult != null) wagerReqMult = Number(d.wagerReqMult);
+  if (d.withdrawFullName !== undefined) savedWithdrawProfile.fullName = String(d.withdrawFullName || '').trim();
+  if (d.withdrawTelebirr !== undefined) savedWithdrawProfile.telebirr = String(d.withdrawTelebirr || '').trim();
+  if (d.withdrawCbe !== undefined) savedWithdrawProfile.cbe = String(d.withdrawCbe || '').trim();
+  if (typeof syncWithdrawProfileUI === 'function') syncWithdrawProfileUI();
   if (d.vip) renderVipUI(d.vip);
 }
 
@@ -3703,7 +3716,7 @@ const openWalletScreen = () => { navigateToTab('wallet'); loadHistoryList(); };
 const openDepositScreen = () => { loadDynamicPaymentAccounts(true); updateDepositBonusPreview(); syncDatabaseBalance(); navigateToTab('deposit'); };
 const openModal = id => { haptic('light'); document.getElementById(id).style.display = 'flex'; };
 const closeModal = id => { haptic('light'); document.getElementById(id).style.display = 'none'; };
-const openWithdrawDrawer = () => { syncDatabaseBalance(); refreshBonusStatus(); openModal('modalWithdrawDrawer'); };
+const openWithdrawDrawer = () => { syncWithdrawProfileUI(true); syncDatabaseBalance(); refreshBonusStatus(); openModal('modalWithdrawDrawer'); };
 const openSupportModal = () => openModal('modalSupport');
 let termsLangMode = 'both';
 function renderTermsPageContent() {
@@ -4451,16 +4464,121 @@ function setWdMax() {
 }
 
 let publicCashierLimits = { minWth: 100, maxWth: 50000, dailyWthLimit: 100000, withdrawalsEnabled: true };
+
+function applyWdLockStyle(el, locked) {
+  if (!el) return;
+  el.readOnly = Boolean(locked);
+  el.setAttribute('aria-readonly', locked ? 'true' : 'false');
+  el.style.background = locked ? 'rgba(16,185,129,0.08)' : 'var(--bg-input)';
+  el.style.borderColor = locked ? 'rgba(16,185,129,0.35)' : 'var(--border-subtle)';
+  el.style.color = locked ? '#d1fae5' : '#fff';
+  el.style.cursor = locked ? 'not-allowed' : 'text';
+}
+
+function syncWithdrawProfileUI(methodSwitched = false) {
+  const methodEl = document.getElementById('wdMethod');
+  const nameEl = document.getElementById('withdrawFirstName');
+  const nameBadge = document.getElementById('wdNameLockBadge');
+  const accEl = document.getElementById('withdrawAccountInput');
+  const accLabel = document.getElementById('wdAccountLabel');
+  const accBadge = document.getElementById('wdAccLockBadge');
+  const saveBtn = document.getElementById('wdSaveProfileBtn');
+  if (!methodEl || !nameEl || !accEl) return;
+
+  const prov = methodEl.value === 'CBE' ? 'CBE' : 'Telebirr';
+  const lockedName = savedWithdrawProfile.fullName;
+  if (lockedName) {
+    nameEl.value = lockedName;
+    applyWdLockStyle(nameEl, true);
+    if (nameBadge) {
+      nameBadge.innerText = '🔒 Locked';
+      nameBadge.style.color = 'var(--emerald-primary)';
+    }
+  } else {
+    applyWdLockStyle(nameEl, false);
+    if (nameBadge) {
+      nameBadge.innerText = 'One-time · Permanent';
+      nameBadge.style.color = 'var(--gold-primary)';
+    }
+  }
+
+  const savedAcc = prov === 'CBE' ? savedWithdrawProfile.cbe : savedWithdrawProfile.telebirr;
+  const otherAcc = prov === 'CBE' ? savedWithdrawProfile.telebirr : savedWithdrawProfile.cbe;
+  if (accLabel) accLabel.innerText = prov === 'CBE' ? 'CBE Account Number:' : 'Telebirr Number:';
+
+  if (savedAcc) {
+    accEl.value = savedAcc;
+    applyWdLockStyle(accEl, true);
+    if (accBadge) {
+      accBadge.innerText = '🔒 Default Saved';
+      accBadge.style.color = 'var(--emerald-primary)';
+    }
+  } else {
+    if (methodSwitched || (otherAcc && accEl.value.trim() === otherAcc)) {
+      accEl.value = '';
+    }
+    accEl.placeholder = prov === 'CBE' ? '1000... (Saved as default once)' : '09... / 07... (Saved as default once)';
+    applyWdLockStyle(accEl, false);
+    if (accBadge) {
+      accBadge.innerText = 'One-time Default';
+      accBadge.style.color = 'var(--gold-primary)';
+    }
+  }
+
+  if (saveBtn) {
+    saveBtn.style.display = (!lockedName || !savedAcc) ? 'block' : 'none';
+  }
+}
+
+async function saveWithdrawProfile() {
+  const prov = document.getElementById('wdMethod')?.value === 'CBE' ? 'CBE' : 'Telebirr';
+  const nameEl = document.getElementById('withdrawFirstName');
+  const accEl = document.getElementById('withdrawAccountInput');
+  const fullName = savedWithdrawProfile.fullName || String(nameEl?.value || '').replace(/\s+/g, ' ').trim();
+  const accountNumber = (prov === 'CBE' ? savedWithdrawProfile.cbe : savedWithdrawProfile.telebirr) || String(accEl?.value || '').trim();
+
+  if (!savedWithdrawProfile.fullName && (fullName.length < 4 || !/\S+\s+\S+/.test(fullName))) {
+    return toast("Enter your full name (First & Last name, e.g. Abebe Bikila). Once saved it cannot be edited.", 'warning');
+  }
+  if (!accountNumber) {
+    return toast(`Enter your ${prov} account / phone number to save as default.`, 'warning');
+  }
+
+  const btn = document.getElementById('wdSaveProfileBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerText = 'Saving...';
+  }
+  const res = await api('/api/cashier/withdraw-profile', {
+    method: 'POST',
+    body: JSON.stringify({ method: prov, fullName, accountNumber })
+  });
+  if (btn) {
+    btn.disabled = false;
+    btn.innerText = 'Save Default Account (One-Time)';
+  }
+  if (!res.success) return toast(res.message || 'Could not save withdrawal details', 'error');
+  savedWithdrawProfile.fullName = String(res.withdrawFullName || fullName).trim();
+  savedWithdrawProfile.telebirr = String(res.withdrawTelebirr || savedWithdrawProfile.telebirr || '').trim();
+  savedWithdrawProfile.cbe = String(res.withdrawCbe || savedWithdrawProfile.cbe || '').trim();
+  syncWithdrawProfileUI(false);
+  haptic('success');
+  toast('Default withdrawal details saved & locked!', 'success');
+}
+
 async function submitWithdrawOrder() {
   if (publicCashierLimits.withdrawalsEnabled === false) {
     return toast("Withdrawals are temporarily paused by admin. Please try again later.", 'warning');
   }
-  const firstName = document.getElementById('withdrawFirstName')?.value?.trim() || '';
+  const prov = document.getElementById('wdMethod').value === 'CBE' ? 'CBE' : 'Telebirr';
+  const firstName = savedWithdrawProfile.fullName || (document.getElementById('withdrawFirstName')?.value?.replace(/\s+/g, ' ').trim() || '');
   const amount = Number(document.getElementById('withdrawAmountInput').value);
-  const account = document.getElementById('withdrawAccountInput').value.trim();
-  const prov = document.getElementById('wdMethod').value;
+  const savedAcc = prov === 'CBE' ? savedWithdrawProfile.cbe : savedWithdrawProfile.telebirr;
+  const account = savedAcc || document.getElementById('withdrawAccountInput').value.trim();
 
-  if (firstName.length < 2) return toast("Please write your First Name (min 2 letters)", 'warning');
+  if (!savedWithdrawProfile.fullName && (firstName.length < 4 || !/\S+\s+\S+/.test(firstName))) {
+    return toast("Please write your Full Name (First & Last name). Once saved it cannot be edited.", 'warning');
+  }
   if (!amount || amount < publicCashierLimits.minWth || amount > publicCashierLimits.maxWth) {
     return toast(`Cashout must be between ${publicCashierLimits.minWth} and ${publicCashierLimits.maxWth} ETB`, 'warning');
   }
@@ -4501,7 +4619,7 @@ async function submitWithdrawOrder() {
 
   const d = await api('/api/cashier/withdraw', {
     method: 'POST',
-    body: JSON.stringify({ amount, accountNumber: account, method: prov, firstName, customerName: firstName })
+    body: JSON.stringify({ amount, accountNumber: account, method: prov, fullName: firstName, firstName, customerName: firstName })
   });
 
   btn.disabled = false;
@@ -4518,6 +4636,11 @@ async function submitWithdrawOrder() {
     }
     return toast(d.message || "Cashout failed", 'error');
   }
+
+  if (d.withdrawFullName !== undefined) savedWithdrawProfile.fullName = String(d.withdrawFullName || '').trim();
+  if (d.withdrawTelebirr !== undefined) savedWithdrawProfile.telebirr = String(d.withdrawTelebirr || '').trim();
+  if (d.withdrawCbe !== undefined) savedWithdrawProfile.cbe = String(d.withdrawCbe || '').trim();
+  syncWithdrawProfileUI(false);
 
   haptic('success');
   currentBalance = d.newBalance != null ? d.newBalance : (currentBalance - amount);
