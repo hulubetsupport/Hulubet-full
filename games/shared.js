@@ -44,10 +44,49 @@ function createSharedHelpers(ctx) {
     return num((await c.query('SELECT balance FROM users WHERE user_id=$1', [uid])).rows[0].balance);
   }
 
+  const recentIdemp = new Map(); // `${uid}:${key}` -> { ts, res }
+
   async function processInstantBet(req, gameName) {
-    const { clientData } = req.body || {};
+    const { clientData, idempotencyKey } = req.body || {};
     const wager = validWager(req.body?.betAmount);
     const uid = req.tg.id;
+    const isKeno = gameName === 'KenoFast' || gameName === 'ClassicKeno';
+
+    const cleanIdemp = typeof idempotencyKey === 'string' && idempotencyKey.trim()
+      ? idempotencyKey.trim().slice(0, 120)
+      : '';
+    if (cleanIdemp) {
+      const nowMs = Date.now();
+      if (recentIdemp.size > 4000) {
+        for (const [k, v] of recentIdemp) {
+          if (nowMs - v.ts > 120000) recentIdemp.delete(k);
+        }
+      }
+      const cached = recentIdemp.get(`${uid}:${cleanIdemp}`);
+      if (cached && (nowMs - cached.ts) < 120000) {
+        return cached.res;
+      }
+    }
+
+    let kenoState = null;
+    let hasRoundId = false;
+    if (isKeno) {
+      kenoState = math.kenoCycleState(Date.now());
+      const rawRid = clientData?.roundId;
+      if (rawRid !== undefined && rawRid !== null && rawRid !== '') {
+        if (!Number.isInteger(Number(rawRid))) throw new Biz('Invalid roundId', 400);
+        hasRoundId = true;
+        const reqRoundId = Number(rawRid);
+        if (kenoState.isDrawing || reqRoundId !== kenoState.roundId) {
+          throw new Biz('Betting closed for this round. Please bet on the next round.', 400);
+        }
+      }
+      if (ctx.kenoLimiter && typeof ctx.kenoLimiter.checkAndTrackRoundQuota === 'function') {
+        const quotaRound = hasRoundId ? kenoState.roundId : `instant_${kenoState.roundId}`;
+        const qRes = ctx.kenoLimiter.checkAndTrackRoundQuota(gameName, quotaRound, uid, wager);
+        if (!qRes.allowed) throw new Biz(qRes.reason || 'Round bet limit reached', 400);
+      }
+    }
 
     let g;
     try {
@@ -58,68 +97,96 @@ function createSharedHelpers(ctx) {
       throw e;
     }
 
-    const out = await tx(async c => {
-      const user = await lockUser(c, uid);
-      const bal = num(user.balance);
-      if (bal < wager) throw new Biz('Insufficient balance');
+    let reservationId = null;
+    let out;
+    try {
+      out = await tx(async c => {
+        const user = await lockUser(c, uid);
+        const bal = num(user.balance);
+        if (bal < wager) throw new Biz('Insufficient balance');
 
-      const visual = g.visual;
-      let finalTier = g.tier;
-      let finalRoll = g.roll;
-      let payout = Math.min(r2(g.payout), CONFIG.MAX_PAYOUT);
-      if ((gameName === 'KenoFast' || gameName === 'ClassicKeno') && ctx.kenoLimiter) {
-        const limRes = ctx.kenoLimiter.apply({
-          gameName,
-          wager,
-          basePayout: payout,
-          playerBalance: bal,
-          targetRtp: CONFIG.KENO_RTP
-        });
-        payout = Math.min(r2(limRes.payout), CONFIG.MAX_PAYOUT);
-        if (limRes.adjusted && visual && typeof visual === 'object') {
-          visual.rtpAdjusted = true;
-          if (payout === 0 && Array.isArray(visual.drawnNumbers) && Array.isArray(visual.picks)) {
-            const losingDraw = math.kenoForceLoseDraw(visual.drawnNumbers, visual.picks);
-            visual.drawnNumbers = losingDraw.drawn;
-            visual.hits = losingDraw.hits;
-            finalTier = `${gameName} ${visual.picks.length} spots, ${losingDraw.hits} hits`;
-            finalRoll = losingDraw.hits;
+        const visual = g.visual;
+        let finalTier = g.tier;
+        let finalRoll = g.roll;
+        let payout = Math.min(r2(g.payout), CONFIG.MAX_PAYOUT);
+        if (isKeno && ctx.kenoLimiter) {
+          const playerNetProfit = r2(num(user.total_won) - num(user.total_wagered));
+          const limRes = typeof ctx.kenoLimiter.applyAndReserve === 'function'
+            ? ctx.kenoLimiter.applyAndReserve({
+                gameName,
+                wager,
+                basePayout: payout,
+                playerBalance: bal,
+                playerNetProfit,
+                targetRtp: CONFIG.KENO_RTP
+              })
+            : ctx.kenoLimiter.apply({
+                gameName,
+                wager,
+                basePayout: payout,
+                playerBalance: bal,
+                playerNetProfit,
+                targetRtp: CONFIG.KENO_RTP
+              });
+          if (limRes.reservationId) reservationId = limRes.reservationId;
+          payout = Math.min(r2(limRes.payout), CONFIG.MAX_PAYOUT);
+          if (limRes.adjusted && visual && typeof visual === 'object') {
+            visual.rtpAdjusted = true;
+            if (payout === 0 && Array.isArray(visual.drawnNumbers) && Array.isArray(visual.picks)) {
+              const losingDraw = math.kenoForceLoseDraw(visual.drawnNumbers, visual.picks);
+              visual.drawnNumbers = losingDraw.drawn;
+              visual.hits = losingDraw.hits;
+              finalTier = `${gameName} ${visual.picks.length} spots, ${losingDraw.hits} hits`;
+              finalRoll = losingDraw.hits;
+            }
           }
         }
-      }
-      const multiplier = r2(payout / wager);
-      const isWin = payout > 0;
-      const profit = r2(wager - payout);
-      const newBal = r2(bal - wager + payout);
-      const betId = newId('BET');
-      const prog = computeBetProgress({
-        bonusBalance: user.bonus_balance,
-        wagerRequirementLeft: user.wager_requirement_left,
-        totalDeposited: user.total_deposited,
-        firstDepositCompleted: user.first_deposit_completed,
-        depositOddsLeft: user.deposit_odds_left,
-        wager,
-        oddDelta: Math.max(1, multiplier)
+        const multiplier = r2(payout / wager);
+        const isWin = payout > 0;
+        const profit = r2(wager - payout);
+        const newBal = r2(bal - wager + payout);
+        const betId = newId('BET');
+        const prog = computeBetProgress({
+          bonusBalance: user.bonus_balance,
+          wagerRequirementLeft: user.wager_requirement_left,
+          totalDeposited: user.total_deposited,
+          firstDepositCompleted: user.first_deposit_completed,
+          depositOddsLeft: user.deposit_odds_left,
+          wager,
+          oddDelta: Math.max(1, multiplier)
+        });
+
+        await c.query(
+          `UPDATE users SET balance=$1,total_wagered=total_wagered+$2,total_won=total_won+$3,
+           bonus_balance=$4,wager_requirement_left=$5,deposit_odds_left=$6,last_active_at=NOW() WHERE user_id=$7`,
+          [newBal, wager, payout, prog.newBonusBalance, prog.newWagerRequirementLeft, prog.newDepositOddsLeft, uid]
+        );
+        await c.query(
+          `INSERT INTO universal_bets (bet_id,game_name,user_id,username,bet_amount,rng_roll,tier_applied,multiplier,payout,house_profit,status,game_data)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [betId, gameName, uid, user.telegram_username, wager, finalRoll, finalTier, multiplier, payout, profit, isWin ? 'WON' : 'LOST', JSON.stringify(visual)]
+        );
+        await audit(c, uid, isWin ? 'WIN' : 'BET_LOSS', isWin ? payout : wager, bal, newBal, betId);
+        return { betId, multiplier, payout, isWin, newBal, visual, profit, wager, uname: user.telegram_username };
       });
+    } catch (e) {
+      if (reservationId && ctx.kenoLimiter && typeof ctx.kenoLimiter.releaseReservation === 'function') {
+        ctx.kenoLimiter.releaseReservation(reservationId);
+      }
+      throw e;
+    }
 
-      await c.query(
-        `UPDATE users SET balance=$1,total_wagered=total_wagered+$2,total_won=total_won+$3,
-         bonus_balance=$4,wager_requirement_left=$5,deposit_odds_left=$6,last_active_at=NOW() WHERE user_id=$7`,
-        [newBal, wager, payout, prog.newBonusBalance, prog.newWagerRequirementLeft, prog.newDepositOddsLeft, uid]
-      );
-      await c.query(
-        `INSERT INTO universal_bets (bet_id,game_name,user_id,username,bet_amount,rng_roll,tier_applied,multiplier,payout,house_profit,status,game_data)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [betId, gameName, uid, user.telegram_username, wager, finalRoll, finalTier, multiplier, payout, profit, isWin ? 'WON' : 'LOST', JSON.stringify(visual)]
-      );
-      await audit(c, uid, isWin ? 'WIN' : 'BET_LOSS', isWin ? payout : wager, bal, newBal, betId);
-      return { betId, multiplier, payout, isWin, newBal, visual, profit, wager, uname: user.telegram_username };
-    });
-
-    if ((gameName === 'KenoFast' || gameName === 'ClassicKeno') && ctx.kenoLimiter) {
-      ctx.kenoLimiter.recordRound(gameName, out.wager, out.payout);
+    if (isKeno && ctx.kenoLimiter) {
+      if (reservationId && typeof ctx.kenoLimiter.commitReservation === 'function') {
+        ctx.kenoLimiter.commitReservation(reservationId, out.wager, out.payout);
+      } else {
+        ctx.kenoLimiter.recordRound(gameName, out.wager, out.payout);
+      }
     }
     vaultAdd({ bal: out.profit, wagered: out.wager, payouts: out.payout, profit: out.profit });
+    if (ctx.onBetActivity) {
+      Promise.resolve(ctx.onBetActivity({ userId: uid, username: out.uname, gameName, wager: out.wager, betsCount: 1 })).catch(() => {});
+    }
     if (cacheInvalidate) {
       cacheInvalidate(`userhist:${uid}:`);
       if (out.payout >= 100) cacheInvalidate('feed:');
@@ -128,15 +195,22 @@ function createSharedHelpers(ctx) {
     }
     if (out.payout >= 500) io.emit('live_win', { user: mask(out.uname), game: gameName, win: out.payout });
 
-    return {
+    // Never leak drawnNumbers for an open BETTING round before the draw window starts
+    const publicVisual = (isKeno && hasRoundId && kenoState && !kenoState.isDrawing)
+      ? { roundId: kenoState.roundId, picks: out.visual.picks, pending: true }
+      : out.visual;
+
+    const responsePayload = {
       success: true,
       betId: out.betId,
       multiplier: out.multiplier,
       payout: out.payout,
       isWin: out.isWin,
       newBalance: out.newBal,
-      visualOutcome: out.visual
+      visualOutcome: publicVisual
     };
+    if (cleanIdemp) recentIdemp.set(`${uid}:${cleanIdemp}`, { ts: Date.now(), res: responsePayload });
+    return responsePayload;
   }
 
   const CRASH_GAMES = ['Aviator', 'JetX'];
@@ -197,10 +271,13 @@ function createSharedHelpers(ctx) {
         );
       }
       await audit(c, uid, 'BET_TAKEOFF', total, bal, newBal, roundId);
-      return { roundId, commit, ids, newBal, cp, t0: t0.getTime() };
+      return { roundId, commit, ids, newBal, cp, t0: t0.getTime(), uname: user.telegram_username };
     });
 
     vaultAdd({ bal: total, wagered: total, profit: total });
+    if (ctx.onBetActivity) {
+      Promise.resolve(ctx.onBetActivity({ userId: uid, username: out.uname, gameName, wager: total, betsCount: items.length })).catch(() => {});
+    }
     out.ids.forEach((id, i) => flights.set(id, { uid, cp: out.cp, auto: items[i].auto, start: out.t0 }));
 
     return {

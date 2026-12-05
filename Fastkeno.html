@@ -586,7 +586,7 @@ const BET_WINDOW = 60;
 const DRAW_WINDOW = 20;  
 const TOTAL_CYCLE = 80;  
 const MIN_BET = 2, MAX_BET = 1000, MAX_PICKS = 10;
-const MAX_PAYOUT = 30000;
+const MAX_PAYOUT = 20000;
 const ROUND_ID_BASE = 893718000;
 
 function getGlobalRound() {
@@ -1180,8 +1180,7 @@ async function settleRoundLive(roundId, drawn) {
     myActiveTickets.forEach(t => {
       const picksArr = safePicks(t.picks);
       const hits = picksArr.filter(p => drawn.includes(p)).length;
-      const mult = (paytable[String(picksArr.length)] || {})[hits] || 0;
-      const win = t.payout > 0 ? t.payout : Math.min(MAX_PAYOUT, Math.round((t.amount || 2) * mult * 100) / 100);
+      const win = Number(t.payout || 0);
 
       t.hits = hits;
       t.payout = win;

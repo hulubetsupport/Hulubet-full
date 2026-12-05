@@ -47,10 +47,13 @@ module.exports = function createLuckyChickenModule(ctx, shared) {
         [betId, GAME_NAME, uid, user.telegram_username, wager, 'Chicken ' + diff, JSON.stringify({ difficulty: diff, u, S, step: 0 }), new Date()]
       );
       await audit(c, uid, 'BET_START', wager, bal, newBal, betId);
-      return { betId, newBal };
+      return { betId, newBal, uname: user.telegram_username };
     });
 
     vaultAdd({ bal: wager, wagered: wager, profit: wager });
+    if (ctx.onBetActivity) {
+      Promise.resolve(ctx.onBetActivity({ userId: uid, username: out.uname, gameName: GAME_NAME, wager, betsCount: 1 })).catch(() => {});
+    }
     res.json({ success: true, betId: out.betId, difficulty: diff, mults: math.CHICKEN[diff], lanes: math.CHICKEN[diff].length, newBalance: out.newBal });
   });
 

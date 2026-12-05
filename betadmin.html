@@ -287,7 +287,7 @@ const urlMode = new URLSearchParams(location.search).get('mode');
 let LOGIN_MODE = (pathLow.includes('/agent') || urlMode === 'agent') ? 'agent' : 'admin';
 
 let PIN = '', ACTOR = 'Admin', ROLE = 'admin';
-let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null, RAINS = [];
+let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null, RAINS = [], TOURN = null;
 let CHAT_MSGS = [], CHAT_PRESETS = ['HuluBet Official', 'VIP Host', 'Support', 'Abebe B.', 'Dawit K.'];
 let chatSenderName = 'HuluBet Official', chatMsgDraft = '';
 let page = 'Overview', prev = { d: 0, w: 0 };
@@ -456,6 +456,17 @@ async function loadRains(silent) {
   const d = await call('/api/admin/chat/rain');
   if (d && d.success) {
     RAINS = Array.isArray(d.rains) ? d.rains : [];
+    if (!modalOpen() && page === 'Promo') R();
+  } else if (!silent && d?.message) {
+    toast(d.message, true);
+  }
+  return d;
+}
+async function loadTournamentAdmin(silent) {
+  if (ROLE !== 'admin') return null;
+  const d = await call('/api/admin/tournament');
+  if (d && d.success) {
+    TOURN = d;
     if (!modalOpen() && page === 'Promo') R();
   } else if (!silent && d?.message) {
     toast(d.message, true);
@@ -689,6 +700,53 @@ const ACT = {
     });
     if (r?.success) await loadRains(true);
   }, 'Launch Rain'),
+  tournRefresh: () => loadTournamentAdmin(),
+  tournConfig: () => {
+    const c = TOURN?.config || {};
+    ask('Edit 25K Tournament & Happy Hour', [
+      { k: 'title', label: 'Tournament Title', value: String(c.title || '25K Grand Wager Tournament') },
+      { k: 'enabled', label: 'Status', type: 'select', options: [c.enabled !== false ? 'ON' : 'OFF', c.enabled !== false ? 'OFF' : 'ON'] },
+      { k: 'prizePool', label: 'Prize Pool (ETB, 500-500000)', type: 'number', value: String(c.prizePool ?? 10000) },
+      { k: 'winnersCount', label: 'Winners Count (3-20)', type: 'number', value: String(c.winnersCount ?? 15) },
+      { k: 'minWagerToQualify', label: 'Min Wager to Qualify (ETB)', type: 'number', value: String(c.minWagerToQualify ?? 100) },
+      { k: 'happyHourEnabled', label: 'Happy Hour Multiplier', type: 'select', options: [c.happyHourEnabled !== false ? 'ON' : 'OFF', c.happyHourEnabled !== false ? 'OFF' : 'ON'] },
+      { k: 'happyHourStartEat', label: 'Happy Hour Start (0-23 EAT)', type: 'number', value: String(c.happyHourStartEat ?? 19) },
+      { k: 'happyHourEndEat', label: 'Happy Hour End (0-23 EAT)', type: 'number', value: String(c.happyHourEndEat ?? 22) },
+      { k: 'happyHourMult', label: 'Happy Hour Multiplier (1.5-5)', type: 'number', value: String(c.happyHourMult ?? 2) },
+      { k: 'depositBoostMin', label: 'Deposit Boost Min (ETB)', type: 'number', value: String(c.depositBoostMin ?? 300) },
+      { k: 'depositBoostPoints', label: 'Deposit Boost Points', type: 'number', value: String(c.depositBoostPoints ?? 150) }
+    ], async v => {
+      const r = await act('/api/admin/tournament/config', {
+        title: v.title,
+        enabled: v.enabled !== 'OFF',
+        prizePool: Number(v.prizePool),
+        winnersCount: Number(v.winnersCount),
+        minWagerToQualify: Number(v.minWagerToQualify),
+        happyHourEnabled: v.happyHourEnabled !== 'OFF',
+        happyHourStartEat: Number(v.happyHourStartEat),
+        happyHourEndEat: Number(v.happyHourEndEat),
+        happyHourMult: Number(v.happyHourMult),
+        depositBoostMin: Number(v.depositBoostMin),
+        depositBoostPoints: Number(v.depositBoostPoints)
+      });
+      if (r?.success) await loadTournamentAdmin(true);
+    }, 'Save Tournament');
+  },
+  tournSettle: () => {
+    const c = TOURN?.config || {};
+    sure('Settle & Pay Top ' + (c.winnersCount || 15) + ' Winners?',
+      `Credits ${etb(c.prizePool || 10000)} total prizes into winners' Bonus Balance (${D?.settings?.wagerReqMult || 50}x wager applies). Round: ${c.id || 'T25K_1'}.`,
+      async () => {
+        const r = await act('/api/admin/tournament/settle', {});
+        if (r?.success) await loadTournamentAdmin(true);
+      });
+  },
+  tournNewRound: () => sure('Start New Tournament Round?',
+    'Creates a fresh Tournament Round ID with zeroed points while keeping all config rules.',
+    async () => {
+      const r = await act('/api/admin/tournament/config', { newRound: true });
+      if (r?.success) await loadTournamentAdmin(true);
+    }),
   cashback: () => ask('Distribute cashback', [{ k: 'pct', label: 'Percent of NEW net loss (1-50)', type: 'number', value: String(D?.settings?.cashbackPercent || 10) }, { k: 'min', label: 'Minimum new net loss (ETB)', type: 'number', value: String(D?.settings?.cashbackMinLoss || 100) }],
     v => sure('Pay ' + v.pct + '% cashback?', `Credits Bonus Balance to eligible players (${D?.settings?.wagerReqMult || 50}x wagering applies).`, () => act('/api/admin/distribute-cashback', { percentage: v.pct, minLoss: v.min })), 'Next'),
   reward: () => ask('Batch reward players', [{ k: 'ids', label: 'Player IDs (comma separated)', long: 1 }, { k: 'amt', label: 'Bonus Credit each (ETB, max 1000)', type: 'number' }],
@@ -709,22 +767,22 @@ const ACT = {
     { k: 'awayScore', label: 'Final Away Score', type: 'number', value: d.as }
   ], async v => { await act('/api/admin/sports/settle', { matchId: d.id, ...v }); const s = await call('/api/admin/sports'); if (s.success) { SM = s.matches; R(); } }, 'Settle FT'),
   saveSet: () => {
-    const rtp = parseFloat($('#s_rtp').value), krtp = parseFloat($('#s_krtp').value), brtp = parseFloat($('#s_brtp').value), com = parseFloat($('#s_com').value);
+    const rtp = parseFloat($('#s_rtp').value), krtp = parseFloat($('#s_krtp').value), brtp = parseFloat($('#s_brtp').value), vboxRtp = parseFloat($('#s_vboxrtp').value), com = parseFloat($('#s_com').value);
     const klen = $('#s_klen')?.value === 'ON';
     const wb = parseFloat($('#s_wb').value), rb = parseFloat($('#s_rb').value), cb = parseFloat($('#s_cb').value);
     const fdp = parseFloat($('#s_fdp').value), fdm = parseFloat($('#s_fdm').value), wrx = parseFloat($('#s_wrx').value);
     const minWd = parseFloat($('#s_minwd').value), maxWd = parseFloat($('#s_maxwd').value), dailyWdLimit = parseFloat($('#s_daywd').value);
     const withdrawalsEnabled = $('#s_wden')?.value !== 'OFF';
     const chatEnabled = $('#s_chaten')?.value !== 'OFF';
-    if (!(rtp >= 50 && rtp <= 99) || !(krtp >= 20 && krtp <= 100) || !(brtp >= 50 && brtp <= 99) || !(com >= 0 && com <= 20)) return toast('RTP 50-99, Keno RTP 20-100, Buffalo 50-99, Commission 0-20', true);
+    if (!(rtp >= 50 && rtp <= 99) || !(krtp >= 20 && krtp <= 100) || !(brtp >= 50 && brtp <= 99) || !(vboxRtp >= 50 && vboxRtp <= 85) || !(com >= 0 && com <= 20)) return toast('RTP 50-99, Keno RTP 20-100, Buffalo 50-99, VIP Box 50-85, Commission 0-20', true);
     if (!(wb >= 0 && wb <= 500) || !(rb >= 0 && rb <= 1000) || !(cb >= 1 && cb <= 50)) return toast('Welcome 0-500, Referral 0-1000, Cashback 1-50%', true);
     if (!(fdp >= 0 && fdp <= 200) || !(fdm >= 50 && fdm <= 50000) || !(wrx >= 1 && wrx <= 100)) return toast('1st Dep Bonus 0-200%, Min 50+, Wager 1-100x', true);
     if (!(minWd >= 10 && minWd <= 50000) || !(maxWd >= minWd && maxWd <= 1000000) || !(dailyWdLimit >= maxWd && dailyWdLimit <= 5000000)) {
       return toast('Check Withdrawal Limits: Min >= 10, Max >= Min, Daily >= Max', true);
     }
-    sure('Save settings?', `RTP ${rtp}%, Keno ${krtp}% (Limiter ${klen ? 'ON' : 'OFF'}), Buffalo ${brtp}%, Chat ${chatEnabled ? 'OPEN' : 'CLOSED'}, WD ${withdrawalsEnabled ? `${minWd}-${maxWd} ETB (Daily ${dailyWdLimit})` : 'PAUSED'}.`,
+    sure('Save settings?', `RTP ${rtp}%, Keno ${krtp}% (Limiter ${klen ? 'ON' : 'OFF'}), Buffalo ${brtp}%, VIP Box ${vboxRtp}%, Chat ${chatEnabled ? 'OPEN' : 'CLOSED'}, WD ${withdrawalsEnabled ? `${minWd}-${maxWd} ETB (Daily ${dailyWdLimit})` : 'PAUSED'}.`,
       () => act('/api/admin/update-settings', {
-        targetRtp: rtp / 100, kenoRtp: krtp / 100, kenoLimiterEnabled: klen, buffaloRtp: brtp / 100,
+        targetRtp: rtp / 100, kenoRtp: krtp / 100, kenoLimiterEnabled: klen, buffaloRtp: brtp / 100, vipBoxRtp: vboxRtp / 100,
         agentCommission: com / 100, welcomeBonus: wb, referralBonus: rb, cashbackPercent: cb,
         firstDepBonusPct: fdp, firstDepBonusMin: fdm, wagerReqMult: wrx,
         minWd, maxWd, dailyWdLimit, withdrawalsEnabled, chatEnabled
@@ -1819,6 +1877,42 @@ const V = {
       <div class="li"><span>Bonus Credit Withdrawal Policy</span>${badge(`Playable Only · No Direct Cashout Until ${wrx}x Cleared`, 'wa')}</div>
       <div class="li"><span>Welcome Bonus / Referral Bonus</span><span><b>${etb(D.settings.welcomeBonus)}</b> / <b>${etb(D.settings.referralBonus)}</b></span></div>
     </div>
+    ${(() => {
+      const tc = TOURN?.config || D?.tournament || {};
+      const thh = TOURN?.happyHour || {};
+      const tst = TOURN?.stats || { players: 0, totalWagered: 0, totalPoints: 0 };
+      const tlist = Array.isArray(TOURN?.leaderboard) ? TOURN.leaderboard : [];
+      const settled = Boolean(TOURN?.currentSettlement);
+      return `<div class="c">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0">🏆 25K Wager Tournament &amp; Happy Hour Control</h2>
+            <p class="k" style="margin:3px 0 0">Round <code>${esc(tc.id || 'T25K_1')}</code> · ${badge(tc.enabled !== false ? 'ACTIVE' : 'PAUSED', tc.enabled !== false ? 'ok' : 'no')} ${settled ? badge('SETTLED', 'in') : ''} · Happy Hour: ${badge(thh.active ? `⚡ ${thh.multiplier || 2}x LIVE` : (thh.windowLabel || '19:00-22:00 EAT'), thh.active ? 'ok' : 'pu')}</p>
+          </div>
+          <div class="row">
+            ${btn('⟳ Refresh', 'tournRefresh', {}, 'm')}
+            ${btn('Edit Tournament', 'tournConfig', {}, 'm')}
+            ${settled ? '' : btn('Settle & Pay Winners', 'tournSettle', {}, 'g2')}
+            ${btn('Start New Round', 'tournNewRound', {}, 'am')}
+          </div>
+        </div>
+        <div class="g" style="margin-bottom:10px">
+          <div class="c kpi" style="margin:0"><div class="k">Prize Pool</div><div class="v" style="color:var(--am)">${etb(tc.prizePool || 10000)}</div></div>
+          <div class="c kpi" style="margin:0"><div class="k">Total Wagered</div><div class="v" style="color:var(--ac)">${etb(tst.totalWagered || 0)}</div></div>
+          <div class="c kpi" style="margin:0"><div class="k">Participants</div><div class="v">${tst.players || 0}</div></div>
+          <div class="c kpi" style="margin:0"><div class="k">Total Points</div><div class="v">${Number(tst.totalPoints || 0).toLocaleString()}</div></div>
+        </div>
+        ${tlist.length ? tbl(['Rank', 'Player', 'ID', 'Wagered', 'Points', 'Qualifies', 'Est. Prize'], tlist.slice(0, 15).map(r => [
+          `<b>#${r.rank}</b>`,
+          esc(r.username),
+          `<code>${esc(r.userId)}</code>`,
+          etb(r.wagered),
+          `<b>${Number(r.points || 0).toLocaleString()}</b>`,
+          badge(r.qualified ? 'YES' : 'LOW', r.qualified ? 'ok' : 'wa'),
+          `<b style="color:var(--ac)">${etb(r.estPrize)}</b>`
+        ])) : empty('No tournament wagers recorded yet for this round.')}
+      </div>`;
+    })()}
     <div class="c">
       <div class="toolbar">
         <div>
@@ -1872,6 +1966,7 @@ const V = {
         </select>
         ${ks ? `<div class="li"><span>Live Keno: <b>${ks.combined?.rtpPct ?? 0}%</b> (FK ${ks.games?.KenoFast?.rtpPct ?? 0}% · CK ${ks.games?.ClassicKeno?.rtpPct ?? 0}%) · ${etb(ks.combined?.paid || 0)} / ${etb(ks.combined?.wagered || 0)}</span>${btn('Reset Window', 'resetKenoStats', {}, 'm')}</div>` : ''}
         <label class="k">Young Buffalo RTP % (50–99%)</label><input id="s_brtp" type="number" step="0.5" value="${s.buffaloRtp ?? 70}">
+        <label class="k">VIP Mystery Box RTP % (50–85%)</label><input id="s_vboxrtp" type="number" min="50" max="85" step="1" value="${s.vipBoxRtp ?? 70}">
         <hr style="border:0;border-top:1px solid var(--ln);margin:12px 0">
         <label class="k">Live Community Chat Switch (Open / Close Player Chat)</label>
         <select id="s_chaten">
@@ -2027,7 +2122,7 @@ async function go(p) {
   if (p === 'Audit') { const d = await call('/api/admin/audit'); AL = d.success ? d.log : []; R(); }
   if (p === 'Sports') { const d = await call('/api/admin/sports'); SM = d.success ? d.matches : []; R(); }
   if (p === 'Accounts & SMS') { await loadFinance(); }
-  if (p === 'Promo') { await loadRains(); }
+  if (p === 'Promo') { await Promise.all([loadRains(), loadTournamentAdmin()]); }
   if (p === 'Settings') { await loadAdminChat(); }
   if (p === '12h Audit') {
     const [r12, botRes] = await Promise.all([
@@ -2045,7 +2140,7 @@ setInterval(() => {
   if (ROLE === 'agent') { load(true); return; }
   if (['Overview', 'Deposits', 'Withdrawals', 'Bets'].includes(page)) load(true);
   if (page === 'Accounts & SMS') loadFinance(true);
-  if (page === 'Promo') loadRains(true);
+  if (page === 'Promo') { loadRains(true); loadTournamentAdmin(true); }
   if (page === 'Settings') loadAdminChat(true);
   if (page === 'Sports') call('/api/admin/sports').then(d => { if (d.success) { SM = d.matches; R(); } });
 }, 15000);

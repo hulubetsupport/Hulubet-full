@@ -72,10 +72,13 @@ function createStepGameModule(ctx, shared, opts) {
         [betId, gameName, uid, user.telegram_username, wager, `${gameName} ${diff}`, JSON.stringify({ difficulty: diff, u, S, step: 0 }), new Date()]
       );
       await audit(c, uid, 'BET_START', wager, bal, newBal, betId);
-      return { betId, newBal };
+      return { betId, newBal, uname: user.telegram_username };
     });
 
     vaultAdd({ bal: wager, wagered: wager, profit: wager });
+    if (ctx.onBetActivity) {
+      Promise.resolve(ctx.onBetActivity({ userId: uid, username: out.uname, gameName, wager, betsCount: 1 })).catch(() => {});
+    }
     res.json({ success: true, betId: out.betId, difficulty: diff, mults, lanes: mults.length, newBalance: out.newBal });
   });
 

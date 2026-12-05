@@ -12,6 +12,9 @@ function createMockPool() {
     chat_messages: [],
     chat_rain_drops: [],
     chat_rain_claims: [],
+    tournament_entries: [],
+    tournament_settlements: [],
+    daily_mission_progress: [],
     system_settings: new Map(),
     promo_codes: new Map([
       ['HULU50', { code: 'HULU50', bonus_amount: 50, max_uses: 100, times_used: 0, is_active: true }]
@@ -63,6 +66,9 @@ function createMockPool() {
       db.chat_messages = [];
       db.chat_rain_drops = [];
       db.chat_rain_claims = [];
+      db.tournament_entries = [];
+      db.tournament_settlements = [];
+      db.daily_mission_progress = [];
       db.promo_redemptions = [];
       db.cbe_transactions = [];
       db.telebirr_transactions = [];
@@ -190,6 +196,8 @@ function createMockPool() {
         last_spin_at: null,
         cashback_settled_loss: 0,
         vip_claimed_tiers: '',
+        mission_streak_days: 0,
+        mission_last_day: '',
         last_active_at: new Date(),
         role: 'player',
         status: 'active',
@@ -381,6 +389,16 @@ function createMockPool() {
       u.bonus_balance = Number(u.bonus_balance || 0) + Number(params[1]);
       u.wager_requirement_left = Number(u.wager_requirement_left || 0) + Number(params[2]);
       u.vip_claimed_tiers = String(params[3] || '');
+      return { rows: [], rowCount: 1 };
+    }
+    if (low.startsWith('update users set balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3,mission_streak_days=$4,mission_last_day=$5 where user_id=$6')) {
+      const u = db.users.get(String(params[5]));
+      if (!u) return { rows: [], rowCount: 0 };
+      u.balance = Number(params[0]);
+      u.bonus_balance = Number(u.bonus_balance || 0) + Number(params[1]);
+      u.wager_requirement_left = Number(u.wager_requirement_left || 0) + Number(params[2]);
+      u.mission_streak_days = Number(params[3] || 0);
+      u.mission_last_day = String(params[4] || '');
       return { rows: [], rowCount: 1 };
     }
     if (low.startsWith('update users set balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3') || low.startsWith('update users set balance=$1,bonus_balance=coalesce(bonus_balance,0)+$2,wager_requirement_left=coalesce(wager_requirement_left,0)+$3')) {
@@ -1770,6 +1788,136 @@ function createMockPool() {
       const lim = Number(params[0] || (m ? m[1] : 20));
       const rows = [...db.telebirr_transactions].sort((a, b) => b.id - a.id).slice(0, lim);
       return { rows, rowCount: rows.length };
+    }
+
+    // ---- tournament_entries, tournament_settlements, daily_mission_progress ----
+    if (low.startsWith('insert into tournament_entries')) {
+      const [tid, uid, uname, pts, wag, cnt] = params;
+      const keyUid = String(uid);
+      const ex = db.tournament_entries.find(e => e.tournament_id === tid && e.user_id === keyUid);
+      if (ex) {
+        if (uname) ex.username = uname;
+        ex.points = Math.max(0, Number(ex.points || 0) + Number(pts || 0));
+        ex.wagered = Math.max(0, Number(ex.wagered || 0) + Number(wag || 0));
+        ex.bets_count = Math.max(0, Number(ex.bets_count || 0) + Number(cnt || 0));
+        ex.updated_at = new Date();
+      } else {
+        db.tournament_entries.push({
+          tournament_id: tid,
+          user_id: keyUid,
+          username: uname || 'player',
+          points: Math.max(0, Number(pts || 0)),
+          wagered: Math.max(0, Number(wag || 0)),
+          bets_count: Math.max(0, Number(cnt || 0)),
+          updated_at: new Date()
+        });
+      }
+      return { rows: [], rowCount: 1 };
+    }
+    if (low.startsWith('update tournament_entries set points=greatest(0,points-$2),wagered=greatest(0,wagered-$3),bets_count=greatest(0,bets_count-$4)')) {
+      const [tid, pts, wag, cnt, uid] = params;
+      const ex = db.tournament_entries.find(e => e.tournament_id === tid && e.user_id === String(uid));
+      if (ex) {
+        ex.points = Math.max(0, Number(ex.points || 0) - Number(pts || 0));
+        ex.wagered = Math.max(0, Number(ex.wagered || 0) - Number(wag || 0));
+        ex.bets_count = Math.max(0, Number(ex.bets_count || 0) - Number(cnt || 0));
+        ex.updated_at = new Date();
+      }
+      return { rows: [], rowCount: ex ? 1 : 0 };
+    }
+    if (low.startsWith('select user_id,username,points,wagered,bets_count from tournament_entries where tournament_id=$1 and wagered>=$2')) {
+      const [tid, minWag, lim] = params;
+      const rows = db.tournament_entries
+        .filter(e => e.tournament_id === tid && Number(e.wagered || 0) >= Number(minWag || 0) && Number(e.points || 0) > 0)
+        .sort((a, b) => Number(b.points) - Number(a.points) || Number(b.wagered) - Number(a.wagered))
+        .slice(0, Number(lim || 20))
+        .map(e => ({ ...e }));
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith('select user_id,username,points,wagered,bets_count from tournament_entries where tournament_id=$1 and user_id=$2')) {
+      const e = db.tournament_entries.find(x => x.tournament_id === params[0] && x.user_id === String(params[1]));
+      return e ? { rows: [{ ...e }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
+    if (low.startsWith('select user_id,username,points,wagered,bets_count from tournament_entries where tournament_id=$1 order by')) {
+      const [tid, lim] = params;
+      const rows = db.tournament_entries
+        .filter(e => e.tournament_id === tid && Number(e.points || 0) > 0)
+        .sort((a, b) => Number(b.points) - Number(a.points) || Number(b.wagered) - Number(a.wagered))
+        .slice(0, Number(lim || 20))
+        .map(e => ({ ...e }));
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith('select count(*) players,coalesce(sum(wagered),0) total_wagered,coalesce(sum(points),0) total_points from tournament_entries where tournament_id=$1')) {
+      const list = db.tournament_entries.filter(e => e.tournament_id === params[0]);
+      return {
+        rows: [{
+          players: String(list.length),
+          total_wagered: list.reduce((a, x) => a + Number(x.wagered || 0), 0),
+          total_points: list.reduce((a, x) => a + Number(x.points || 0), 0)
+        }],
+        rowCount: 1
+      };
+    }
+    if (low.startsWith('select count(*) n from tournament_entries where tournament_id=$1 and points > $2')) {
+      const n = db.tournament_entries.filter(e => e.tournament_id === params[0] && Number(e.points || 0) > Number(params[1] || 0)).length;
+      return { rows: [{ n: String(n) }], rowCount: 1 };
+    }
+    if (low.startsWith('select * from tournament_settlements where tournament_id=$1')) {
+      const r = db.tournament_settlements.find(s => s.tournament_id === params[0]);
+      return r ? { rows: [{ ...r }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
+    if (low.startsWith('select * from tournament_settlements order by settled_at desc')) {
+      const rows = [...db.tournament_settlements].sort((a, b) => new Date(b.settled_at) - new Date(a.settled_at)).slice(0, 10);
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith('insert into tournament_settlements')) {
+      const [tid, title, prize_pool, winners_paid, settled_by, winners_json] = params;
+      if (db.tournament_settlements.some(s => s.tournament_id === tid)) throw dupErr();
+      const row = { tournament_id: tid, title, prize_pool: Number(prize_pool), winners_paid: Number(winners_paid), settled_by, winners_json, settled_at: new Date() };
+      db.tournament_settlements.unshift(row);
+      return { rows: [{ ...row }], rowCount: 1 };
+    }
+    if (low.startsWith('insert into daily_mission_progress')) {
+      const uid = params[0];
+      const dayKey = params[1];
+      const isLiteralDeposit = low.includes("'deposit_today'") && params.length === 3;
+      const missionId = isLiteralDeposit ? 'deposit_today' : params[2];
+      const delta = isLiteralDeposit ? params[2] : params[3];
+      const ex = db.daily_mission_progress.find(m => m.user_id === String(uid) && m.day_key === dayKey && m.mission_id === missionId);
+      if (ex) {
+        ex.progress = Number(ex.progress || 0) + Number(delta || 0);
+        ex.updated_at = new Date();
+      } else {
+        db.daily_mission_progress.push({
+          user_id: String(uid), day_key: dayKey, mission_id: missionId,
+          progress: Number(delta || 0), claimed: false, updated_at: new Date()
+        });
+      }
+      return { rows: [], rowCount: 1 };
+    }
+    if (low.startsWith('update daily_mission_progress set progress=greatest(0,progress-$4)')) {
+      const [uid, dayKey, missionId, delta] = params;
+      const ex = db.daily_mission_progress.find(m => m.user_id === String(uid) && m.day_key === dayKey && m.mission_id === missionId);
+      if (ex && !ex.claimed) {
+        ex.progress = Math.max(0, Number(ex.progress || 0) - Number(delta || 0));
+        ex.updated_at = new Date();
+      }
+      return { rows: [], rowCount: ex ? 1 : 0 };
+    }
+    if (low.startsWith('select mission_id,progress,claimed,day_key from daily_mission_progress where user_id=$1 and day_key=$2')) {
+      const rows = db.daily_mission_progress.filter(m => m.user_id === String(params[0]) && m.day_key === params[1]).map(m => ({ ...m }));
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith('select * from daily_mission_progress where user_id=$1 and day_key=$2 and mission_id=$3')) {
+      const r = db.daily_mission_progress.find(m => m.user_id === String(params[0]) && m.day_key === params[1] && m.mission_id === params[2]);
+      return r ? { rows: [{ ...r }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
+    if (low.startsWith('update daily_mission_progress set claimed=true')) {
+      const r = db.daily_mission_progress.find(m => m.user_id === String(params[0]) && m.day_key === params[1] && m.mission_id === params[2] && !m.claimed);
+      if (!r) return { rows: [], rowCount: 0 };
+      r.claimed = true;
+      r.updated_at = new Date();
+      return { rows: [{ mission_id: r.mission_id }], rowCount: 1 };
     }
 
     return { rows: [], rowCount: 0 };

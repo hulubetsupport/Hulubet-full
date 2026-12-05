@@ -94,6 +94,9 @@ module.exports = function createBuffaloModule(ctx) {
     });
 
     ctx.vaultAdd({ bal: profit, wagered: totalCost, payouts: payout, profit });
+    if (ctx.onBetActivity) {
+      Promise.resolve(ctx.onBetActivity({ userId: uid, username: out.uname, gameName: GAME_NAME, wager: totalCost, betsCount: 1 })).catch(() => {});
+    }
     if (ctx.cacheInvalidate) {
       ctx.cacheInvalidate(`userhist:${uid}:`);
       if (payout >= 100) ctx.cacheInvalidate('feed:');

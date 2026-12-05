@@ -380,6 +380,9 @@ function createCrashEngine(ctx) {
     }
 
     vaultAdd({ bal: total, wagered: total, profit: total });
+    if (ctx.onBetActivity) {
+      Promise.resolve(ctx.onBetActivity({ userId: uid, username: out.uname, gameName, wager: total, betsCount: items.length })).catch(() => {});
+    }
     io.to(roomChannel(gameName)).emit('crash:bets', {
       game: gameName,
       roundId: activeRoundId,
@@ -432,6 +435,9 @@ function createCrashEngine(ctx) {
     });
 
     vaultAdd({ bal: -removed.wager, wagered: -removed.wager, profit: -removed.wager });
+    if (ctx.onBetCancel) {
+      Promise.resolve(ctx.onBetCancel({ userId: uid, gameName: targetGame, wager: removed.wager, betsCount: 1 })).catch(() => {});
+    }
     io.to(roomChannel(targetGame)).emit('crash:bets', {
       game: targetGame,
       roundId: mgr.room.roundId,

@@ -1784,14 +1784,17 @@
         return;
       }
 
-      if (!res.visualOutcome || !Array.isArray(res.visualOutcome.drawnNumbers) || res.visualOutcome.drawnNumbers.length !== 20) {
+      const hasDrawn = Array.isArray(res.visualOutcome?.drawnNumbers) && res.visualOutcome.drawnNumbers.length === 20;
+      if (!res.visualOutcome || (!res.visualOutcome.pending && !hasDrawn)) {
         showToast('Unexpected server reply');
         refreshBalance();
         return;
       }
 
-      serverRoundDrawBalls = res.visualOutcome.drawnNumbers;
-      fetchedDrawForRoundId = g.roundId;
+      if (hasDrawn) {
+        serverRoundDrawBalls = res.visualOutcome.drawnNumbers;
+        fetchedDrawForRoundId = g.roundId;
+      }
 
       pendingRoundPayout += (Number(res.payout) || 0);
       serverBalance = Number(res.newBalance || 0);
@@ -1808,7 +1811,7 @@
         multiplier: Number(res.multiplier || 0),
         payout: Number(res.payout || 0),
         isWin: Boolean(res.isWin),
-        drawnNumbers: res.visualOutcome.drawnNumbers,
+        drawnNumbers: hasDrawn ? res.visualOutcome.drawnNumbers : [],
         settled: false
       });
 

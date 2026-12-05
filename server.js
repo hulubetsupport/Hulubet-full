@@ -24,7 +24,7 @@ require('dotenv').config();
 const { createMockPool } = require('./mock-db');
 const { r2, num, cashbackDue, kenoCycleState } = require('./lib/game-math');
 const { createTtlCache, createRateTracker, createChatBuffer } = require('./lib/cache');
-const { SPIN_SLICES, DEFAULT_DEPOSIT_ODD_REQ, DEFAULT_DEPOSIT_WAGER_MULT, rollSpinPrize, getSpinAvailability, computeClaimableCashback, computeFirstDepositBonus, computeWithdrawableBalance, evaluateWithdrawalEligibility } = require('./lib/bonus-engine');
+const { SPIN_SLICES, DEFAULT_DEPOSIT_ODD_REQ, DEFAULT_DEPOSIT_WAGER_MULT, rollSpinPrize, getSpinAvailability, computeClaimableCashback, computeFirstDepositBonus, computeWithdrawableBalance, computeBetProgress, evaluateWithdrawalEligibility } = require('./lib/bonus-engine');
 const { runTwelveHourAuditAndPrune, getRetentionStats, getReports12h } = require('./lib/audit-rollup');
 const { registerTelegramBot } = require('./lib/telegram-bot');
 const { mountAllGames, CRASH_GAMES } = require('./games');
@@ -42,6 +42,12 @@ const { CHAT_RETENTION_MS, DEFAULT_AUTO_RAIN_AMOUNT, DEFAULT_AUTO_RAIN_WINNERS, 
 const { buildFinanceSummary } = require('./lib/finance-report');
 const { resolveAndLockWithdrawalProfile } = require('./lib/withdrawal-profile');
 const { DEFAULT_CHAT_SENDER_PRESETS, sanitizeChatSenderName, sanitizeChatMessage, sanitizeChatPresets, makeAdminChatUserId } = require('./lib/chat-control');
+const {
+  getEatDayKey, getPrevEatDayKey, createDefaultTournamentConfig, normalizeTournamentConfig,
+  getHappyHourState, computeTournamentPointsForBet, computeTournamentPrizeShares,
+  VIP_BOX_TIERS, normalizeVipBoxRtp, rollVipBoxOutcome,
+  DAILY_MISSIONS, computeBetMissionIncrements, formatMissionsStatus
+} = require('./lib/engagement-engine');
 
 const ENV = process.env;
 const HAS_DB = Boolean(ENV.DATABASE_URL);
@@ -108,9 +114,11 @@ const CONFIG = {
   WITHDRAWALS_ENABLED: true,
   CHAT_ENABLED: true,
   BUFFALO_RTP: 0.70, // Young Buffalo return-to-player
+  VIP_BOX_RTP: 0.70, // Paid VIP Mystery Box RTP (0.50 - 0.85)
   MIN_BET: 1, MAX_BET: 1000, MAX_PAYOUT: 20000, SAFETY_BUFFER: 50000, MAX_CRASH: 100,
   DAILY_WTH_LIMIT: 100000, MAX_PENDING_WTH: 2, REVIEW_AMOUNT: 10000, DEP_EXPIRE_HOURS: 24
 };
+let tournamentConfig = createDefaultTournamentConfig();
 let chatSenderPresets = DEFAULT_CHAT_SENDER_PRESETS.slice();
 const kenoLimiter = createKenoRtpLimiter({ enabled: CONFIG.KENO_LIMITER_ENABLED, targetRtp: CONFIG.KENO_RTP });
 const depositMissingRefGuard = createMissingRefGuard({ maxAttempts: 3, blockMs: 5 * 60 * 1000 });
@@ -380,7 +388,10 @@ async function ensureSchema() {
     `CREATE TABLE IF NOT EXISTS sports_bets (ticket_id VARCHAR(64) PRIMARY KEY,bet_id VARCHAR(64),user_id VARCHAR(64),username VARCHAR(128),match_id VARCHAR(64),match_title TEXT,market TEXT,odds NUMERIC(8,2),stake NUMERIC(14,2),potential_win NUMERIC(14,2),cashout_value NUMERIC(14,2),payout NUMERIC(14,2) DEFAULT 0,status VARCHAR(24) DEFAULT 'IN_PLAY',created_at TIMESTAMPTZ DEFAULT NOW(),settled_at TIMESTAMPTZ)`,
     `ALTER TABLE sports_bets ADD COLUMN IF NOT EXISTS ticket_id VARCHAR(64), ADD COLUMN IF NOT EXISTS bet_id VARCHAR(64), ADD COLUMN IF NOT EXISTS user_id VARCHAR(64), ADD COLUMN IF NOT EXISTS username VARCHAR(128), ADD COLUMN IF NOT EXISTS match_id VARCHAR(64), ADD COLUMN IF NOT EXISTS match_title TEXT, ADD COLUMN IF NOT EXISTS market TEXT, ADD COLUMN IF NOT EXISTS odds NUMERIC(8,2), ADD COLUMN IF NOT EXISTS stake NUMERIC(14,2), ADD COLUMN IF NOT EXISTS potential_win NUMERIC(14,2), ADD COLUMN IF NOT EXISTS cashout_value NUMERIC(14,2), ADD COLUMN IF NOT EXISTS payout NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS status VARCHAR(24) DEFAULT 'IN_PLAY', ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(), ADD COLUMN IF NOT EXISTS settled_at TIMESTAMPTZ`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_sports_ticket ON sports_bets (ticket_id) WHERE ticket_id IS NOT NULL`,
-    `ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_balance NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS wager_requirement_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS deposit_odds_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_won NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_wagered NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_deposited NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS referrer_id VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS referral_paid BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS last_cashback_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS last_spin_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cashback_settled_loss NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS vip_claimed_tiers TEXT DEFAULT '', ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS withdraw_full_name VARCHAR(128) DEFAULT '', ADD COLUMN IF NOT EXISTS withdraw_telebirr VARCHAR(32) DEFAULT '', ADD COLUMN IF NOT EXISTS withdraw_cbe VARCHAR(32) DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_balance NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS wager_requirement_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS deposit_odds_left NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_won NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_wagered NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS total_deposited NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS referrer_id VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS referral_paid BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS last_cashback_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS last_spin_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cashback_settled_loss NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS vip_claimed_tiers TEXT DEFAULT '', ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS withdraw_full_name VARCHAR(128) DEFAULT '', ADD COLUMN IF NOT EXISTS withdraw_telebirr VARCHAR(32) DEFAULT '', ADD COLUMN IF NOT EXISTS withdraw_cbe VARCHAR(32) DEFAULT '', ADD COLUMN IF NOT EXISTS mission_streak_days INTEGER DEFAULT 0, ADD COLUMN IF NOT EXISTS mission_last_day VARCHAR(16) DEFAULT ''`,
+    `CREATE TABLE IF NOT EXISTS tournament_entries (tournament_id VARCHAR(48) NOT NULL,user_id VARCHAR(64) NOT NULL,username VARCHAR(128) DEFAULT '',points NUMERIC(14,2) DEFAULT 0,wagered NUMERIC(14,2) DEFAULT 0,bets_count INTEGER DEFAULT 0,updated_at TIMESTAMPTZ DEFAULT NOW(),PRIMARY KEY (tournament_id,user_id))`,
+    `CREATE TABLE IF NOT EXISTS tournament_settlements (tournament_id VARCHAR(48) PRIMARY KEY,title VARCHAR(128) DEFAULT '',prize_pool NUMERIC(14,2) DEFAULT 0,winners_paid INTEGER DEFAULT 0,settled_by VARCHAR(64) DEFAULT 'Admin',winners_json TEXT DEFAULT '[]',settled_at TIMESTAMPTZ DEFAULT NOW())`,
+    `CREATE TABLE IF NOT EXISTS daily_mission_progress (user_id VARCHAR(64) NOT NULL,day_key VARCHAR(16) NOT NULL,mission_id VARCHAR(40) NOT NULL,progress NUMERIC(14,2) DEFAULT 0,claimed BOOLEAN DEFAULT FALSE,updated_at TIMESTAMPTZ DEFAULT NOW(),PRIMARY KEY (user_id,day_key,mission_id))`,
     `CREATE TABLE IF NOT EXISTS payment_accounts (id SERIAL PRIMARY KEY,method VARCHAR(32) NOT NULL,account_name VARCHAR(120) NOT NULL,account_number VARCHAR(64) NOT NULL,owner_label VARCHAR(80) DEFAULT 'Owner',sms_agent_id INTEGER,is_active BOOLEAN DEFAULT TRUE,is_primary BOOLEAN DEFAULT FALSE,notes TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS owner_agent_ledger (id SERIAL PRIMARY KEY,entry_type VARCHAR(32) NOT NULL,method VARCHAR(32) DEFAULT 'Telebirr',agent_name VARCHAR(80) NOT NULL,account_id INTEGER,amount NUMERIC(14,2) NOT NULL,bank_ref VARCHAR(64),owner_balance_before NUMERIC(14,2) DEFAULT 0,owner_balance_after NUMERIC(14,2) DEFAULT 0,raw_sms TEXT DEFAULT '',notes TEXT DEFAULT '',actor VARCHAR(80) DEFAULT 'Admin',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_owner_ledger_ref ON owner_agent_ledger (bank_ref) WHERE bank_ref IS NOT NULL AND bank_ref <> ''`,
@@ -481,6 +492,10 @@ async function loadSettings() {
       if (key === 'keno_limiter_enabled') CONFIG.KENO_LIMITER_ENABLED = !['0', 'false', 'off', 'no'].includes(String(value || '').toLowerCase());
       if (key === 'keno_stats_reset_at') kenoStatsResetAt = String(value || '');
       if (key === 'buffalo_rtp' && Number.isFinite(norm(value))) CONFIG.BUFFALO_RTP = norm(value);
+      if (key === 'vip_box_rtp') { const vr = normalizeVipBoxRtp(value); if (vr !== null) CONFIG.VIP_BOX_RTP = vr; }
+      if (key === 'tournament_config' && typeof value === 'string' && value.trim()) {
+        try { tournamentConfig = normalizeTournamentConfig(JSON.parse(value)); } catch (_) {}
+      }
       if (key === 'agent_commission' && Number.isFinite(norm(value))) CONFIG.AGENT_COMMISSION = norm(value);
       if (key === 'welcome_bonus' && Number.isFinite(parseFloat(value))) CONFIG.WELCOME_BONUS = parseFloat(value);
       if (key === 'referral_bonus' && Number.isFinite(parseFloat(value))) CONFIG.REFERRAL_BONUS = parseFloat(value);
@@ -709,6 +724,14 @@ app.get('/api/public/config', h(async (_q, res) => {
     dailyWthLimit: CONFIG.DAILY_WTH_LIMIT,
     withdrawalsEnabled: CONFIG.WITHDRAWALS_ENABLED,
     chatEnabled: Boolean(CONFIG.CHAT_ENABLED),
+    vipBoxRtp: r2(CONFIG.VIP_BOX_RTP * 100),
+    tournament: {
+      id: tournamentConfig.id,
+      title: tournamentConfig.title,
+      enabled: tournamentConfig.enabled,
+      prizePool: tournamentConfig.prizePool,
+      happyHour: getHappyHourState(tournamentConfig)
+    },
     botUsername: ENV.BOT_USERNAME || 'Hulubetethbot',
     paymentAccounts: accs.list,
     primaryAccounts: {
@@ -961,6 +984,359 @@ app.post('/api/bonus/lucky-spin', userAuth, limit('spin', 20, 60e3), h(async (re
     newBalance: out.after,
     wagerAdded: out.wagerAdded,
     nextSpinAt: out.nextSpinAt
+  });
+}));
+
+// ---- 25K Milestones: Grand Tournament, Paid VIP Mystery Box & Daily Missions ----
+async function recordBetEngagement({ userId, username, gameName, wager, betsCount = 1, client = null }) {
+  const uid = String(userId || '').trim();
+  const w = r2(wager);
+  if (!uid || !(w > 0)) return;
+  const qTarget = client || pool;
+  const nowMs = Date.now();
+  try {
+    const ptsInfo = computeTournamentPointsForBet(w, tournamentConfig, nowMs);
+    if (ptsInfo.points > 0) {
+      await qTarget.query(
+        `INSERT INTO tournament_entries (tournament_id,user_id,username,points,wagered,bets_count,updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,NOW())
+         ON CONFLICT (tournament_id,user_id) DO UPDATE SET
+           username=COALESCE(NULLIF(EXCLUDED.username,''),tournament_entries.username),
+           points=tournament_entries.points+EXCLUDED.points,
+           wagered=tournament_entries.wagered+EXCLUDED.wagered,
+           bets_count=tournament_entries.bets_count+EXCLUDED.bets_count,
+           updated_at=NOW()`,
+        [tournamentConfig.id, uid, String(username || 'player').slice(0, 120), ptsInfo.points, w, Math.max(1, Math.round(betsCount || 1))]
+      );
+      cacheInvalidate('tourney:state');
+    }
+    const dayKey = getEatDayKey(nowMs);
+    const incList = computeBetMissionIncrements({ gameName, wager: w, betsCount });
+    for (const item of incList) {
+      await qTarget.query(
+        `INSERT INTO daily_mission_progress (user_id,day_key,mission_id,progress,claimed,updated_at)
+         VALUES ($1,$2,$3,$4,FALSE,NOW())
+         ON CONFLICT (user_id,day_key,mission_id) DO UPDATE SET
+           progress=daily_mission_progress.progress+EXCLUDED.progress,
+           updated_at=NOW()`,
+        [uid, dayKey, item.missionId, item.delta]
+      );
+    }
+  } catch (e) {
+    console.warn('recordBetEngagement:', e.message);
+  }
+}
+
+async function recordBetCancelEngagement({ userId, gameName, wager, betsCount = 1 }) {
+  const uid = String(userId || '').trim();
+  const w = r2(wager);
+  if (!uid || !(w > 0)) return;
+  const nowMs = Date.now();
+  try {
+    const ptsInfo = computeTournamentPointsForBet(w, tournamentConfig, nowMs);
+    if (ptsInfo.points > 0) {
+      await pool.query(
+        `UPDATE tournament_entries SET points=GREATEST(0,points-$2),wagered=GREATEST(0,wagered-$3),bets_count=GREATEST(0,bets_count-$4),updated_at=NOW()
+         WHERE tournament_id=$1 AND user_id=$5`,
+        [tournamentConfig.id, ptsInfo.points, w, Math.max(1, Math.round(betsCount || 1)), uid]
+      );
+      cacheInvalidate('tourney:state');
+    }
+    const dayKey = getEatDayKey(nowMs);
+    const incList = computeBetMissionIncrements({ gameName, wager: w, betsCount });
+    for (const item of incList) {
+      await pool.query(
+        `UPDATE daily_mission_progress SET progress=GREATEST(0,progress-$4),updated_at=NOW()
+         WHERE user_id=$1 AND day_key=$2 AND mission_id=$3 AND claimed=FALSE`,
+        [uid, dayKey, item.missionId, item.delta]
+      );
+    }
+  } catch (e) {
+    console.warn('recordBetCancelEngagement:', e.message);
+  }
+}
+
+async function recordDepositEngagement(client, userId, amount, username) {
+  const uid = String(userId || '').trim();
+  const amt = r2(amount);
+  if (!uid || !(amt > 0)) return;
+  const nowMs = Date.now();
+  const qTarget = client || pool;
+  try {
+    const dayKey = getEatDayKey(nowMs);
+    await qTarget.query(
+      `INSERT INTO daily_mission_progress (user_id,day_key,mission_id,progress,claimed,updated_at)
+       VALUES ($1,$2,'deposit_today',$3,FALSE,NOW())
+       ON CONFLICT (user_id,day_key,mission_id) DO UPDATE SET
+         progress=daily_mission_progress.progress+EXCLUDED.progress,
+         updated_at=NOW()`,
+      [uid, dayKey, amt]
+    );
+    if (tournamentConfig.enabled && tournamentConfig.depositBoostEnabled && amt >= tournamentConfig.depositBoostMin) {
+      await qTarget.query(
+        `INSERT INTO tournament_entries (tournament_id,user_id,username,points,wagered,bets_count,updated_at)
+         VALUES ($1,$2,$3,$4,0,0,NOW())
+         ON CONFLICT (tournament_id,user_id) DO UPDATE SET
+           username=COALESCE(NULLIF(EXCLUDED.username,''),tournament_entries.username),
+           points=tournament_entries.points+EXCLUDED.points,
+           updated_at=NOW()`,
+        [tournamentConfig.id, uid, String(username || 'player').slice(0, 120), tournamentConfig.depositBoostPoints]
+      );
+      cacheInvalidate('tourney:state');
+    }
+  } catch (e) {
+    console.warn('recordDepositEngagement:', e.message);
+  }
+}
+
+app.get('/api/tournament/state', limit('tourn', 120, 60e3), h(async (req, res) => {
+  const auth = parseInitData(req.headers['x-telegram-init-data'] || req.query?.initData);
+  const viewerId = auth?.id ? String(auth.id) : null;
+  const cfg = tournamentConfig;
+  const happyHour = getHappyHourState(cfg);
+  const prizeShares = computeTournamentPrizeShares(cfg.prizePool, cfg.winnersCount);
+
+  const pub = await cache.getOrLoad(`tourney:state:${cfg.id}`, 8000, async () => {
+    const [topRes, sumRes, setRes] = await Promise.all([
+      pool.query(
+        `SELECT user_id,username,points,wagered,bets_count FROM tournament_entries WHERE tournament_id=$1 ORDER BY points DESC, wagered DESC LIMIT 20`,
+        [cfg.id]
+      ),
+      pool.query(
+        `SELECT COUNT(*) players,COALESCE(SUM(wagered),0) total_wagered,COALESCE(SUM(points),0) total_points FROM tournament_entries WHERE tournament_id=$1`,
+        [cfg.id]
+      ),
+      pool.query(`SELECT * FROM tournament_settlements WHERE tournament_id=$1`, [cfg.id]).catch(() => ({ rows: [] }))
+    ]);
+    const st = sumRes.rows[0] || {};
+    return {
+      stats: {
+        players: Number(st.players || 0),
+        totalWagered: r2(st.total_wagered || 0),
+        totalPoints: r2(st.total_points || 0)
+      },
+      settled: Boolean(setRes.rows.length),
+      settledAt: setRes.rows[0]?.settled_at || null,
+      leaderboard: topRes.rows.map((r, i) => ({
+        rank: i + 1,
+        userId: String(r.user_id),
+        user: mask(r.username || r.user_id),
+        points: r2(r.points),
+        wagered: r2(r.wagered),
+        betsCount: Number(r.bets_count || 0),
+        qualified: r2(r.wagered) >= cfg.minWagerToQualify,
+        estPrize: prizeShares[i] || 0
+      }))
+    };
+  });
+
+  let myEntry = null;
+  if (viewerId) {
+    const meRes = await pool.query(
+      `SELECT user_id,username,points,wagered,bets_count FROM tournament_entries WHERE tournament_id=$1 AND user_id=$2`,
+      [cfg.id, viewerId]
+    );
+    if (meRes.rows.length) {
+      const m = meRes.rows[0];
+      const rkRes = await pool.query(
+        `SELECT COUNT(*) n FROM tournament_entries WHERE tournament_id=$1 AND points > $2`,
+        [cfg.id, num(m.points)]
+      );
+      const rank = Number(rkRes.rows[0]?.n || 0) + 1;
+      myEntry = {
+        rank,
+        points: r2(m.points),
+        wagered: r2(m.wagered),
+        betsCount: Number(m.bets_count || 0),
+        qualified: r2(m.wagered) >= cfg.minWagerToQualify,
+        estPrize: prizeShares[rank - 1] || 0
+      };
+    } else {
+      myEntry = { rank: null, points: 0, wagered: 0, betsCount: 0, qualified: false, estPrize: 0 };
+    }
+  }
+
+  res.json({
+    success: true,
+    config: cfg,
+    happyHour,
+    prizeShares,
+    ...pub,
+    leaderboard: pub.leaderboard.map(r => ({
+      rank: r.rank,
+      user: r.user,
+      isMe: viewerId ? r.userId === viewerId : false,
+      points: r.points,
+      wagered: r.wagered,
+      betsCount: r.betsCount,
+      qualified: r.qualified,
+      estPrize: r.estPrize
+    })),
+    myEntry
+  });
+}));
+
+app.get('/api/missions/status', userAuth, limit('missions', 120, 60e3), h(async (req, res) => {
+  const uid = req.tg.id;
+  const dayKey = getEatDayKey();
+  const [mRes, uRes] = await Promise.all([
+    pool.query(`SELECT mission_id,progress,claimed,day_key FROM daily_mission_progress WHERE user_id=$1 AND day_key=$2`, [uid, dayKey]),
+    pool.query(`SELECT mission_streak_days,mission_last_day FROM users WHERE user_id=$1`, [uid])
+  ]);
+  const uRow = uRes.rows[0] || {};
+  const payload = formatMissionsStatus(mRes.rows, dayKey, {
+    streakDays: Number(uRow.mission_streak_days || 0),
+    lastDay: String(uRow.mission_last_day || '')
+  });
+  res.json({ success: true, ...payload });
+}));
+
+app.post('/api/missions/claim', userAuth, limit('missionclaim', 40, 60e3), h(async (req, res) => {
+  const uid = req.tg.id;
+  const missionId = String(req.body?.missionId || '').trim();
+  const mission = DAILY_MISSIONS.find(m => m.id === missionId);
+  if (!mission) throw new Biz('Unknown daily mission', 400);
+  const dayKey = getEatDayKey();
+  const prevDay = getPrevEatDayKey(dayKey);
+
+  const out = await tx(async c => {
+    const u = await lockUser(c, uid);
+    const pr = await c.query(
+      `SELECT * FROM daily_mission_progress WHERE user_id=$1 AND day_key=$2 AND mission_id=$3 FOR UPDATE`,
+      [uid, dayKey, missionId]
+    );
+    const row = pr.rows[0];
+    if (!row || num(row.progress) < mission.target) {
+      throw new Biz(`Mission progress is ${num(row?.progress || 0)} / ${mission.target} ${mission.unit}. Keep playing!`, 400);
+    }
+    if (row.claimed) {
+      throw new Biz('Daily mission reward already claimed today.', 409);
+    }
+    const upd = await c.query(
+      `UPDATE daily_mission_progress SET claimed=TRUE,updated_at=NOW() WHERE user_id=$1 AND day_key=$2 AND mission_id=$3 AND claimed=FALSE RETURNING mission_id`,
+      [uid, dayKey, missionId]
+    );
+    if (!upd.rowCount) throw new Biz('Daily mission reward already claimed today.', 409);
+
+    const lastDay = String(u.mission_last_day || '');
+    const curStreak = Number(u.mission_streak_days || 0);
+    let nextStreak = curStreak;
+    let streakBonus = 0;
+    if (lastDay !== dayKey) {
+      nextStreak = lastDay === prevDay ? (curStreak >= 7 ? 1 : curStreak + 1) : 1;
+      if (nextStreak === 3) streakBonus = 25;
+      else if (nextStreak === 7) streakBonus = 75;
+    }
+
+    const totalReward = r2(mission.reward + streakBonus);
+    const wr = r2(totalReward * CONFIG.WAGER_REQ_MULT);
+    const before = num(u.balance);
+    const after = r2(before + totalReward);
+    const txId = newId('MSN');
+
+    await c.query(
+      `UPDATE users SET balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3,mission_streak_days=$4,mission_last_day=$5 WHERE user_id=$6`,
+      [after, totalReward, wr, nextStreak, dayKey, uid]
+    );
+    await c.query(
+      `INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','DailyMission',$3,$3,'APPROVED',$4,'AUTO')`,
+      [txId, uid, totalReward, `Mission: ${mission.title}${streakBonus > 0 ? ` + Day ${nextStreak} Streak (+${streakBonus})` : ''} (${CONFIG.WAGER_REQ_MULT}x wager)`]
+    );
+    await audit(c, uid, 'MISSION_CLAIM', totalReward, before, after, txId);
+
+    const mAll = await c.query(`SELECT mission_id,progress,claimed,day_key FROM daily_mission_progress WHERE user_id=$1 AND day_key=$2`, [uid, dayKey]);
+    return {
+      reward: mission.reward,
+      streakBonus,
+      totalReward,
+      streakDays: nextStreak,
+      after,
+      wr,
+      missions: formatMissionsStatus(mAll.rows, dayKey, { streakDays: nextStreak, lastDay: dayKey })
+    };
+  });
+
+  vaultAdd({ bonus: out.totalReward });
+  cacheInvalidate('admin:dashboard');
+  res.json({
+    success: true,
+    missionId,
+    reward: out.reward,
+    streakBonus: out.streakBonus,
+    totalReward: out.totalReward,
+    streakDays: out.streakDays,
+    wagerAdded: out.wr,
+    newBalance: out.after,
+    missions: out.missions,
+    message: out.streakBonus > 0
+      ? `Claimed +${out.reward} ETB + Day ${out.streakDays} Streak Bonus +${out.streakBonus} ETB!`
+      : `Claimed +${out.reward} ETB Mission Bonus!`
+  });
+}));
+
+app.post('/api/bonus/vip-box', userAuth, limit('vipbox', 45, 60e3), h(async (req, res) => {
+  const uid = req.tg.id;
+  const tierCost = Number(req.body?.tierCost || 25);
+  if (!VIP_BOX_TIERS[tierCost]) throw new Biz('Choose a valid VIP Box tier: 25, 50, or 100 ETB', 400);
+
+  const out = await tx(async c => {
+    const u = await lockUser(c, uid);
+    const bal = num(u.balance);
+    if (bal < tierCost) throw new Biz(`Insufficient balance (need ${tierCost} ETB)`, 400);
+
+    const outcome = rollVipBoxOutcome({ tierCost, targetRtp: CONFIG.VIP_BOX_RTP });
+    const payout = Math.min(r2(outcome.payout), CONFIG.MAX_PAYOUT);
+    const multiplier = r2(payout / tierCost);
+    const profit = r2(tierCost - payout);
+    const newBal = r2(bal - tierCost + payout);
+    const betId = newId('VBOX');
+    const prog = computeBetProgress({
+      bonusBalance: u.bonus_balance,
+      wagerRequirementLeft: u.wager_requirement_left,
+      totalDeposited: u.total_deposited,
+      firstDepositCompleted: u.first_deposit_completed,
+      depositOddsLeft: u.deposit_odds_left,
+      wager: tierCost,
+      oddDelta: Math.max(1, multiplier)
+    });
+
+    await c.query(
+      `UPDATE users SET balance=$1,total_wagered=total_wagered+$2,total_won=total_won+$3,
+       bonus_balance=$4,wager_requirement_left=$5,deposit_odds_left=$6,last_active_at=NOW() WHERE user_id=$7`,
+      [newBal, tierCost, payout, prog.newBonusBalance, prog.newWagerRequirementLeft, prog.newDepositOddsLeft, uid]
+    );
+    await c.query(
+      `INSERT INTO universal_bets (bet_id,game_name,user_id,username,bet_amount,rng_roll,tier_applied,multiplier,payout,house_profit,status,game_data)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [
+        betId, 'VipMysteryBox', uid, u.telegram_username, tierCost,
+        outcome.sliceIndex, outcome.tierName, multiplier, payout, profit,
+        payout > 0 ? 'WON' : 'LOST',
+        JSON.stringify({ tierCost, sliceIndex: outcome.sliceIndex, label: outcome.label })
+      ]
+    );
+    await audit(c, uid, payout > 0 ? 'WIN' : 'BET_LOSS', payout > 0 ? payout : tierCost, bal, newBal, betId);
+    return { betId, outcome, payout, multiplier, profit, newBal, uname: u.telegram_username };
+  });
+
+  vaultAdd({ bal: out.profit, wagered: tierCost, payouts: out.payout, profit: out.profit });
+  await recordBetEngagement({ userId: uid, username: out.uname, gameName: 'VipMysteryBox', wager: tierCost, betsCount: 1 });
+  cacheInvalidate(`userhist:${uid}:`);
+  if (out.payout >= 500) {
+    cacheInvalidate('feed:');
+    io.emit('live_win', { user: mask(out.uname), game: 'VipMysteryBox', win: out.payout });
+  }
+  res.json({
+    success: true,
+    betId: out.betId,
+    tierCost,
+    tierName: out.outcome.tierName,
+    sliceIndex: out.outcome.sliceIndex,
+    label: out.outcome.label,
+    multiplier: out.multiplier,
+    payout: out.payout,
+    newBalance: out.newBal,
+    slices: out.outcome.slices.map(s => ({ label: s.label, payout: s.payout, color: s.color }))
   });
 }));
 
@@ -1441,7 +1817,9 @@ app.post('/api/user/init', userAuth, limit('init', 300, 60e3), initHandler);
 const appCtx = {
   pool, io, CONFIG, Biz, h, tx, audit, lockUser, validWager,
   newId, mask, parseJson, vaultAdd, userAuth, admin, alog, notify, limit, flights, r2, num, parseInitData,
-  cache, cacheInvalidate, kenoLimiter
+  cache, cacheInvalidate, kenoLimiter,
+  onBetActivity: recordBetEngagement,
+  onBetCancel: recordBetCancelEngagement
 };
 const { shared: gameShared, settleAllStale } = mountAllGames(app, appCtx, __dirname);
 const sportsbook = registerSportsbook(app, appCtx);
@@ -1941,6 +2319,9 @@ async function applyDepositCredit(c, uid, amt, refId, auditAction, actor) {
     await audit(c, uid, 'FIRST_DEPOSIT_BONUS', fdb.bonusAmount, afterDep, after, bId);
   }
   if (first && amt >= CONFIG.MIN_FIRST_DEP) await creditReferral(c, uid);
+  if (auditAction === 'DEPOSIT_AUTO' || auditAction === 'DEPOSIT_APPROVE') {
+    await recordDepositEngagement(c, uid, amt, usr.telegram_username);
+  }
   return { before, after, first, bonusAmt: fdb.bonusAmount, bonusWr: fdb.wagerAdded, pct: fdb.percent };
 }
 
@@ -2191,11 +2572,16 @@ const dashboard = h(async (req, res) => {
       kenoStats: kenoLimiter.getSnapshot(),
       retentionStats,
       reports12h,
+      tournament: {
+        config: tournamentConfig,
+        happyHour: getHappyHourState(tournamentConfig)
+      },
       settings: {
         targetRtp: r2(CONFIG.TARGET_RTP * 100),
         kenoRtp: r2(CONFIG.KENO_RTP * 100),
         kenoLimiterEnabled: Boolean(CONFIG.KENO_LIMITER_ENABLED),
         buffaloRtp: r2(CONFIG.BUFFALO_RTP * 100),
+        vipBoxRtp: r2(CONFIG.VIP_BOX_RTP * 100),
         agentCommission: r2(CONFIG.AGENT_COMMISSION * 100),
         welcomeBonus: CONFIG.WELCOME_BONUS,
         referralBonus: CONFIG.REFERRAL_BONUS,
@@ -2529,7 +2915,7 @@ app.post('/api/admin/reset-launch-db', admin, h(async (req, res) => {
   }
   const vaultStart = Math.max(50000, Math.min(10000000, r2(req.body?.vaultBalance || 200000)));
   await tx(async c => {
-    await c.query(`TRUNCATE TABLE promo_redemptions, chat_rain_claims, chat_rain_drops, balance_audit_logs, universal_bets, sports_bets, transactions, game_12h_reports, chat_messages, admin_actions, cbe_transactions, telebirr_transactions, owner_agent_ledger, users RESTART IDENTITY CASCADE`);
+    await c.query(`TRUNCATE TABLE daily_mission_progress, tournament_settlements, tournament_entries, promo_redemptions, chat_rain_claims, chat_rain_drops, balance_audit_logs, universal_bets, sports_bets, transactions, game_12h_reports, chat_messages, admin_actions, cbe_transactions, telebirr_transactions, owner_agent_ledger, users RESTART IDENTITY CASCADE`);
     await c.query(`UPDATE casino_vault SET vault_balance=$1,total_wagered=0,total_payouts=0,gross_profit=0,total_bonus_awarded=0,updated_at=NOW() WHERE id=1`, [vaultStart]);
     await c.query(`UPDATE system_settings SET value='0' WHERE key='owner_wallet_balance'`);
     await c.query(`UPDATE promo_codes SET times_used=0`);
@@ -3153,7 +3539,7 @@ app.post('/api/admin/update-settings', admin, h(async (req, res) => {
   const norm = v => { const x = parseFloat(v); return x > 1 ? x / 100 : x; };
   const saveKey = (k, val) => pool.query(`INSERT INTO system_settings (key,value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2`, [k, String(val)]);
   const {
-    targetRtp, agentCommission, kenoRtp, kenoLimiterEnabled, buffaloRtp,
+    targetRtp, agentCommission, kenoRtp, kenoLimiterEnabled, buffaloRtp, vipBoxRtp,
     welcomeBonus, referralBonus, cashbackPercent, firstDepBonusPct, firstDepBonusMin, wagerReqMult,
     minWd, maxWd, dailyWdLimit, withdrawalsEnabled, chatEnabled
   } = req.body;
@@ -3170,6 +3556,10 @@ app.post('/api/admin/update-settings', admin, h(async (req, res) => {
   if (buffaloRtp !== undefined) {
     const v = norm(buffaloRtp); if (!(v >= 0.5 && v <= 0.99)) throw new Biz('Young Buffalo RTP must be between 50% and 99%');
     CONFIG.BUFFALO_RTP = v; await saveKey('buffalo_rtp', v);
+  }
+  if (vipBoxRtp !== undefined) {
+    const v = normalizeVipBoxRtp(vipBoxRtp); if (v === null) throw new Biz('VIP Box RTP must be between 50% and 85%');
+    CONFIG.VIP_BOX_RTP = v; await saveKey('vip_box_rtp', v);
   }
   if (targetRtp !== undefined) {
     const v = norm(targetRtp); if (!(v >= 0.5 && v <= 0.99)) throw new Biz('RTP must be between 50% and 99%');
@@ -3228,8 +3618,142 @@ app.post('/api/admin/update-settings', admin, h(async (req, res) => {
     io.emit('chat:status', { chatEnabled: chOn });
   }
   cacheInvalidate('admin:dashboard');
-  alog(req, 'update-settings', JSON.stringify({ targetRtp, kenoRtp, kenoLimiterEnabled, buffaloRtp, agentCommission, minWd, maxWd, dailyWdLimit, withdrawalsEnabled, chatEnabled }));
+  alog(req, 'update-settings', JSON.stringify({ targetRtp, kenoRtp, kenoLimiterEnabled, buffaloRtp, vipBoxRtp, agentCommission, minWd, maxWd, dailyWdLimit, withdrawalsEnabled, chatEnabled }));
   res.json({ success: true, message: 'Settings saved & applied immediately' });
+}));
+
+app.get('/api/admin/tournament', admin, h(async (_req, res) => {
+  const cfg = tournamentConfig;
+  const prizeShares = computeTournamentPrizeShares(cfg.prizePool, cfg.winnersCount);
+  const [topRes, sumRes, curSet, histSet] = await Promise.all([
+    pool.query(`SELECT user_id,username,points,wagered,bets_count FROM tournament_entries WHERE tournament_id=$1 ORDER BY points DESC, wagered DESC LIMIT 20`, [cfg.id]),
+    pool.query(`SELECT COUNT(*) players,COALESCE(SUM(wagered),0) total_wagered,COALESCE(SUM(points),0) total_points FROM tournament_entries WHERE tournament_id=$1`, [cfg.id]),
+    pool.query(`SELECT * FROM tournament_settlements WHERE tournament_id=$1`, [cfg.id]).catch(() => ({ rows: [] })),
+    pool.query(`SELECT * FROM tournament_settlements ORDER BY settled_at DESC LIMIT 10`).catch(() => ({ rows: [] }))
+  ]);
+  const st = sumRes.rows[0] || {};
+  res.json({
+    success: true,
+    config: cfg,
+    happyHour: getHappyHourState(cfg),
+    prizeShares,
+    stats: {
+      players: Number(st.players || 0),
+      totalWagered: r2(st.total_wagered || 0),
+      totalPoints: r2(st.total_points || 0)
+    },
+    leaderboard: topRes.rows.map((r, i) => ({
+      rank: i + 1,
+      userId: String(r.user_id),
+      username: r.username || r.user_id,
+      points: r2(r.points),
+      wagered: r2(r.wagered),
+      betsCount: Number(r.bets_count || 0),
+      qualified: r2(r.wagered) >= cfg.minWagerToQualify,
+      estPrize: prizeShares[i] || 0
+    })),
+    currentSettlement: curSet.rows[0] || null,
+    settlements: histSet.rows
+  });
+}));
+
+app.post('/api/admin/tournament/config', admin, h(async (req, res) => {
+  const body = req.body || {};
+  let next;
+  if (body.newRound) {
+    const fresh = createDefaultTournamentConfig();
+    next = normalizeTournamentConfig({
+      ...tournamentConfig,
+      ...body,
+      id: 'T25K_' + Date.now().toString(36).toUpperCase(),
+      startsAt: fresh.startsAt,
+      endsAt: fresh.endsAt
+    });
+  } else {
+    next = normalizeTournamentConfig({ ...tournamentConfig, ...body, id: tournamentConfig.id });
+  }
+  tournamentConfig = next;
+  await pool.query(
+    `INSERT INTO system_settings (key,value) VALUES ('tournament_config',$1) ON CONFLICT (key) DO UPDATE SET value=$1`,
+    [JSON.stringify(tournamentConfig)]
+  );
+  cacheInvalidate('tourney:state');
+  cacheInvalidate('admin:dashboard');
+  alog(req, 'tournament-config', `${next.id} pool=${next.prizePool} HH=${next.happyHourStartEat}-${next.happyHourEndEat}`);
+  res.json({
+    success: true,
+    config: tournamentConfig,
+    happyHour: getHappyHourState(tournamentConfig),
+    message: body.newRound ? `New tournament round ${tournamentConfig.id} started!` : 'Tournament settings updated!'
+  });
+}));
+
+app.post('/api/admin/tournament/settle', admin, h(async (req, res) => {
+  const cfg = tournamentConfig;
+  const prizeShares = computeTournamentPrizeShares(cfg.prizePool, cfg.winnersCount);
+  const out = await tx(async c => {
+    const already = await c.query(`SELECT * FROM tournament_settlements WHERE tournament_id=$1`, [cfg.id]);
+    if (already.rows.length) {
+      throw new Biz(`Tournament round ${cfg.id} was already settled & paid.`, 409);
+    }
+    const ent = await c.query(
+      `SELECT user_id,username,points,wagered,bets_count FROM tournament_entries WHERE tournament_id=$1 AND wagered>=$2 ORDER BY points DESC, wagered DESC LIMIT $3`,
+      [cfg.id, cfg.minWagerToQualify, cfg.winnersCount]
+    );
+    const qualified = ent.rows.filter(r => num(r.points) > 0);
+    if (!qualified.length) {
+      throw new Biz(`No players meet minimum ${cfg.minWagerToQualify} ETB wager yet to settle.`, 400);
+    }
+    const winners = [];
+    let totalPaid = 0;
+    for (let i = 0; i < qualified.length; i++) {
+      const prize = r2(prizeShares[i] || 0);
+      if (!(prize > 0)) continue;
+      const wUid = String(qualified[i].user_id);
+      const u = await lockUser(c, wUid).catch(() => null);
+      if (!u) continue;
+      const before = num(u.balance);
+      const after = r2(before + prize);
+      const wr = r2(prize * CONFIG.WAGER_REQ_MULT);
+      const txId = newId('TRN');
+      await c.query(
+        `UPDATE users SET balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3 WHERE user_id=$4`,
+        [after, prize, wr, wUid]
+      );
+      await c.query(
+        `INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','TournamentPrize',$3,$3,'APPROVED',$4,$5)`,
+        [txId, wUid, prize, `${cfg.title} Rank #${i + 1} Prize (${CONFIG.WAGER_REQ_MULT}x wager)`, req.actor]
+      );
+      await audit(c, wUid, 'TOURNEY_PRIZE', prize, before, after, txId);
+      totalPaid = r2(totalPaid + prize);
+      winners.push({
+        rank: i + 1,
+        userId: wUid,
+        username: qualified[i].username || wUid,
+        points: r2(qualified[i].points),
+        wagered: r2(qualified[i].wagered),
+        prize
+      });
+    }
+    await c.query(
+      `INSERT INTO tournament_settlements (tournament_id,title,prize_pool,winners_paid,settled_by,winners_json) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [cfg.id, cfg.title, totalPaid, winners.length, req.actor || 'Admin', JSON.stringify(winners)]
+    );
+    return { winners, totalPaid };
+  });
+
+  if (out.totalPaid > 0) vaultAdd({ bonus: out.totalPaid });
+  cacheInvalidate('tourney:state');
+  cacheInvalidate('admin:dashboard');
+  alog(req, 'tournament-settle', `${cfg.id}: ${out.winners.length} winners, ${out.totalPaid} ETB`);
+  res.json({
+    success: true,
+    tournamentId: cfg.id,
+    winnersPaid: out.winners.length,
+    totalPaid: out.totalPaid,
+    winners: out.winners,
+    message: `Paid ${out.totalPaid.toFixed(2)} ETB across ${out.winners.length} tournament winners!`
+  });
 }));
 app.post('/api/admin/keno-limiter/reset', admin, h(async (req, res) => {
   kenoStatsResetAt = new Date().toISOString();

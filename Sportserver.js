@@ -22,7 +22,7 @@ const SPORTS_POLL_MS = isOddsApiUrl(SPORTS_API_URL) ? Math.max(RAW_POLL_MS, 5400
 function registerSportsbook(app, ctx) {
   const {
     pool, io, CONFIG, Biz, h, tx, audit, lockUser,
-    newId, vaultAdd, userAuth, admin, alog, notify, limit, r2, num, cacheInvalidate
+    newId, vaultAdd, userAuth, admin, alog, notify, limit, r2, num, cacheInvalidate, onBetActivity
   } = ctx;
 
   let fixtures = createDefaultFixtures();
@@ -334,6 +334,7 @@ function registerSportsbook(app, ctx) {
       await audit(c, uid, 'SPORTS_BET', stake, bal, newBal, ticketId);
       return {
         newBal,
+        uname: u.telegram_username,
         ticket: {
           id: ticketId,
           matchId: fixture.id,
@@ -353,6 +354,9 @@ function registerSportsbook(app, ctx) {
     });
 
     vaultAdd({ bal: stake, wagered: stake, profit: stake });
+    if (onBetActivity) {
+      Promise.resolve(onBetActivity({ userId: uid, username: out.uname, gameName: 'Sportsbook', wager: stake, betsCount: 1 })).catch(() => {});
+    }
     if (cacheInvalidate) cacheInvalidate('admin:dashboard');
     res.json({ success: true, newBalance: out.newBal, ticket: out.ticket });
   }));

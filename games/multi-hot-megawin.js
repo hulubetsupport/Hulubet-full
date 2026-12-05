@@ -86,6 +86,9 @@ module.exports = function createMultiHotMegawinModule(ctx) {
     });
 
     ctx.vaultAdd({ bal: profit, wagered: wager, payouts: payout, profit });
+    if (ctx.onBetActivity) {
+      Promise.resolve(ctx.onBetActivity({ userId: uid, username: out.uname, gameName: GAME_NAME, wager, betsCount: 1 })).catch(() => {});
+    }
     if (ctx.cacheInvalidate) {
       ctx.cacheInvalidate(`userhist:${uid}:`);
       if (payout >= 100) ctx.cacheInvalidate('feed:');
