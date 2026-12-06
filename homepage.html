@@ -466,100 +466,8 @@ body, html {
 .best-wins-title i { color: var(--gold-primary); font-size: 12px; }
 
 /* ========================================================
-   25K GRAND TOURNAMENT + HAPPY HOUR + DAILY MISSIONS
+   VIP GOLD MYSTERY BOX & SEGMENTED SHEET TABS
 ======================================================== */
-.tourney-strip-panel {
-  margin: 0 12px 10px;
-  background: linear-gradient(135deg, rgba(46, 16, 101, 0.72) 0%, rgba(14, 22, 38, 0.96) 62%, rgba(28, 25, 23, 0.96) 100%);
-  border: 1px solid rgba(251, 191, 36, 0.34);
-  border-radius: var(--radius-lg);
-  padding: 10px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-}
-.tourney-strip-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.tourney-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.tourney-trophy-ico {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, rgba(251, 191, 36, 0.25), rgba(245, 158, 11, 0.1));
-  border: 1px solid rgba(251, 191, 36, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--gold-primary);
-  font-size: 15px;
-  flex-shrink: 0;
-}
-.tourney-happy-badge {
-  font-size: 9.5px;
-  font-weight: 800;
-  padding: 3px 8px;
-  border-radius: 8px;
-  white-space: nowrap;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(15, 23, 42, 0.75);
-  color: #cbd5e1;
-  flex-shrink: 0;
-}
-.tourney-happy-badge.live {
-  background: rgba(0, 240, 118, 0.16);
-  border-color: rgba(0, 240, 118, 0.55);
-  color: var(--emerald-primary);
-  animation: happyPulse 1.8s ease-in-out infinite;
-}
-@keyframes happyPulse {
-  0%, 100% { box-shadow: 0 0 0 rgba(0, 240, 118, 0); }
-  50% { box-shadow: 0 0 12px rgba(0, 240, 118, 0.35); }
-}
-.tourney-strip-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.tourney-action-btn {
-  position: relative;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(11, 17, 30, 0.85);
-  color: #fff;
-  border-radius: 10px;
-  padding: 8px 10px;
-  font-size: 11px;
-  font-weight: 800;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: transform 0.15s, border-color 0.2s;
-}
-.tourney-action-btn:active { transform: scale(0.97); }
-.tourney-action-btn.primary {
-  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(217, 119, 6, 0.16));
-  border-color: rgba(251, 191, 36, 0.48);
-  color: #fde68a;
-}
-.mission-badge-count {
-  background: var(--emerald-primary);
-  color: #021208;
-  font-size: 9.5px;
-  font-weight: 900;
-  padding: 1px 6px;
-  border-radius: 8px;
-}
 .sheet-seg-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -585,71 +493,6 @@ body, html {
 .sheet-seg-btn.active {
   background: var(--emerald-gradient);
   color: #021208;
-}
-.tourney-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
-  width: 100%;
-  margin-bottom: 9px;
-}
-.tourney-stat-box {
-  background: #0e1624;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 8px 6px;
-  text-align: center;
-}
-.tourney-stat-box small {
-  display: block;
-  font-size: 9.5px;
-  color: var(--text-muted);
-  margin-bottom: 2px;
-}
-.tourney-stat-box b {
-  font-size: 13px;
-  font-weight: 900;
-}
-.tourney-row {
-  display: grid;
-  grid-template-columns: 30px 1fr auto auto;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: #0e1624;
-  border: 1px solid var(--border-subtle);
-  font-size: 11.5px;
-}
-.tourney-row.is-me {
-  background: rgba(0, 240, 118, 0.1);
-  border-color: rgba(0, 240, 118, 0.45);
-}
-.mission-card {
-  width: 100%;
-  background: #0e1624;
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  padding: 10px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.mission-card.done {
-  border-color: rgba(0, 240, 118, 0.4);
-}
-.mission-prog-bar {
-  width: 100%;
-  height: 6px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-.mission-prog-fill {
-  height: 100%;
-  background: var(--emerald-gradient);
-  border-radius: 6px;
-  transition: width 0.35s ease;
 }
 .vip-tier-grid {
   display: grid;
@@ -2231,8 +2074,8 @@ body.is-tg-app .browser-back-pill { display: none !important; }
           <div class="hero-slide" onclick="openPromoModal()">
             <img src="/assets/aistudio/file_00000000d9688211b437f8d3a6702659_2__f16fa1fa.png" alt="HuluBet 10% Cashback Promotion">
           </div>
-          <div class="hero-slide" onclick="openTournamentModal('leaderboard')">
-            <img src="/assets/aistudio/file_00000000d9688211b437f8d3a6702659_1__24060937.png" alt="HuluBet 25K Grand Tournament &amp; Rewards">
+          <div class="hero-slide" onclick="openLuckyWheelModal('vip')">
+            <img src="/assets/aistudio/file_00000000d9688211b437f8d3a6702659_1__24060937.png" alt="HuluBet VIP Rewards">
           </div>
         </div>
         <div class="hero-dots" id="heroDots">
@@ -2241,34 +2084,6 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         </div>
       </div>
     </div>
-
-    <!-- 25K GRAND TOURNAMENT & DAILY MISSIONS STRIP -->
-    <section class="tourney-strip-panel" id="tourneyLobbyStrip" aria-label="25K Grand Tournament">
-      <div class="tourney-strip-top">
-        <div class="tourney-title-wrap">
-          <div class="tourney-trophy-ico"><i class="fa-solid fa-trophy"></i></div>
-          <div style="min-width:0;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span style="font-family:'Outfit';font-size:12.5px;font-weight:900;color:#fff;" id="tourneyStripTitle">25K GRAND TOURNAMENT</span>
-              <span class="tabular" style="font-size:10.5px;font-weight:900;color:var(--gold-primary);" id="tourneyPrizeTxt">10,000 ETB</span>
-            </div>
-            <div style="font-size:10px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="tourneyMyMini">Play any game or deposit 300+ ETB to climb ranks</div>
-          </div>
-        </div>
-        <div class="tourney-happy-badge" id="tourneyHappyBadge">19:00-22:00 2x</div>
-      </div>
-      <div class="tourney-strip-actions">
-        <button type="button" class="tourney-action-btn primary" onclick="openTournamentModal('leaderboard')">
-          <i class="fa-solid fa-ranking-star"></i>
-          <span>Leaderboard</span>
-        </button>
-        <button type="button" class="tourney-action-btn" onclick="openTournamentModal('missions')">
-          <i class="fa-solid fa-bullseye" style="color:var(--emerald-primary);"></i>
-          <span>Daily Missions</span>
-          <span class="mission-badge-count" id="missionsClaimDot" style="display:none;">0</span>
-        </button>
-      </div>
-    </section>
 
     <!-- COMPACT BEST WIN GAME SHOWCASE (DAY / WEEK / MONTH) -->
     <section class="best-wins-panel" id="bestWinsPanel" aria-label="Best Win Games">
@@ -2839,7 +2654,7 @@ body.is-tg-app .browser-back-pill { display: none !important; }
 
       <div id="vipBoxPane" style="width:100%;display:none;flex-direction:column;align-items:center;">
         <h3 style="font-family:'Outfit';font-size:17px;font-weight:900;margin-bottom:2px;">VIP Gold Mystery Box</h3>
-        <p style="font-size:11px;color:var(--text-muted);margin-bottom:10px;text-align:center;">Unlimited opens · Instant payout · Earns Tournament Points!</p>
+        <p style="font-size:11px;color:var(--text-muted);margin-bottom:10px;text-align:center;">Unlimited opens · Instant payout</p>
         <div class="vip-tier-grid" id="vipTierSelector">
           <button type="button" class="vip-tier-btn active" data-tier="bronze" onclick="selectVipBoxTier('bronze')">
             <div style="font-size:11px;font-weight:900;color:var(--gold-primary);">25 ETB</div>
@@ -2864,45 +2679,11 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     </div>
   </div>
 
-  <div class="modal-overlay" id="modalTournament" onclick="closeModal('modalTournament')">
-    <div class="bottom-sheet-card" onclick="event.stopPropagation()" style="max-height:82vh;">
-      <span class="sheet-close-x" onclick="closeModal('modalTournament')">✕</span>
-      <div class="sheet-seg-tabs" style="margin-top:26px;">
-        <button type="button" class="sheet-seg-btn active" id="tabBtnTourney" onclick="switchTournamentTab('leaderboard')">🏆 25K Leaderboard</button>
-        <button type="button" class="sheet-seg-btn" id="tabBtnMissions" onclick="switchTournamentTab('missions')">🎯 Daily Missions</button>
-      </div>
-
-      <div id="tourneyPane" style="width:100%;display:flex;flex-direction:column;overflow:hidden;">
-        <div class="tourney-stats-grid">
-          <div class="tourney-stat-box"><small>Prize Pool</small><b class="tabular" style="color:var(--gold-primary);" id="tmPrizePool">10,000 ETB</b></div>
-          <div class="tourney-stat-box"><small>My Points</small><b class="tabular" style="color:var(--emerald-primary);" id="tmMyPoints">0</b></div>
-          <div class="tourney-stat-box"><small>My Rank</small><b class="tabular" style="color:#fff;" id="tmMyRank">—</b></div>
-        </div>
-        <div id="tmPromoCallout" style="width:100%;background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.3);border-radius:10px;padding:7px 10px;font-size:10.5px;color:#fde68a;margin-bottom:9px;text-align:center;">
-          ⚡ Happy Hour <b>19:00–22:00 EAT (2x Pts)</b> · 💎 300+ ETB Deposit = <b>+150 Pts</b>
-        </div>
-        <div id="tourneyLeaderboardList" style="width:100%;max-height:42vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
-          <div style="color:var(--text-muted);font-size:11px;text-align:center;padding:18px;">Loading 25K Tournament rankings...</div>
-        </div>
-      </div>
-
-      <div id="missionsPane" style="width:100%;display:none;flex-direction:column;overflow:hidden;">
-        <div id="missionsStreakBanner" style="width:100%;background:linear-gradient(135deg,rgba(245,158,11,0.18),rgba(14,22,36,0.95));border:1px solid rgba(251,191,36,0.38);border-radius:10px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;font-size:11px;">
-          <span>🔥 <b id="missionsStreakTxt">0 Day Streak</b></span>
-          <span style="color:#fde68a;font-size:10px;">Day 3: +25 · Day 7: +75 ETB</span>
-        </div>
-        <div id="dailyMissionsList" style="width:100%;max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:7px;">
-          <div style="color:var(--text-muted);font-size:11px;text-align:center;padding:18px;">Loading daily missions...</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <div class="modal-overlay" id="modalLiveChat" onclick="closeModal('modalLiveChat')">
     <div class="bottom-sheet-card" onclick="event.stopPropagation()" style="height:68vh;">
       <span class="sheet-close-x" onclick="closeModal('modalLiveChat')">✕</span>
       <h3 style="font-family:'Outfit';font-size:16px;font-weight:900;margin-bottom:2px;">Live Community Chat</h3>
-      <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:8px;">Messages kept 10 min · Hourly Free Bet Rain drops</div>
+      <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:8px;">Messages kept 10 min · Admin Free Bet Rain drops</div>
       <div id="chatClosedBanner" style="display:none;width:100%;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.38);color:#fde68a;border-radius:10px;padding:8px 10px;font-size:11px;font-weight:700;text-align:center;margin-bottom:8px;">🔒 Live Chat is currently closed by Admin · ቻቱ በአሁኑ ጊዜ ተዘግቷል</div>
       <div id="chatRainContainer" style="width:100%;display:flex;flex-direction:column;gap:6px;margin-bottom:8px;"></div>
       <div style="flex:1;width:100%;overflow-y:auto;display:flex;flex-direction:column;gap:6px;" id="chatMsgFeed">
@@ -4104,12 +3885,6 @@ const openLuckyWheelModal = (tab = 'free') => {
   refreshBonusStatus();
   switchWheelModalTab(tab === 'vip' ? 'vip' : 'free');
   openModal('modalLuckyWheel');
-};
-const openTournamentModal = (tab = 'leaderboard') => {
-  switchTournamentTab(tab === 'missions' ? 'missions' : 'leaderboard');
-  openModal('modalTournament');
-  loadTournamentState();
-  loadMissionsStatus();
 };
 const openLiveChatModal = () => { openModal('modalLiveChat'); loadChatHistory(); };
 const openPromoModal = () => {
@@ -5512,7 +5287,7 @@ async function spinFortuneWheel() {
 }
 
 /* ========================================================
-   25K TOURNAMENT, DAILY MISSIONS & VIP GOLD BOX
+   VIP GOLD MYSTERY BOX
 ======================================================== */
 const VIP_BOX_CLIENT_TIERS = {
   bronze: { stake: 25, label: '25 ETB', prizes: [0, 10, 20, 40, 100, 500] },
@@ -5521,8 +5296,6 @@ const VIP_BOX_CLIENT_TIERS = {
 };
 let selectedVipBoxTier = 'bronze';
 let vipBoxOpening = false;
-let lastTournamentState = null;
-let lastMissionsState = null;
 
 function switchWheelModalTab(tab) {
   const isVip = tab === 'vip';
@@ -5603,160 +5376,10 @@ async function openVipMysteryBox() {
     } else {
       haptic('light');
       if (chest) chest.textContent = '🎁';
-      if (resTxt) resTxt.textContent = 'Try Again! Points added to 25K Tournament';
-      toast('Better luck next box! Tournament points added.', 'info');
+      if (resTxt) resTxt.textContent = 'Try Again! Better luck on the next box.';
+      toast('Better luck next box!', 'info');
     }
-    loadTournamentState();
-    loadMissionsStatus();
   }, 650);
-}
-
-function switchTournamentTab(tab) {
-  const isMissions = tab === 'missions';
-  const tp = document.getElementById('tourneyPane');
-  const mp = document.getElementById('missionsPane');
-  const bt = document.getElementById('tabBtnTourney');
-  const bm = document.getElementById('tabBtnMissions');
-  if (tp) tp.style.display = isMissions ? 'none' : 'flex';
-  if (mp) mp.style.display = isMissions ? 'flex' : 'none';
-  if (bt) bt.classList.toggle('active', !isMissions);
-  if (bm) bm.classList.toggle('active', isMissions);
-}
-
-function renderTournamentSummary(t, me, hhOverride) {
-  if (!t) return;
-  const titleEl = document.getElementById('tourneyStripTitle');
-  const prizeEl = document.getElementById('tourneyPrizeTxt');
-  const happyEl = document.getElementById('tourneyHappyBadge');
-  const miniEl = document.getElementById('tourneyMyMini');
-  const hh = hhOverride || t.happyHour || {};
-  const startH = hh.startEat ?? hh.startHour ?? t.happyHourStartEat ?? 19;
-  const endH = hh.endEat ?? hh.endHour ?? t.happyHourEndEat ?? 22;
-  const mult = hh.configuredMultiplier ?? hh.multiplier ?? t.happyHourMult ?? 2;
-  if (titleEl && t.title) titleEl.textContent = String(t.title).toUpperCase();
-  if (prizeEl) prizeEl.textContent = `${Number(t.prizePool || 0).toLocaleString()} ETB`;
-  if (happyEl) {
-    if (hh.active) {
-      happyEl.classList.add('live');
-      happyEl.textContent = `⚡ ${hh.multiplier || mult}x LIVE`;
-    } else {
-      happyEl.classList.remove('live');
-      happyEl.textContent = `${String(startH).padStart(2, '0')}:00–${String(endH).padStart(2, '0')}:00 ${mult}x`;
-    }
-  }
-  if (miniEl && me) {
-    miniEl.textContent = me.rank
-      ? `My Rank: #${me.rank} · ${Number(me.points || 0).toLocaleString()} Pts`
-      : 'Play any game or deposit 300+ ETB to climb ranks';
-  }
-}
-
-async function loadTournamentState() {
-  if (NEEDS_BACKEND_SETUP) return;
-  const d = await api('/api/tournament/state');
-  if (!d || !d.success) return;
-  lastTournamentState = d;
-  const cfg = d.config || d.tournament || {};
-  const me = d.myEntry || d.me || {};
-  const hh = d.happyHour || cfg.happyHour || {};
-  renderTournamentSummary(cfg, me, hh);
-
-  const tpEl = document.getElementById('tmPrizePool');
-  const mpEl = document.getElementById('tmMyPoints');
-  const mrEl = document.getElementById('tmMyRank');
-  const promoEl = document.getElementById('tmPromoCallout');
-  if (tpEl) tpEl.textContent = `${Number(cfg.prizePool || 0).toLocaleString()} ETB`;
-  if (mpEl) mpEl.textContent = Number(me.points || 0).toLocaleString();
-  if (mrEl) mrEl.textContent = me.rank ? `#${me.rank}` : '—';
-  if (promoEl) {
-    const startH = hh.startEat ?? hh.startHour ?? cfg.happyHourStartEat ?? 19;
-    const endH = hh.endEat ?? hh.endHour ?? cfg.happyHourEndEat ?? 22;
-    const mult = hh.configuredMultiplier ?? cfg.happyHourMult ?? hh.multiplier ?? 2;
-    const statusTxt = hh.active
-      ? `⚡ <b>HAPPY HOUR ${hh.multiplier || mult}x POINTS ACTIVE NOW!</b>`
-      : `⚡ Happy Hour <b>${String(startH).padStart(2, '0')}:00–${String(endH).padStart(2, '0')}:00 EAT (${mult}x)</b>`;
-    promoEl.innerHTML = `${statusTxt} · 💎 ${Number(cfg.depositBoostMin || 300)}+ ETB Deposit = <b>+${Number(cfg.depositBoostPoints || 150)} Pts</b>`;
-  }
-
-  const listEl = document.getElementById('tourneyLeaderboardList');
-  if (listEl) {
-    const rows = Array.isArray(d.leaderboard) ? d.leaderboard : [];
-    if (!rows.length) {
-      listEl.innerHTML = `<div style="color:var(--text-muted);font-size:11px;text-align:center;padding:18px;">No tournament points yet — place any bet to take #1!</div>`;
-    } else {
-      listEl.innerHTML = rows.map(r => {
-        const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : `#${r.rank}`;
-        const displayName = r.user || r.name || 'Player';
-        return `<div class="tourney-row ${r.isMe ? 'is-me' : ''}">
-          <span style="font-weight:900;text-align:center;">${medal}</span>
-          <div style="min-width:0;">
-            <div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(displayName)}${r.isMe ? ' (You)' : ''}</div>
-            <div style="font-size:9.5px;color:var(--text-muted);">Wagered ${Number(r.wagered || 0).toLocaleString()} ETB</div>
-          </div>
-          <span class="tabular" style="font-weight:800;color:#fde68a;">${Number(r.points || 0).toLocaleString()} pts</span>
-          <span class="tabular" style="font-weight:900;color:var(--emerald-primary);">${r.estPrize > 0 ? `+${Number(r.estPrize).toFixed(0)} ETB` : '—'}</span>
-        </div>`;
-      }).join('');
-    }
-  }
-}
-
-async function loadMissionsStatus() {
-  if (NEEDS_BACKEND_SETUP) return;
-  const d = await api('/api/missions/status');
-  if (!d || !d.success) return;
-  lastMissionsState = d;
-  const missions = Array.isArray(d.missions) ? d.missions : [];
-  const claimable = Number(d.claimableCount || 0);
-  const dot = document.getElementById('missionsClaimDot');
-  if (dot) {
-    dot.style.display = claimable > 0 ? 'inline-block' : 'none';
-    dot.textContent = String(claimable);
-  }
-  const streakTxt = document.getElementById('missionsStreakTxt');
-  if (streakTxt) streakTxt.textContent = `${Number(d.streakDays || 0)} Day Streak`;
-
-  const listEl = document.getElementById('dailyMissionsList');
-  if (listEl) {
-    listEl.innerHTML = missions.map(m => {
-      const pct = Math.min(100, Math.round((Number(m.progress || 0) / Math.max(1, Number(m.target || 1))) * 100));
-      let actionHtml = `<span style="font-size:10px;color:var(--text-muted);font-weight:700;">${Number(m.progress || 0).toFixed(0)}/${m.target}</span>`;
-      if (m.claimed) {
-        actionHtml = `<span style="font-size:10px;color:var(--emerald-primary);font-weight:900;">✓ Claimed</span>`;
-      } else if (m.completed) {
-        actionHtml = `<button type="button" onclick="claimDailyMission('${escHtml(m.id)}')" style="border:none;border-radius:8px;padding:6px 10px;background:var(--emerald-gradient);color:#021208;font-size:10.5px;font-weight:900;cursor:pointer;">Claim +${m.reward} ETB</button>`;
-      }
-      return `<div class="mission-card ${m.completed ? 'done' : ''}">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <div style="min-width:0;">
-            <div style="font-size:12px;font-weight:800;color:#fff;">${escHtml(m.title)}</div>
-            <div style="font-size:10px;color:var(--text-muted);">${escHtml(m.amTitle || '')} · Reward <b style="color:var(--gold-primary);">+${m.reward} ETB</b></div>
-          </div>
-          ${actionHtml}
-        </div>
-        <div class="mission-prog-bar"><div class="mission-prog-fill" style="width:${pct}%;"></div></div>
-      </div>`;
-    }).join('');
-  }
-}
-
-async function claimDailyMission(missionId) {
-  haptic('medium');
-  const d = await api('/api/missions/claim', {
-    method: 'POST',
-    body: JSON.stringify({ missionId })
-  });
-  if (!d || !d.success) {
-    return toast(d?.message || 'Mission not ready to claim yet.', 'warning');
-  }
-  haptic('success');
-  if (d.newBalance != null) currentBalance = Number(d.newBalance);
-  applyWalletSnapshot(d);
-  updateBalanceDisplay();
-  const streakExtra = Number(d.streakBonus || 0) > 0 ? ` (+${d.streakBonus} Streak Bonus!)` : '';
-  toast(`Mission claimed: +${Number(d.reward || 0)} ETB${streakExtra}`, 'success');
-  await loadMissionsStatus();
-  refreshBonusStatus(true);
 }
 
 /* ========================================================
@@ -6174,7 +5797,6 @@ async function bootApp() {
         liveChatEnabled = Boolean(cfg.chatEnabled);
         applyChatStatusUI();
       }
-      if (cfg.tournament) renderTournamentSummary(cfg.tournament, null);
       if (cfg.botUsername) {
         botUsername = cfg.botUsername;
         const direct = getDirectMiniAppInviteLink();
@@ -6190,8 +5812,6 @@ async function bootApp() {
   await syncDatabaseBalance();
   refreshBonusStatus();
   loadBestWins();
-  loadTournamentState();
-  loadMissionsStatus();
   initRealtimeSocket();
   maybeShowFirstOpenCards();
 }

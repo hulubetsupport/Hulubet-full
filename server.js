@@ -132,7 +132,7 @@ const CASHBACK = {
   minLoss: Math.max(10, Number.isFinite(_cbMin) ? _cbMin : 100)
 };
 const RAIN = {
-  auto: ENV.CHAT_RAIN_AUTO !== '0',
+  auto: ENV.CHAT_RAIN_AUTO === '1',
   amount: Math.max(1, Math.min(500, r2(ENV.CHAT_RAIN_AMOUNT || DEFAULT_AUTO_RAIN_AMOUNT) || DEFAULT_AUTO_RAIN_AMOUNT)),
   maxWinners: Math.max(10, Math.min(20, parseInt(ENV.CHAT_RAIN_WINNERS || DEFAULT_AUTO_RAIN_WINNERS, 10) || DEFAULT_AUTO_RAIN_WINNERS)),
   durationMinutes: DEFAULT_RAIN_DURATION_MIN
@@ -725,13 +725,6 @@ app.get('/api/public/config', h(async (_q, res) => {
     withdrawalsEnabled: CONFIG.WITHDRAWALS_ENABLED,
     chatEnabled: Boolean(CONFIG.CHAT_ENABLED),
     vipBoxRtp: r2(CONFIG.VIP_BOX_RTP * 100),
-    tournament: {
-      id: tournamentConfig.id,
-      title: tournamentConfig.title,
-      enabled: tournamentConfig.enabled,
-      prizePool: tournamentConfig.prizePool,
-      happyHour: getHappyHourState(tournamentConfig)
-    },
     botUsername: ENV.BOT_USERNAME || 'Hulubetethbot',
     paymentAccounts: accs.list,
     primaryAccounts: {
@@ -987,292 +980,22 @@ app.post('/api/bonus/lucky-spin', userAuth, limit('spin', 20, 60e3), h(async (re
   });
 }));
 
-// ---- 25K Milestones: Grand Tournament, Paid VIP Mystery Box & Daily Missions ----
-async function recordBetEngagement({ userId, username, gameName, wager, betsCount = 1, client = null }) {
-  const uid = String(userId || '').trim();
-  const w = r2(wager);
-  if (!uid || !(w > 0)) return;
-  const qTarget = client || pool;
-  const nowMs = Date.now();
-  try {
-    const ptsInfo = computeTournamentPointsForBet(w, tournamentConfig, nowMs);
-    if (ptsInfo.points > 0) {
-      await qTarget.query(
-        `INSERT INTO tournament_entries (tournament_id,user_id,username,points,wagered,bets_count,updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,NOW())
-         ON CONFLICT (tournament_id,user_id) DO UPDATE SET
-           username=COALESCE(NULLIF(EXCLUDED.username,''),tournament_entries.username),
-           points=tournament_entries.points+EXCLUDED.points,
-           wagered=tournament_entries.wagered+EXCLUDED.wagered,
-           bets_count=tournament_entries.bets_count+EXCLUDED.bets_count,
-           updated_at=NOW()`,
-        [tournamentConfig.id, uid, String(username || 'player').slice(0, 120), ptsInfo.points, w, Math.max(1, Math.round(betsCount || 1))]
-      );
-      cacheInvalidate('tourney:state');
-    }
-    const dayKey = getEatDayKey(nowMs);
-    const incList = computeBetMissionIncrements({ gameName, wager: w, betsCount });
-    for (const item of incList) {
-      await qTarget.query(
-        `INSERT INTO daily_mission_progress (user_id,day_key,mission_id,progress,claimed,updated_at)
-         VALUES ($1,$2,$3,$4,FALSE,NOW())
-         ON CONFLICT (user_id,day_key,mission_id) DO UPDATE SET
-           progress=daily_mission_progress.progress+EXCLUDED.progress,
-           updated_at=NOW()`,
-        [uid, dayKey, item.missionId, item.delta]
-      );
-    }
-  } catch (e) {
-    console.warn('recordBetEngagement:', e.message);
-  }
-}
+// ---- Engagement Hooks (Tournament & Daily Missions removed; VIP Mystery Box remains active) ----
+async function recordBetEngagement() {}
+async function recordBetCancelEngagement() {}
+async function recordDepositEngagement() {}
 
-async function recordBetCancelEngagement({ userId, gameName, wager, betsCount = 1 }) {
-  const uid = String(userId || '').trim();
-  const w = r2(wager);
-  if (!uid || !(w > 0)) return;
-  const nowMs = Date.now();
-  try {
-    const ptsInfo = computeTournamentPointsForBet(w, tournamentConfig, nowMs);
-    if (ptsInfo.points > 0) {
-      await pool.query(
-        `UPDATE tournament_entries SET points=GREATEST(0,points-$2),wagered=GREATEST(0,wagered-$3),bets_count=GREATEST(0,bets_count-$4),updated_at=NOW()
-         WHERE tournament_id=$1 AND user_id=$5`,
-        [tournamentConfig.id, ptsInfo.points, w, Math.max(1, Math.round(betsCount || 1)), uid]
-      );
-      cacheInvalidate('tourney:state');
-    }
-    const dayKey = getEatDayKey(nowMs);
-    const incList = computeBetMissionIncrements({ gameName, wager: w, betsCount });
-    for (const item of incList) {
-      await pool.query(
-        `UPDATE daily_mission_progress SET progress=GREATEST(0,progress-$4),updated_at=NOW()
-         WHERE user_id=$1 AND day_key=$2 AND mission_id=$3 AND claimed=FALSE`,
-        [uid, dayKey, item.missionId, item.delta]
-      );
-    }
-  } catch (e) {
-    console.warn('recordBetCancelEngagement:', e.message);
-  }
-}
+app.get('/api/tournament/state', (_req, res) => {
+  res.status(410).json({ success: false, message: '25K Grand Wager Tournament & Leaderboard have been removed.' });
+});
 
-async function recordDepositEngagement(client, userId, amount, username) {
-  const uid = String(userId || '').trim();
-  const amt = r2(amount);
-  if (!uid || !(amt > 0)) return;
-  const nowMs = Date.now();
-  const qTarget = client || pool;
-  try {
-    const dayKey = getEatDayKey(nowMs);
-    await qTarget.query(
-      `INSERT INTO daily_mission_progress (user_id,day_key,mission_id,progress,claimed,updated_at)
-       VALUES ($1,$2,'deposit_today',$3,FALSE,NOW())
-       ON CONFLICT (user_id,day_key,mission_id) DO UPDATE SET
-         progress=daily_mission_progress.progress+EXCLUDED.progress,
-         updated_at=NOW()`,
-      [uid, dayKey, amt]
-    );
-    if (tournamentConfig.enabled && tournamentConfig.depositBoostEnabled && amt >= tournamentConfig.depositBoostMin) {
-      await qTarget.query(
-        `INSERT INTO tournament_entries (tournament_id,user_id,username,points,wagered,bets_count,updated_at)
-         VALUES ($1,$2,$3,$4,0,0,NOW())
-         ON CONFLICT (tournament_id,user_id) DO UPDATE SET
-           username=COALESCE(NULLIF(EXCLUDED.username,''),tournament_entries.username),
-           points=tournament_entries.points+EXCLUDED.points,
-           updated_at=NOW()`,
-        [tournamentConfig.id, uid, String(username || 'player').slice(0, 120), tournamentConfig.depositBoostPoints]
-      );
-      cacheInvalidate('tourney:state');
-    }
-  } catch (e) {
-    console.warn('recordDepositEngagement:', e.message);
-  }
-}
+app.get('/api/missions/status', userAuth, (_req, res) => {
+  res.status(410).json({ success: false, message: 'Daily Missions have been removed.' });
+});
 
-app.get('/api/tournament/state', limit('tourn', 120, 60e3), h(async (req, res) => {
-  const auth = parseInitData(req.headers['x-telegram-init-data'] || req.query?.initData);
-  const viewerId = auth?.id ? String(auth.id) : null;
-  const cfg = tournamentConfig;
-  const happyHour = getHappyHourState(cfg);
-  const prizeShares = computeTournamentPrizeShares(cfg.prizePool, cfg.winnersCount);
-
-  const pub = await cache.getOrLoad(`tourney:state:${cfg.id}`, 8000, async () => {
-    const [topRes, sumRes, setRes] = await Promise.all([
-      pool.query(
-        `SELECT user_id,username,points,wagered,bets_count FROM tournament_entries WHERE tournament_id=$1 ORDER BY points DESC, wagered DESC LIMIT 20`,
-        [cfg.id]
-      ),
-      pool.query(
-        `SELECT COUNT(*) players,COALESCE(SUM(wagered),0) total_wagered,COALESCE(SUM(points),0) total_points FROM tournament_entries WHERE tournament_id=$1`,
-        [cfg.id]
-      ),
-      pool.query(`SELECT * FROM tournament_settlements WHERE tournament_id=$1`, [cfg.id]).catch(() => ({ rows: [] }))
-    ]);
-    const st = sumRes.rows[0] || {};
-    return {
-      stats: {
-        players: Number(st.players || 0),
-        totalWagered: r2(st.total_wagered || 0),
-        totalPoints: r2(st.total_points || 0)
-      },
-      settled: Boolean(setRes.rows.length),
-      settledAt: setRes.rows[0]?.settled_at || null,
-      leaderboard: topRes.rows.map((r, i) => ({
-        rank: i + 1,
-        userId: String(r.user_id),
-        user: mask(r.username || r.user_id),
-        points: r2(r.points),
-        wagered: r2(r.wagered),
-        betsCount: Number(r.bets_count || 0),
-        qualified: r2(r.wagered) >= cfg.minWagerToQualify,
-        estPrize: prizeShares[i] || 0
-      }))
-    };
-  });
-
-  let myEntry = null;
-  if (viewerId) {
-    const meRes = await pool.query(
-      `SELECT user_id,username,points,wagered,bets_count FROM tournament_entries WHERE tournament_id=$1 AND user_id=$2`,
-      [cfg.id, viewerId]
-    );
-    if (meRes.rows.length) {
-      const m = meRes.rows[0];
-      const rkRes = await pool.query(
-        `SELECT COUNT(*) n FROM tournament_entries WHERE tournament_id=$1 AND points > $2`,
-        [cfg.id, num(m.points)]
-      );
-      const rank = Number(rkRes.rows[0]?.n || 0) + 1;
-      myEntry = {
-        rank,
-        points: r2(m.points),
-        wagered: r2(m.wagered),
-        betsCount: Number(m.bets_count || 0),
-        qualified: r2(m.wagered) >= cfg.minWagerToQualify,
-        estPrize: prizeShares[rank - 1] || 0
-      };
-    } else {
-      myEntry = { rank: null, points: 0, wagered: 0, betsCount: 0, qualified: false, estPrize: 0 };
-    }
-  }
-
-  res.json({
-    success: true,
-    config: cfg,
-    happyHour,
-    prizeShares,
-    ...pub,
-    leaderboard: pub.leaderboard.map(r => ({
-      rank: r.rank,
-      user: r.user,
-      isMe: viewerId ? r.userId === viewerId : false,
-      points: r.points,
-      wagered: r.wagered,
-      betsCount: r.betsCount,
-      qualified: r.qualified,
-      estPrize: r.estPrize
-    })),
-    myEntry
-  });
-}));
-
-app.get('/api/missions/status', userAuth, limit('missions', 120, 60e3), h(async (req, res) => {
-  const uid = req.tg.id;
-  const dayKey = getEatDayKey();
-  const [mRes, uRes] = await Promise.all([
-    pool.query(`SELECT mission_id,progress,claimed,day_key FROM daily_mission_progress WHERE user_id=$1 AND day_key=$2`, [uid, dayKey]),
-    pool.query(`SELECT mission_streak_days,mission_last_day FROM users WHERE user_id=$1`, [uid])
-  ]);
-  const uRow = uRes.rows[0] || {};
-  const payload = formatMissionsStatus(mRes.rows, dayKey, {
-    streakDays: Number(uRow.mission_streak_days || 0),
-    lastDay: String(uRow.mission_last_day || '')
-  });
-  res.json({ success: true, ...payload });
-}));
-
-app.post('/api/missions/claim', userAuth, limit('missionclaim', 40, 60e3), h(async (req, res) => {
-  const uid = req.tg.id;
-  const missionId = String(req.body?.missionId || '').trim();
-  const mission = DAILY_MISSIONS.find(m => m.id === missionId);
-  if (!mission) throw new Biz('Unknown daily mission', 400);
-  const dayKey = getEatDayKey();
-  const prevDay = getPrevEatDayKey(dayKey);
-
-  const out = await tx(async c => {
-    const u = await lockUser(c, uid);
-    const pr = await c.query(
-      `SELECT * FROM daily_mission_progress WHERE user_id=$1 AND day_key=$2 AND mission_id=$3 FOR UPDATE`,
-      [uid, dayKey, missionId]
-    );
-    const row = pr.rows[0];
-    if (!row || num(row.progress) < mission.target) {
-      throw new Biz(`Mission progress is ${num(row?.progress || 0)} / ${mission.target} ${mission.unit}. Keep playing!`, 400);
-    }
-    if (row.claimed) {
-      throw new Biz('Daily mission reward already claimed today.', 409);
-    }
-    const upd = await c.query(
-      `UPDATE daily_mission_progress SET claimed=TRUE,updated_at=NOW() WHERE user_id=$1 AND day_key=$2 AND mission_id=$3 AND claimed=FALSE RETURNING mission_id`,
-      [uid, dayKey, missionId]
-    );
-    if (!upd.rowCount) throw new Biz('Daily mission reward already claimed today.', 409);
-
-    const lastDay = String(u.mission_last_day || '');
-    const curStreak = Number(u.mission_streak_days || 0);
-    let nextStreak = curStreak;
-    let streakBonus = 0;
-    if (lastDay !== dayKey) {
-      nextStreak = lastDay === prevDay ? (curStreak >= 7 ? 1 : curStreak + 1) : 1;
-      if (nextStreak === 3) streakBonus = 25;
-      else if (nextStreak === 7) streakBonus = 75;
-    }
-
-    const totalReward = r2(mission.reward + streakBonus);
-    const wr = r2(totalReward * CONFIG.WAGER_REQ_MULT);
-    const before = num(u.balance);
-    const after = r2(before + totalReward);
-    const txId = newId('MSN');
-
-    await c.query(
-      `UPDATE users SET balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3,mission_streak_days=$4,mission_last_day=$5 WHERE user_id=$6`,
-      [after, totalReward, wr, nextStreak, dayKey, uid]
-    );
-    await c.query(
-      `INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','DailyMission',$3,$3,'APPROVED',$4,'AUTO')`,
-      [txId, uid, totalReward, `Mission: ${mission.title}${streakBonus > 0 ? ` + Day ${nextStreak} Streak (+${streakBonus})` : ''} (${CONFIG.WAGER_REQ_MULT}x wager)`]
-    );
-    await audit(c, uid, 'MISSION_CLAIM', totalReward, before, after, txId);
-
-    const mAll = await c.query(`SELECT mission_id,progress,claimed,day_key FROM daily_mission_progress WHERE user_id=$1 AND day_key=$2`, [uid, dayKey]);
-    return {
-      reward: mission.reward,
-      streakBonus,
-      totalReward,
-      streakDays: nextStreak,
-      after,
-      wr,
-      missions: formatMissionsStatus(mAll.rows, dayKey, { streakDays: nextStreak, lastDay: dayKey })
-    };
-  });
-
-  vaultAdd({ bonus: out.totalReward });
-  cacheInvalidate('admin:dashboard');
-  res.json({
-    success: true,
-    missionId,
-    reward: out.reward,
-    streakBonus: out.streakBonus,
-    totalReward: out.totalReward,
-    streakDays: out.streakDays,
-    wagerAdded: out.wr,
-    newBalance: out.after,
-    missions: out.missions,
-    message: out.streakBonus > 0
-      ? `Claimed +${out.reward} ETB + Day ${out.streakDays} Streak Bonus +${out.streakBonus} ETB!`
-      : `Claimed +${out.reward} ETB Mission Bonus!`
-  });
-}));
+app.post('/api/missions/claim', userAuth, (_req, res) => {
+  res.status(410).json({ success: false, message: 'Daily Missions have been removed.' });
+});
 
 app.post('/api/bonus/vip-box', userAuth, limit('vipbox', 45, 60e3), h(async (req, res) => {
   const uid = req.tg.id;
@@ -2572,10 +2295,6 @@ const dashboard = h(async (req, res) => {
       kenoStats: kenoLimiter.getSnapshot(),
       retentionStats,
       reports12h,
-      tournament: {
-        config: tournamentConfig,
-        happyHour: getHappyHourState(tournamentConfig)
-      },
       settings: {
         targetRtp: r2(CONFIG.TARGET_RTP * 100),
         kenoRtp: r2(CONFIG.KENO_RTP * 100),
@@ -3491,7 +3210,9 @@ async function rainAutoTick() {
     await pool.query(`UPDATE system_settings SET value='' WHERE key='chat_rain_last_slot' AND value=$1`, [slot]).catch(() => {});
   }
 }
-setInterval(() => rainAutoTick().catch(e => console.error('rain tick:', e.message)), 60e3).unref();
+if (RAIN.auto) {
+  setInterval(() => rainAutoTick().catch(e => console.error('rain tick:', e.message)), 60e3).unref();
+}
 
 app.post('/api/admin/create-promo', admin, h(async (req, res) => {
   const code = String(req.body?.code || '').trim().toUpperCase().slice(0, 40);
@@ -3622,139 +3343,17 @@ app.post('/api/admin/update-settings', admin, h(async (req, res) => {
   res.json({ success: true, message: 'Settings saved & applied immediately' });
 }));
 
-app.get('/api/admin/tournament', admin, h(async (_req, res) => {
-  const cfg = tournamentConfig;
-  const prizeShares = computeTournamentPrizeShares(cfg.prizePool, cfg.winnersCount);
-  const [topRes, sumRes, curSet, histSet] = await Promise.all([
-    pool.query(`SELECT user_id,username,points,wagered,bets_count FROM tournament_entries WHERE tournament_id=$1 ORDER BY points DESC, wagered DESC LIMIT 20`, [cfg.id]),
-    pool.query(`SELECT COUNT(*) players,COALESCE(SUM(wagered),0) total_wagered,COALESCE(SUM(points),0) total_points FROM tournament_entries WHERE tournament_id=$1`, [cfg.id]),
-    pool.query(`SELECT * FROM tournament_settlements WHERE tournament_id=$1`, [cfg.id]).catch(() => ({ rows: [] })),
-    pool.query(`SELECT * FROM tournament_settlements ORDER BY settled_at DESC LIMIT 10`).catch(() => ({ rows: [] }))
-  ]);
-  const st = sumRes.rows[0] || {};
-  res.json({
-    success: true,
-    config: cfg,
-    happyHour: getHappyHourState(cfg),
-    prizeShares,
-    stats: {
-      players: Number(st.players || 0),
-      totalWagered: r2(st.total_wagered || 0),
-      totalPoints: r2(st.total_points || 0)
-    },
-    leaderboard: topRes.rows.map((r, i) => ({
-      rank: i + 1,
-      userId: String(r.user_id),
-      username: r.username || r.user_id,
-      points: r2(r.points),
-      wagered: r2(r.wagered),
-      betsCount: Number(r.bets_count || 0),
-      qualified: r2(r.wagered) >= cfg.minWagerToQualify,
-      estPrize: prizeShares[i] || 0
-    })),
-    currentSettlement: curSet.rows[0] || null,
-    settlements: histSet.rows
-  });
-}));
+app.get('/api/admin/tournament', admin, (_req, res) => {
+  res.status(410).json({ success: false, message: '25K Grand Wager Tournament & Leaderboard have been removed.' });
+});
 
-app.post('/api/admin/tournament/config', admin, h(async (req, res) => {
-  const body = req.body || {};
-  let next;
-  if (body.newRound) {
-    const fresh = createDefaultTournamentConfig();
-    next = normalizeTournamentConfig({
-      ...tournamentConfig,
-      ...body,
-      id: 'T25K_' + Date.now().toString(36).toUpperCase(),
-      startsAt: fresh.startsAt,
-      endsAt: fresh.endsAt
-    });
-  } else {
-    next = normalizeTournamentConfig({ ...tournamentConfig, ...body, id: tournamentConfig.id });
-  }
-  tournamentConfig = next;
-  await pool.query(
-    `INSERT INTO system_settings (key,value) VALUES ('tournament_config',$1) ON CONFLICT (key) DO UPDATE SET value=$1`,
-    [JSON.stringify(tournamentConfig)]
-  );
-  cacheInvalidate('tourney:state');
-  cacheInvalidate('admin:dashboard');
-  alog(req, 'tournament-config', `${next.id} pool=${next.prizePool} HH=${next.happyHourStartEat}-${next.happyHourEndEat}`);
-  res.json({
-    success: true,
-    config: tournamentConfig,
-    happyHour: getHappyHourState(tournamentConfig),
-    message: body.newRound ? `New tournament round ${tournamentConfig.id} started!` : 'Tournament settings updated!'
-  });
-}));
+app.post('/api/admin/tournament/config', admin, (_req, res) => {
+  res.status(410).json({ success: false, message: '25K Grand Wager Tournament & Leaderboard have been removed.' });
+});
 
-app.post('/api/admin/tournament/settle', admin, h(async (req, res) => {
-  const cfg = tournamentConfig;
-  const prizeShares = computeTournamentPrizeShares(cfg.prizePool, cfg.winnersCount);
-  const out = await tx(async c => {
-    const already = await c.query(`SELECT * FROM tournament_settlements WHERE tournament_id=$1`, [cfg.id]);
-    if (already.rows.length) {
-      throw new Biz(`Tournament round ${cfg.id} was already settled & paid.`, 409);
-    }
-    const ent = await c.query(
-      `SELECT user_id,username,points,wagered,bets_count FROM tournament_entries WHERE tournament_id=$1 AND wagered>=$2 ORDER BY points DESC, wagered DESC LIMIT $3`,
-      [cfg.id, cfg.minWagerToQualify, cfg.winnersCount]
-    );
-    const qualified = ent.rows.filter(r => num(r.points) > 0);
-    if (!qualified.length) {
-      throw new Biz(`No players meet minimum ${cfg.minWagerToQualify} ETB wager yet to settle.`, 400);
-    }
-    const winners = [];
-    let totalPaid = 0;
-    for (let i = 0; i < qualified.length; i++) {
-      const prize = r2(prizeShares[i] || 0);
-      if (!(prize > 0)) continue;
-      const wUid = String(qualified[i].user_id);
-      const u = await lockUser(c, wUid).catch(() => null);
-      if (!u) continue;
-      const before = num(u.balance);
-      const after = r2(before + prize);
-      const wr = r2(prize * CONFIG.WAGER_REQ_MULT);
-      const txId = newId('TRN');
-      await c.query(
-        `UPDATE users SET balance=$1,bonus_balance=bonus_balance+$2,wager_requirement_left=wager_requirement_left+$3 WHERE user_id=$4`,
-        [after, prize, wr, wUid]
-      );
-      await c.query(
-        `INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','TournamentPrize',$3,$3,'APPROVED',$4,$5)`,
-        [txId, wUid, prize, `${cfg.title} Rank #${i + 1} Prize (${CONFIG.WAGER_REQ_MULT}x wager)`, req.actor]
-      );
-      await audit(c, wUid, 'TOURNEY_PRIZE', prize, before, after, txId);
-      totalPaid = r2(totalPaid + prize);
-      winners.push({
-        rank: i + 1,
-        userId: wUid,
-        username: qualified[i].username || wUid,
-        points: r2(qualified[i].points),
-        wagered: r2(qualified[i].wagered),
-        prize
-      });
-    }
-    await c.query(
-      `INSERT INTO tournament_settlements (tournament_id,title,prize_pool,winners_paid,settled_by,winners_json) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [cfg.id, cfg.title, totalPaid, winners.length, req.actor || 'Admin', JSON.stringify(winners)]
-    );
-    return { winners, totalPaid };
-  });
-
-  if (out.totalPaid > 0) vaultAdd({ bonus: out.totalPaid });
-  cacheInvalidate('tourney:state');
-  cacheInvalidate('admin:dashboard');
-  alog(req, 'tournament-settle', `${cfg.id}: ${out.winners.length} winners, ${out.totalPaid} ETB`);
-  res.json({
-    success: true,
-    tournamentId: cfg.id,
-    winnersPaid: out.winners.length,
-    totalPaid: out.totalPaid,
-    winners: out.winners,
-    message: `Paid ${out.totalPaid.toFixed(2)} ETB across ${out.winners.length} tournament winners!`
-  });
-}));
+app.post('/api/admin/tournament/settle', admin, (_req, res) => {
+  res.status(410).json({ success: false, message: '25K Grand Wager Tournament & Leaderboard have been removed.' });
+});
 app.post('/api/admin/keno-limiter/reset', admin, h(async (req, res) => {
   kenoStatsResetAt = new Date().toISOString();
   await pool.query(`INSERT INTO system_settings (key,value) VALUES ('keno_stats_reset_at',$1) ON CONFLICT (key) DO UPDATE SET value=$1`, [kenoStatsResetAt]);
@@ -3798,6 +3397,6 @@ ensureSchema()
     schemaReady = true;
     smsVerifier.startCbeBackgroundResolver();
     setInterval(() => processAutoPaidWithdrawals().catch(() => {}), AUTO_WITHDRAWAL_POLL_MS).unref();
-    setTimeout(() => rainAutoTick().catch(() => {}), 5000).unref();
+    if (RAIN.auto) setTimeout(() => rainAutoTick().catch(() => {}), 5000).unref();
     server.listen(PORT, '0.0.0.0', () => console.log(`Hulu Bet server on 0.0.0.0:${PORT}`));
   });
