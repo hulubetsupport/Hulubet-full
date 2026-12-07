@@ -2663,8 +2663,10 @@ function getDbMigrationEnvSummary() {
   const target = extractMaskedDbInfo(targetUrl);
   const active = extractMaskedDbInfo(activeUrl);
   const sameDb = Boolean(sourceUrl && targetUrl && sourceUrl === targetUrl);
+  const activeIsSource = Boolean(activeUrl && sourceUrl && activeUrl === sourceUrl);
+  const activeIsTarget = Boolean(activeUrl && targetUrl && activeUrl === targetUrl && !sameDb);
   const canRun = Boolean(source.configured && target.configured && !sameDb);
-  return { source, target, active, sameDb, canRun, sourceUrl, targetUrl };
+  return { source, target, active, sameDb, activeIsSource, activeIsTarget, canRun, sourceUrl, targetUrl };
 }
 
 app.get('/api/admin/db-migration/status', admin, (_req, res) => {
@@ -2675,6 +2677,8 @@ app.get('/api/admin/db-migration/status', admin, (_req, res) => {
     source: envInfo.source,
     target: envInfo.target,
     sameDb: envInfo.sameDb,
+    activeIsSource: envInfo.activeIsSource,
+    activeIsTarget: envInfo.activeIsTarget,
     canRun: envInfo.canRun,
     running: dbMigrationState.running,
     mode: dbMigrationState.mode,
@@ -2703,6 +2707,9 @@ app.post('/api/admin/db-migration/run', admin, h(async (req, res) => {
   }
   if (envInfo.sameDb) {
     throw new Biz('SOURCE_DATABASE_URL and Target DATABASE_URL cannot point to the same database');
+  }
+  if (envInfo.activeIsTarget && mode !== 'verify' && req.body?.allowLiveOverwrite !== true) {
+    throw new Biz('App is already live on AletCloud — Copy/Delta from Neon is locked to protect new AletCloud player bets. Use Verify Counts instead.');
   }
 
   dbMigrationState.running = true;

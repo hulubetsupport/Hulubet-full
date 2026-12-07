@@ -1976,9 +1976,16 @@ const V = {
           const m = DB_MIG || {};
           const srcOk = Boolean(m.source?.configured);
           const tgtOk = Boolean(m.target?.configured);
-          const ready = Boolean(m.canRun) && !m.running;
+          const canVerify = Boolean(m.canRun) && !m.running;
+          const canWrite = canVerify && !m.activeIsTarget;
           const res = m.result;
           const progTxt = m.running ? (m.progress?.message || 'Running migration...') : (m.progress?.message || '');
+          const liveDiffHint = (m.activeIsSource && res && !res.ok)
+            ? `<div class="k" style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:#fcd34d;line-height:1.5">ℹ️ <b>Neon is still Active App DB:</b> A small difference (10–50 ETB) happens when players place live bets during copy. Tap <b>⚡ Delta Sync (2h)</b> or switch <code>DATABASE_URL</code> to AletCloud to complete cutover.</div>`
+            : '';
+          const cutoverBanner = m.activeIsTarget
+            ? `<div class="k" style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35);color:#6ee7b7;line-height:1.5">✅ <b>App is live on AletCloud!</b> Overwrite sync from Neon is locked to protect new AletCloud player bets.</div>`
+            : '';
           const finHtml = res?.financialChecks?.length
             ? `<div style="margin-top:8px">${tbl(['Check', 'Neon (Source)', 'AletCloud (Target)', 'Status'], res.financialChecks.map(f => [
                 esc(f.name), `<code>${esc(f.sourceVal)}</code>`, `<code>${esc(f.targetVal)}</code>`, badge(f.match ? 'MATCH' : 'DIFF', f.match ? 'ok' : 'no')
@@ -1999,11 +2006,12 @@ const V = {
             <div class="li"><span>Source (<code style="word-break:normal;white-space:nowrap">SOURCE_DATABASE_URL</code>)</span>${srcOk ? badge(m.source.host, 'ok') : badge('Not Set in Env Vars', 'wa')}</div>
             <div class="li"><span>Target (<code style="word-break:normal;white-space:nowrap">TARGET_DATABASE_URL</code>)</span>${tgtOk ? badge(m.target.host + (m.sameDb ? ' (Same as Source!)' : ''), m.sameDb ? 'no' : 'ok') : badge('Not Set in Env Vars', 'wa')}</div>
             ${progTxt ? `<div class="li" style="margin-top:6px"><span>Progress</span>${badge(progTxt, m.running ? 'pu' : (res?.ok ? 'ok' : 'wa'))}</div>` : ''}
+            ${cutoverBanner}${liveDiffHint}
             ${m.error ? `<div class="li" style="color:var(--rd)"><span>Error</span><span>${esc(m.error)}</span></div>` : ''}
             <div class="row" style="margin-top:10px">
-              ${ready ? btn('🚀 Copy All Data (Full)', 'dbMigrateFull', {}, 'g2') : `<button type="button" class="a g2" disabled style="opacity:.45">🚀 Copy All Data (Full)</button>`}
-              ${ready ? btn('⚡ Delta Sync (2h)', 'dbMigrateDelta', {}, 'am') : `<button type="button" class="a am" disabled style="opacity:.45">⚡ Delta Sync (2h)</button>`}
-              ${ready ? btn('✓ Verify Counts', 'dbMigrateVerify', {}, 'm') : `<button type="button" class="a m" disabled style="opacity:.45">✓ Verify Counts</button>`}
+              ${canWrite ? btn('🚀 Copy All Data (Full)', 'dbMigrateFull', {}, 'g2') : `<button type="button" class="a g2" disabled style="opacity:.45">🚀 Copy All Data (Full)</button>`}
+              ${canWrite ? btn('⚡ Delta Sync (2h)', 'dbMigrateDelta', {}, 'am') : `<button type="button" class="a am" disabled style="opacity:.45">⚡ Delta Sync (2h)</button>`}
+              ${canVerify ? btn('✓ Verify Counts', 'dbMigrateVerify', {}, 'm') : `<button type="button" class="a m" disabled style="opacity:.45">✓ Verify Counts</button>`}
             </div>
             ${finHtml}${tblHtml}
           </div>`;
