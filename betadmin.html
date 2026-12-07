@@ -287,7 +287,7 @@ const urlMode = new URLSearchParams(location.search).get('mode');
 let LOGIN_MODE = (pathLow.includes('/agent') || urlMode === 'agent') ? 'agent' : 'admin';
 
 let PIN = '', ACTOR = 'Admin', ROLE = 'admin';
-let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null, RAINS = [];
+let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null, RAINS = [], DB_MIG = null, dbMigPollTimer = null;
 let CHAT_MSGS = [], CHAT_PRESETS = ['HuluBet Official', 'VIP Host', 'Support', 'Abebe B.', 'Dawit K.'];
 let chatSenderName = 'HuluBet Official', chatMsgDraft = '';
 let page = 'Overview', prev = { d: 0, w: 0 };
@@ -482,6 +482,28 @@ async function loadAdminChat(silent) {
     toast(d.message, true);
   }
   return d;
+}
+async function loadDbMigration(silent) {
+  if (ROLE !== 'admin') return null;
+  if (dbMigPollTimer) { clearTimeout(dbMigPollTimer); dbMigPollTimer = null; }
+  const d = await call('/api/admin/db-migration/status');
+  if (d && d.success) {
+    DB_MIG = d;
+    const activeId = document.activeElement?.id;
+    if (!modalOpen() && page === 'Settings' && activeId !== 'admChatName' && activeId !== 'admChatMsg') {
+      R();
+    }
+    if (d.running && page === 'Settings') {
+      dbMigPollTimer = setTimeout(() => loadDbMigration(true), 2000);
+    }
+  } else if (!silent && d?.message) {
+    toast(d.message, true);
+  }
+  return d;
+}
+async function startDbMigration(mode) {
+  const r = await act('/api/admin/db-migration/run', { mode });
+  if (r?.success) await loadDbMigration(true);
 }
 
 async function act(path, body) {
@@ -808,6 +830,18 @@ const ACT = {
     toast(`${r.bank} | ${r.txType} | ${r.amount} ETB | Ref: ${r.ref || r.v2Code || 'N/A'} | Party: ${r.party}`);
   }, 'Test Parse'),
   syncSportsFeed: () => act('/api/admin/sports/sync', {}),
+  dbMigrateRefresh: () => loadDbMigration(),
+  dbMigrateFull: () => sure(
+    'Copy All Data (Neon → AletCloud)?',
+    `Copies all tables in batches from ${DB_MIG?.source?.host || 'SOURCE_DATABASE_URL'} into ${DB_MIG?.target?.host || 'TARGET_DATABASE_URL'} without interrupting live users, then verifies row counts & balances.`,
+    () => startDbMigration('full')
+  ),
+  dbMigrateDelta: () => sure(
+    'Run Delta Sync (Last 2h)?',
+    'Upserts recent rows from the last 2 hours into AletCloud and verifies row counts & total balances.',
+    () => startDbMigration('delta')
+  ),
+  dbMigrateVerify: () => startDbMigration('verify'),
   resetLaunchDb: () => ask('Restore Database for Launch (200k Vault)', [
     { k: 'vaultBalance', label: 'Starting Casino Vault (ETB)', type: 'number', value: '200000' },
     { k: 'confirm', label: 'Type RESET 200K to wipe all test users, bets & logs', ph: 'RESET 200K' }
@@ -1938,6 +1972,42 @@ const V = {
           <div class="li"><span>Sports API Feed</span>${badge(sys.sportsApiConfigured ? 'Live Feed Active' : 'Virtual Engine', sys.sportsApiConfigured ? 'ok' : 'in')}</div>
           <div class="row" style="margin-top:10px">${btn('Test Verify', 'testVerify', {}, 'g2')}${btn('SMS Dry-Run', 'testSmsParse', {}, 'm')}${btn('Sync Sports', 'syncSportsFeed', {}, 'm')}</div>
         </div>
+        ${(() => {
+          const m = DB_MIG || {};
+          const srcOk = Boolean(m.source?.configured);
+          const tgtOk = Boolean(m.target?.configured);
+          const ready = Boolean(m.canRun) && !m.running;
+          const res = m.result;
+          const progTxt = m.running ? (m.progress?.message || 'Running migration...') : (m.progress?.message || '');
+          const finHtml = res?.financialChecks?.length
+            ? `<div style="margin-top:8px">${tbl(['Check', 'Neon (Source)', 'AletCloud (Target)', 'Status'], res.financialChecks.map(f => [
+                esc(f.name), `<code>${esc(f.sourceVal)}</code>`, `<code>${esc(f.targetVal)}</code>`, badge(f.match ? 'MATCH' : 'DIFF', f.match ? 'ok' : 'no')
+              ]))}</div>`
+            : '';
+          const tblHtml = res?.tables?.length
+            ? `<div class="scroll-box" style="max-height:190px;margin-top:8px">${tbl(['Table', 'Source', 'Target', 'Status'], res.tables.map(t => [
+                `<code>${esc(t.tableName)}</code>`, t.sourceCount, t.targetCount, badge(t.match ? 'OK' : 'DIFF', t.match ? 'ok' : 'no')
+              ]))}</div>`
+            : '';
+          return `<div class="c">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+              <h2 style="margin:0">🗄️ Neon → AletCloud DB Migration</h2>
+              ${btn('⟳ Refresh', 'dbMigrateRefresh', {}, 'm')}
+            </div>
+            <p class="k" style="margin:0 0 10px;line-height:1.6">Set <code style="word-break:normal;white-space:nowrap">SOURCE_DATABASE_URL</code> (Neon) &amp; <code style="word-break:normal;white-space:nowrap">TARGET_DATABASE_URL</code> (or <code style="word-break:normal;white-space:nowrap">DATABASE_URL</code>) in AletCloud Env Vars, then tap below — no terminal needed.</p>
+            <div class="li"><span>Active App DB</span><code>${esc(m.active?.host || 'Demo Memory DB')}</code></div>
+            <div class="li"><span>Source (<code style="word-break:normal;white-space:nowrap">SOURCE_DATABASE_URL</code>)</span>${srcOk ? badge(m.source.host, 'ok') : badge('Not Set in Env Vars', 'wa')}</div>
+            <div class="li"><span>Target (<code style="word-break:normal;white-space:nowrap">TARGET_DATABASE_URL</code>)</span>${tgtOk ? badge(m.target.host + (m.sameDb ? ' (Same as Source!)' : ''), m.sameDb ? 'no' : 'ok') : badge('Not Set in Env Vars', 'wa')}</div>
+            ${progTxt ? `<div class="li" style="margin-top:6px"><span>Progress</span>${badge(progTxt, m.running ? 'pu' : (res?.ok ? 'ok' : 'wa'))}</div>` : ''}
+            ${m.error ? `<div class="li" style="color:var(--rd)"><span>Error</span><span>${esc(m.error)}</span></div>` : ''}
+            <div class="row" style="margin-top:10px">
+              ${ready ? btn('🚀 Copy All Data (Full)', 'dbMigrateFull', {}, 'g2') : `<button type="button" class="a g2" disabled style="opacity:.45">🚀 Copy All Data (Full)</button>`}
+              ${ready ? btn('⚡ Delta Sync (2h)', 'dbMigrateDelta', {}, 'am') : `<button type="button" class="a am" disabled style="opacity:.45">⚡ Delta Sync (2h)</button>`}
+              ${ready ? btn('✓ Verify Counts', 'dbMigrateVerify', {}, 'm') : `<button type="button" class="a m" disabled style="opacity:.45">✓ Verify Counts</button>`}
+            </div>
+            ${finHtml}${tblHtml}
+          </div>`;
+        })()}
         <div class="c" style="border-color:var(--rd)"><h2>Launch Database Restore (200k Vault)</h2>
           <p class="k">Wipes test accounts, bets, transactions &amp; audit logs and restores Casino Vault to <b>200,000.00 ETB</b>.</p>
           ${btn('Restore 200k Launch DB', 'resetLaunchDb', {}, 'r')}
@@ -2029,7 +2099,7 @@ async function go(p) {
   if (p === 'Sports') { const d = await call('/api/admin/sports'); SM = d.success ? d.matches : []; R(); }
   if (p === 'Accounts & SMS') { await loadFinance(); }
   if (p === 'Promo') { await loadRains(); }
-  if (p === 'Settings') { await loadAdminChat(); }
+  if (p === 'Settings') { await Promise.all([loadAdminChat(), loadDbMigration()]); }
   if (p === '12h Audit') {
     const [r12, botRes] = await Promise.all([
       call('/api/admin/reports-12h'),
@@ -2047,7 +2117,7 @@ setInterval(() => {
   if (['Overview', 'Deposits', 'Withdrawals', 'Bets'].includes(page)) load(true);
   if (page === 'Accounts & SMS') loadFinance(true);
   if (page === 'Promo') { loadRains(true); }
-  if (page === 'Settings') loadAdminChat(true);
+  if (page === 'Settings') { loadAdminChat(true); loadDbMigration(true); }
   if (page === 'Sports') call('/api/admin/sports').then(d => { if (d.success) { SM = d.matches; R(); } });
 }, 15000);
 </script>

@@ -20,6 +20,8 @@ const { Server } = require('socket.io');
 const cors = require('cors');
 const { Pool } = require('pg');
 const crypto = require('crypto');
+const { createResilientPgPool } = require('./lib/db-config');
+const { migrateDatabase, extractMaskedDbInfo } = require('./lib/db-migrate');
 require('dotenv').config();
 const { createMockPool } = require('./mock-db');
 const { r2, num, cashbackDue, kenoCycleState } = require('./lib/game-math');
@@ -90,11 +92,7 @@ app.use((err, req, res, next) => {
 });
 
 const pool = HAS_DB
-  ? new Pool({
-      connectionString: ENV.DATABASE_URL.replace(/[?&]channel_binding=require/, ''),
-      ssl: { rejectUnauthorized: false },
-      max: 20, idleTimeoutMillis: 30000, connectionTimeoutMillis: 8000, statement_timeout: 15000
-    })
+  ? createResilientPgPool(Pool, ENV.DATABASE_URL, ENV)
   : createMockPool();
 if (HAS_DB) pool.on('error', e => console.error('pg idle client error:', e.message));
 
@@ -2647,6 +2645,114 @@ app.post('/api/admin/reset-launch-db', admin, h(async (req, res) => {
   res.json({ success: true, vaultBalance: vaultStart, message: `Database restored for launch! All test accounts cleared and Casino Vault set to ${vaultStart.toLocaleString('en-US')} ETB.` });
 }));
 
+const dbMigrationState = {
+  running: false,
+  mode: null,
+  startedAt: null,
+  finishedAt: null,
+  progress: null,
+  result: null,
+  error: null
+};
+
+function getDbMigrationEnvSummary() {
+  const sourceUrl = String(ENV.SOURCE_DATABASE_URL || '').trim();
+  const targetUrl = String(ENV.TARGET_DATABASE_URL || ENV.DATABASE_URL || '').trim();
+  const activeUrl = String(ENV.DATABASE_URL || '').trim();
+  const source = extractMaskedDbInfo(sourceUrl);
+  const target = extractMaskedDbInfo(targetUrl);
+  const active = extractMaskedDbInfo(activeUrl);
+  const sameDb = Boolean(sourceUrl && targetUrl && sourceUrl === targetUrl);
+  const canRun = Boolean(source.configured && target.configured && !sameDb);
+  return { source, target, active, sameDb, canRun, sourceUrl, targetUrl };
+}
+
+app.get('/api/admin/db-migration/status', admin, (_req, res) => {
+  const envInfo = getDbMigrationEnvSummary();
+  res.json({
+    success: true,
+    active: envInfo.active,
+    source: envInfo.source,
+    target: envInfo.target,
+    sameDb: envInfo.sameDb,
+    canRun: envInfo.canRun,
+    running: dbMigrationState.running,
+    mode: dbMigrationState.mode,
+    startedAt: dbMigrationState.startedAt,
+    finishedAt: dbMigrationState.finishedAt,
+    progress: dbMigrationState.progress,
+    result: dbMigrationState.result,
+    error: dbMigrationState.error
+  });
+});
+
+app.post('/api/admin/db-migration/run', admin, h(async (req, res) => {
+  const mode = String(req.body?.mode || 'full').trim().toLowerCase();
+  if (!['full', 'delta', 'verify'].includes(mode)) {
+    throw new Biz('Invalid migration mode (expected full, delta, or verify)');
+  }
+  if (dbMigrationState.running) {
+    throw new Biz('A database migration or verification job is already running', 409);
+  }
+  const envInfo = getDbMigrationEnvSummary();
+  if (!envInfo.source.configured) {
+    throw new Biz('Set SOURCE_DATABASE_URL (Neon URL) in AletCloud Environment Variables first');
+  }
+  if (!envInfo.target.configured) {
+    throw new Biz('Set TARGET_DATABASE_URL or DATABASE_URL (AletCloud URL) in Environment Variables first');
+  }
+  if (envInfo.sameDb) {
+    throw new Biz('SOURCE_DATABASE_URL and Target DATABASE_URL cannot point to the same database');
+  }
+
+  dbMigrationState.running = true;
+  dbMigrationState.mode = mode;
+  dbMigrationState.startedAt = new Date().toISOString();
+  dbMigrationState.finishedAt = null;
+  dbMigrationState.error = null;
+  dbMigrationState.result = null;
+  dbMigrationState.progress = { phase: 'starting', message: 'Starting migration job...' };
+  alog(req, 'db-migration', `started mode=${mode} -> ${envInfo.target.host}`);
+
+  migrateDatabase({
+    sourceUrl: envInfo.sourceUrl,
+    targetUrl: envInfo.targetUrl,
+    verifyOnly: mode === 'verify',
+    sinceHours: mode === 'delta' ? 2 : 0,
+    batchSize: 400,
+    onProgress: p => { dbMigrationState.progress = p; }
+  })
+    .then(async out => {
+      dbMigrationState.running = false;
+      dbMigrationState.finishedAt = new Date().toISOString();
+      dbMigrationState.progress = { phase: 'done', message: out.verification?.ok ? '100% Verified Match!' : 'Completed with differences — check table below' };
+      dbMigrationState.result = {
+        tables: out.verification?.tables || [],
+        financialChecks: out.verification?.financialChecks || [],
+        ok: Boolean(out.verification?.ok),
+        copyResults: out.copyResults || []
+      };
+      if (mode !== 'verify' && envInfo.targetUrl === String(ENV.DATABASE_URL || '').trim()) {
+        cache.invalidate('');
+        await loadSettings().catch(() => {});
+        await refreshVaultCache().catch(() => {});
+      }
+    })
+    .catch(err => {
+      dbMigrationState.running = false;
+      dbMigrationState.finishedAt = new Date().toISOString();
+      dbMigrationState.error = err.message || 'Migration failed';
+      dbMigrationState.progress = { phase: 'error', message: dbMigrationState.error };
+    });
+
+  res.json({
+    success: true,
+    started: true,
+    mode,
+    message: `Started ${mode} migration check in background — watch live status below.`
+  });
+}));
+
 // ---- Dynamic Deposit Accounts Switcher + Multi-Agent Finance + Owner Sent SMS Deduction ----
 app.get('/api/admin/payment-accounts', admin, h(async (_req, res) => {
   const [accs, ags] = await Promise.all([
@@ -3385,7 +3491,8 @@ async function shutdown() {
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
 process.on('unhandledRejection', e => console.error('unhandledRejection:', e));
 const PORT = ENV.PORT || 3000;
-ensureSchema()
+(typeof pool.ensureReady === 'function' ? pool.ensureReady() : Promise.resolve())
+  .then(ensureSchema)
   .then(closeLegacyRounds)
   .then(loadSettings)
   .then(refreshVaultCache)

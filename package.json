@@ -7,7 +7,8 @@
     "dev": "node server.js",
     "start": "node server.js",
     "build": "node --check server.js",
-    "lint": "node --check server.js"
+    "lint": "node --check server.js",
+    "migrate:db": "node migrate-db.js"
   },
   "dependencies": {
     "compression": "^1.8.2",
