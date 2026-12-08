@@ -66,7 +66,7 @@
     @media(min-width:720px){.g{grid-template-columns:repeat(4,1fr)}}
     .g2cols{display:grid;gap:12px;grid-template-columns:1fr;margin-bottom:14px}
     @media(min-width:860px){.g2cols{grid-template-columns:1.25fr 1fr}}
-    .c{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:14px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+    .c{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:14px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.12);scroll-margin-top:64px}
     .g .c{margin:0}
     .kpi{position:relative;overflow:hidden}
     .kpi .k{color:var(--mu);font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
@@ -189,6 +189,27 @@
     .tx-acts button.a{margin:0;min-height:40px;padding:8px 12px;font-size:12.5px;flex:1 1 auto;justify-content:center}
     @media(min-width:640px){.tx-acts button.a{flex:0 0 auto}}
 
+    /* Owner Wallet & Expense Audit */
+    .exp-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+    @media(min-width:640px){.exp-summary{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    .exp-stat{background:var(--bg2);border:1px solid var(--bd);border-radius:10px;padding:8px 10px}
+    .exp-stat .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+    .exp-stat .v{font-size:14px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+    .exp-stat .sub{font-size:11px;color:var(--mu);margin-top:2px;font-variant-numeric:tabular-nums}
+    .exp-controls{display:grid;gap:7px;margin-bottom:8px}
+    .exp-controls .cw-selects{grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr) minmax(0,.85fr)}
+    .exp-controls .cw-selects select{padding:6px 6px;font-size:11.5px;min-height:36px}
+    .exp-top-ctrl{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+    .exp-tag{display:inline-flex;align-items:center;padding:1px 6px;border-radius:6px;font-size:10.5px;font-weight:800;flex-shrink:0;letter-spacing:.02em}
+    .exp-tag.server{background:rgba(59,130,246,.18);color:#93c5fd}
+    .exp-tag.test{background:rgba(139,92,246,.2);color:#c4b5fd}
+    .exp-tag.ops{background:rgba(6,182,212,.18);color:#67e8f9}
+    .exp-tag.other{background:rgba(245,158,11,.18);color:#fcd34d}
+    .exp-tag.float{background:rgba(16,185,129,.16);color:#6ee7b7}
+    .exp-tag.adj{background:rgba(148,163,184,.18);color:#cbd5e1}
+    .exp-amt-neg{color:#f87171}
+    .exp-amt-pos{color:var(--ac)}
+
     @media(max-width:700px){
       table{min-width:0}
       tr.h{display:none}
@@ -296,6 +317,8 @@ let wdFilterQ = '', wdFilterMethod = 'ALL', wdStatusFilter = 'ALL', wdSortBy = '
 let depFilterQ = '', depFilterMethod = 'ALL', depStatusFilter = 'ALL', depSortBy = 'pending_first', rejDepFilterQ = '';
 let txWindow = '24h';
 const expandedTxIds = new Set();
+const expandedLedgerIds = new Set();
+let expTypeFilter = 'ALL', expCatFilter = 'ALL', expMethodFilter = 'ALL', expPeriodFilter = 'ALL', expFilterQ = '';
 let userStatusFilter = 'ALL', betGameFilter = 'ALL', auditFilterQ = '', smsFilterQ = '';
 
 const $ = s => document.querySelector(s);
@@ -872,6 +895,17 @@ const ACT = {
       AL.map(a => [a.created_at, a.actor, a.action, a.detail, a.ip]));
     toast('Audit log CSV exported');
   },
+  exportExpenses: () => {
+    const rows = getFilteredLedgerRows();
+    downloadCsv('hulubet-owner-expenses.csv',
+      ['ID', 'Timestamp', 'Type', 'Category', 'Reason', 'Bank', 'Bucket', 'Amount', 'OwnerBalBefore', 'OwnerBalAfter', 'BankRef', 'DepositID', 'RawNote'],
+      rows.map(l => [
+        l.id || '', l.created_at || '', l.entry_type || '', l.categoryLabel || '', l.reasonText || '',
+        l.method || '', l.agent_name || '', l.entry_type === 'OWNER_EXPENSE' ? -Math.abs(Number(l.amount || 0)) : Number(l.amount || 0),
+        l.owner_balance_before ?? '', l.owner_balance_after ?? '', l.bank_ref || '', l.depTxnId || '', l.notes || ''
+      ]));
+    toast(`Exported ${rows.length} ledger rows`);
+  },
   accNew: () => {
     const smsOpts = ['None', ...((FR?.smsAgents || []).map(a => `${a.id}:${a.name}`))];
     ask('Add Deposit Account (Telebirr / CBE)', [
@@ -995,6 +1029,14 @@ document.addEventListener('click', e => {
     if (expandedTxIds.has(id)) expandedTxIds.delete(id);
     else expandedTxIds.add(id);
     refreshCashierView();
+    return;
+  }
+  const ledBtn = e.target.closest('[data-toggle-ledger]');
+  if (ledBtn) {
+    const id = ledBtn.dataset.toggleLedger;
+    if (expandedLedgerIds.has(id)) expandedLedgerIds.delete(id);
+    else expandedLedgerIds.add(id);
+    refreshExpenseLedger();
   }
 });
 
@@ -1546,6 +1588,171 @@ function renderCashierWorkspace(activeTab) {
     <div id="txListWrap">${renderCashierListHtml(activeTab)}</div>`;
 }
 
+// ---------- Owner Wallet & Expense Audit Helpers ----------
+function clientParseLedgerEntry(l) {
+  if (l.category && l.reasonText !== undefined) return l;
+  const type = String(l.entry_type || '').toUpperCase();
+  const notes = String(l.notes || '').trim();
+  const rawSms = String(l.raw_sms || '').trim();
+  let category = 'OTHER', categoryLabel = 'Other', reasonText = notes, depTxnId = '';
+  if (type === 'OWNER_EXPENSE') {
+    const tm = notes.match(/^\[Test Top-up \((DEP-[A-Z0-9-]+)\)\]\s*(.*)$/i);
+    if (tm) {
+      category = 'TEST_TOPUP'; categoryLabel = 'Test Top-up';
+      depTxnId = tm[1].toUpperCase(); reasonText = tm[2].trim();
+    } else {
+      const cm = notes.match(/^\[(SERVER|TEST_TOPUP|OPERATIONS|OTHER)\]\s*(.*)$/i);
+      if (cm) {
+        category = cm[1].toUpperCase();
+        categoryLabel = category === 'SERVER' ? 'Server' : category === 'TEST_TOPUP' ? 'Test Top-up' : category === 'OPERATIONS' ? 'Operations' : 'Other';
+        reasonText = cm[2].trim();
+      }
+    }
+    const pm = reasonText.match(/\|\s*(DEP-[A-Z0-9-]+)$/i);
+    if (pm) { if (!depTxnId) depTxnId = pm[1].toUpperCase(); reasonText = reasonText.slice(0, pm.index).trim(); }
+    if (!depTxnId && /^DEP-[A-Z0-9]{4,24}$/i.test(rawSms)) depTxnId = rawSms.toUpperCase();
+    if (!reasonText) reasonText = notes || 'Outgoing Expense';
+  } else if (type === 'OWNER_TO_AGENT') {
+    category = 'FLOAT_OUT'; categoryLabel = 'Float Sent'; reasonText = notes || `Sent float to ${l.agent_name || 'Agent'}`;
+  } else if (type === 'AGENT_TO_OWNER') {
+    category = 'FLOAT_RETURN'; categoryLabel = 'Returned'; reasonText = notes || `Returned from ${l.agent_name || 'Agent'}`;
+  } else {
+    category = 'ADJUSTMENT'; categoryLabel = 'Balance Adj'; reasonText = notes || 'Manual balance adjustment';
+  }
+  return { ...l, category, categoryLabel, reasonText, depTxnId };
+}
+
+function getFilteredLedgerRows() {
+  const all = (FR?.ledger || []).map(clientParseLedgerEntry);
+  const q = expFilterQ.trim().toLowerCase();
+  const now = Date.now();
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  const cutoff = expPeriodFilter === 'today' ? todayStart.getTime()
+    : expPeriodFilter === '24h' ? now - 86400e3
+    : expPeriodFilter === '7d' ? now - 7 * 86400e3
+    : expPeriodFilter === '30d' ? now - 30 * 86400e3
+    : 0;
+  return all.filter(l => {
+    if (expTypeFilter === 'EXPENSES' && l.entry_type !== 'OWNER_EXPENSE') return false;
+    if (expTypeFilter === 'FLOAT' && l.entry_type === 'OWNER_EXPENSE') return false;
+    if (expCatFilter !== 'ALL' && l.category !== expCatFilter) return false;
+    if (expMethodFilter !== 'ALL' && String(l.method || '') !== expMethodFilter) return false;
+    if (cutoff > 0 && new Date(l.created_at).getTime() < cutoff) return false;
+    if (q && ![l.reasonText, l.notes, l.bank_ref, l.depTxnId, l.agent_name, l.method, l.categoryLabel, String(l.amount)].some(v => String(v || '').toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+
+function renderExpenseSummaryHtml(allRows, filteredRows) {
+  const sum = { expTotal: 0, expCount: 0, testTopup: 0, serverOps: 0, telebirr: 0, cbe: 0, floatOut: 0 };
+  for (const r of allRows) {
+    const a = Number(r.amount || 0);
+    if (r.entry_type === 'OWNER_EXPENSE') {
+      sum.expTotal += a; sum.expCount += 1;
+      if (r.category === 'TEST_TOPUP') sum.testTopup += a;
+      else if (r.category === 'SERVER' || r.category === 'OPERATIONS') sum.serverOps += a;
+      if (r.method === 'Telebirr') sum.telebirr += a;
+      else if (r.method === 'CBE') sum.cbe += a;
+    } else if (r.entry_type === 'OWNER_TO_AGENT') {
+      sum.floatOut += a;
+    }
+  }
+  const fExp = filteredRows.reduce((s, r) => s + (r.entry_type === 'OWNER_EXPENSE' ? Number(r.amount || 0) : 0), 0);
+  const fExpCnt = filteredRows.filter(r => r.entry_type === 'OWNER_EXPENSE').length;
+  return `<div class="exp-summary">
+    <div class="exp-stat">
+      <div class="k">Total Expenses</div>
+      <div class="v exp-amt-neg">-${etb(sum.expTotal)}</div>
+      <div class="sub">${sum.expCount} logged expenses</div>
+    </div>
+    <div class="exp-stat">
+      <div class="k">Test Top-ups</div>
+      <div class="v" style="color:#c4b5fd">-${etb(sum.testTopup)}</div>
+      <div class="sub">Server / Ops: -${etb(sum.serverOps)}</div>
+    </div>
+    <div class="exp-stat">
+      <div class="k">By Payment Bank</div>
+      <div class="v" style="color:var(--cy)">TB -${Number(sum.telebirr).toLocaleString()}</div>
+      <div class="sub">CBE: -${etb(sum.cbe)}</div>
+    </div>
+    <div class="exp-stat">
+      <div class="k">Filtered Audit Sum</div>
+      <div class="v" style="color:${fExp > 0 ? '#f87171' : 'var(--tx)'}">${fExp > 0 ? '-' : ''}${etb(fExp)}</div>
+      <div class="sub">${fExpCnt} exp · ${filteredRows.length} total shown</div>
+    </div>
+  </div>`;
+}
+
+function renderLedgerRow(l, idx) {
+  const rowKey = String(l.id ?? `${l.bank_ref || 'row'}_${idx}`);
+  const isOpen = expandedLedgerIds.has(rowKey);
+  const isExp = l.entry_type === 'OWNER_EXPENSE';
+  const tagCls = l.category === 'SERVER' ? 'server'
+    : l.category === 'TEST_TOPUP' ? 'test'
+    : l.category === 'OPERATIONS' ? 'ops'
+    : l.category === 'OTHER' ? 'other'
+    : (l.category === 'FLOAT_OUT' || l.category === 'FLOAT_RETURN') ? 'float' : 'adj';
+  const subParts = [
+    l.method || 'Telebirr',
+    l.agent_name || 'Owner',
+    l.bank_ref ? `Ref: ${l.bank_ref}` : '',
+    l.depTxnId || ''
+  ].filter(Boolean).join(' · ');
+  const exactTime = l.created_at ? new Date(l.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+
+  return `<div class="tx-row ${isOpen ? 'open' : ''}">
+    <button type="button" class="tx-head" data-toggle-ledger="${esc(rowKey)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+      <div class="tx-l1">
+        <span class="tx-title-wrap">
+          <span class="exp-tag ${tagCls}">${esc(l.categoryLabel)}</span>
+          <span class="tx-name">${esc(l.reasonText)}</span>
+        </span>
+        <span class="tx-amt ${isExp ? 'exp-amt-neg' : 'exp-amt-pos'}">${isExp ? '-' : '+'}${etb(l.amount)}</span>
+      </div>
+      <div class="tx-l2">
+        <span class="tx-sub">${esc(subParts)}</span>
+        <span class="tx-stat-wrap">
+          <span class="k">${esc(exactTime)}</span>
+          <span class="tx-chev" aria-hidden="true">${isOpen ? '▴' : '▾'}</span>
+        </span>
+      </div>
+    </button>
+    ${isOpen ? `<div class="tx-exp">
+      <div class="tx-kv">
+        <div class="tx-kv-item"><span class="tx-kv-k">Entry &amp; Time</span><span class="tx-kv-v">${l.id ? `#${esc(l.id)} · ` : ''}${esc(exactTime)} (${ago(l.created_at)})</span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Category</span><span class="tx-kv-v">${esc(l.categoryLabel)} (${esc(l.entry_type)})</span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Bank &amp; Bucket</span><span class="tx-kv-v">${esc(l.method || '—')} · ${esc(l.agent_name || 'Owner')}</span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Bank Ref</span><span class="tx-kv-v">${l.bank_ref ? `<code>${esc(l.bank_ref)}</code>` : '—'}</span></div>
+        ${l.depTxnId ? `<div class="tx-kv-item"><span class="tx-kv-k">Deposit ID</span><span class="tx-kv-v"><code>${esc(l.depTxnId)}</code></span></div>` : ''}
+        <div class="tx-kv-item"><span class="tx-kv-k">Owner Wallet Bal</span><span class="tx-kv-v">${etb(l.owner_balance_before)} → <b>${etb(l.owner_balance_after)}</b></span></div>
+        <div class="tx-kv-item"><span class="tx-kv-k">Raw Audit Note</span><span class="tx-kv-v">${esc(l.notes || '—')}</span></div>
+      </div>
+      <div class="tx-acts">
+        ${l.bank_ref ? btn('Copy Ref', 'copy', { v: l.bank_ref }, 'm') : ''}
+        ${l.depTxnId ? btn('Copy DEP ID', 'copy', { v: l.depTxnId }, 'm') : ''}
+      </div>
+    </div>` : ''}
+  </div>`;
+}
+
+function renderExpenseListHtml(filteredRows) {
+  if (!filteredRows.length) return `<div style="padding:14px">${empty('No expenses or ledger entries match your filter.')}</div>`;
+  return `<div class="tx-list" style="max-height:480px;overflow-y:auto">${filteredRows.map((l, idx) => renderLedgerRow(l, idx)).join('')}</div>`;
+}
+
+function refreshExpenseLedger() {
+  if (!FR) return;
+  const allRows = (FR.ledger || []).map(clientParseLedgerEntry);
+  const filteredRows = getFilteredLedgerRows();
+  const sumEl = $('#expAuditSummary');
+  const listEl = $('#expAuditList');
+  if (sumEl) sumEl.innerHTML = renderExpenseSummaryHtml(allRows, filteredRows);
+  if (listEl) listEl.innerHTML = renderExpenseListHtml(filteredRows);
+  document.querySelectorAll('[data-exp-chip]').forEach(el => {
+    el.classList.toggle('on', el.dataset.expChip === expTypeFilter);
+  });
+}
+
 // ---------- Master Admin & Agent Views ----------
 const V = {
   AgentQueue() {
@@ -1684,25 +1891,57 @@ const V = {
       <div class="c">
         <div class="toolbar">
           <div>
-            <h2 style="margin:0">💸 Owner Wallet, Sent-SMS &amp; Outgoing Expenses</h2>
-            <p class="k" style="margin:3px 0 0">Log Agent float via SMS or record Owner-only outgoing expenses (Server / Test Top-up) deducted from Net Held.</p>
+            <h2 style="margin:0">💸 Owner Wallet &amp; Expense Audit</h2>
+            <p class="k" style="margin:3px 0 0">Compact audit ledger for outgoing expenses (Server / Test Top-up / Ops) &amp; Agent float transfers.</p>
           </div>
           <div class="row">
             ${btn('Set Balance', 'ownerBalModal', {}, 'm')}
             ${btn('+ Send Float SMS', 'ownerSendSmsModal', {}, 'g2')}
             ${btn('+ Outgoing Expense', 'ownerExpenseModal', {}, 'am')}
+            ${btn('Export CSV', 'exportExpenses', {}, 'm')}
             ${fr.ownerExpensePinEnvManaged ? badge('Owner PW: Env', 'in') : btn(fr.ownerExpensePinConfigured ? 'Change Owner PW' : 'Set Owner PW', 'setOwnerExpensePinModal', {}, 'm')}
           </div>
         </div>
-        ${(fr.ledger || []).length ? tbl(['Type', 'Bank', 'Agent', 'Amount', 'Owner Bal', 'Bank Ref', 'Age'], fr.ledger.slice(0, 25).map(l => [
-          badge(l.entry_type === 'OWNER_TO_AGENT' ? 'Sent -> Agent' : l.entry_type === 'AGENT_TO_OWNER' ? 'Returned' : l.entry_type === 'OWNER_EXPENSE' ? 'Expense (-)' : 'Manual Adj', l.entry_type === 'OWNER_EXPENSE' ? 'r' : l.entry_type === 'OWNER_TO_AGENT' ? 'wa' : 'ok') + (l.notes ? `<br><span class="k">${esc(l.notes)}</span>` : ''),
-          esc(l.method),
-          esc(l.agent_name),
-          `<b style="color:${l.entry_type === 'OWNER_EXPENSE' ? 'var(--rd)' : 'var(--tx)'}">${l.entry_type === 'OWNER_EXPENSE' ? '-' : ''}${etb(l.amount)}</b>`,
-          `<span class="k">${etb(l.owner_balance_before)} →</span> <b>${etb(l.owner_balance_after)}</b>`,
-          l.bank_ref ? `<code>${esc(l.bank_ref)}</code>` : '—',
-          ago(l.created_at)
-        ])) : empty('No Owner <-> Agent transfers or expenses logged yet.')}
+        ${(() => {
+          const allRows = (fr.ledger || []).map(clientParseLedgerEntry);
+          const filteredRows = getFilteredLedgerRows();
+          return `<div id="expAuditSummary">${renderExpenseSummaryHtml(allRows, filteredRows)}</div>
+          <div class="exp-controls">
+            <div class="exp-top-ctrl">
+              <div class="cw-chips" role="tablist" aria-label="Ledger entry filter">
+                <button type="button" class="cw-chip ${expTypeFilter === 'ALL' ? 'on' : ''}" data-exp-chip="ALL" onclick="expTypeFilter='ALL';refreshExpenseLedger()">All (${allRows.length})</button>
+                <button type="button" class="cw-chip ${expTypeFilter === 'EXPENSES' ? 'on' : ''}" data-exp-chip="EXPENSES" onclick="expTypeFilter='EXPENSES';refreshExpenseLedger()">Expenses (-)</button>
+                <button type="button" class="cw-chip ${expTypeFilter === 'FLOAT' ? 'on' : ''}" data-exp-chip="FLOAT" onclick="expTypeFilter='FLOAT';refreshExpenseLedger()">Float ↔</button>
+              </div>
+              <input style="flex:1;min-width:170px;margin:0;padding:7px 10px;font-size:13px" placeholder="Search reason, ref, DEP-ID…" value="${esc(expFilterQ)}" oninput="expFilterQ=this.value;refreshExpenseLedger()">
+            </div>
+            <div class="cw-selects">
+              <select aria-label="Filter expense category" onchange="expCatFilter=this.value;refreshExpenseLedger()">
+                <option value="ALL" ${expCatFilter === 'ALL' ? 'selected' : ''}>Category: All</option>
+                <option value="TEST_TOPUP" ${expCatFilter === 'TEST_TOPUP' ? 'selected' : ''}>Test Top-up</option>
+                <option value="SERVER" ${expCatFilter === 'SERVER' ? 'selected' : ''}>Server</option>
+                <option value="OPERATIONS" ${expCatFilter === 'OPERATIONS' ? 'selected' : ''}>Operations</option>
+                <option value="OTHER" ${expCatFilter === 'OTHER' ? 'selected' : ''}>Other</option>
+                <option value="FLOAT_OUT" ${expCatFilter === 'FLOAT_OUT' ? 'selected' : ''}>Float Sent</option>
+                <option value="FLOAT_RETURN" ${expCatFilter === 'FLOAT_RETURN' ? 'selected' : ''}>Returned</option>
+              </select>
+              <select aria-label="Filter expense bank" onchange="expMethodFilter=this.value;refreshExpenseLedger()">
+                <option value="ALL" ${expMethodFilter === 'ALL' ? 'selected' : ''}>Bank: All</option>
+                <option value="Telebirr" ${expMethodFilter === 'Telebirr' ? 'selected' : ''}>Telebirr</option>
+                <option value="CBE" ${expMethodFilter === 'CBE' ? 'selected' : ''}>CBE</option>
+                <option value="Cash" ${expMethodFilter === 'Cash' ? 'selected' : ''}>Cash</option>
+              </select>
+              <select aria-label="Filter expense period" onchange="expPeriodFilter=this.value;refreshExpenseLedger()">
+                <option value="ALL" ${expPeriodFilter === 'ALL' ? 'selected' : ''}>Time: All</option>
+                <option value="today" ${expPeriodFilter === 'today' ? 'selected' : ''}>Today</option>
+                <option value="24h" ${expPeriodFilter === '24h' ? 'selected' : ''}>Last 24h</option>
+                <option value="7d" ${expPeriodFilter === '7d' ? 'selected' : ''}>Last 7 Days</option>
+                <option value="30d" ${expPeriodFilter === '30d' ? 'selected' : ''}>Last 30 Days</option>
+              </select>
+            </div>
+          </div>
+          <div id="expAuditList">${renderExpenseListHtml(filteredRows)}</div>`;
+        })()}
       </div>
 
       <div class="c">

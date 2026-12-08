@@ -37,7 +37,7 @@ const { registerBroadcastRoutes } = require('./lib/broadcast');
 const { extractPaymentRef } = require('./lib/payment-ref');
 const { FIRST_DEPOSIT_REQUIRED_MSG, ADMIN_NO_FIRST_DEP_MSG, attachFirstDepositInfo, checkUserFirstDeposit } = require('./lib/withdrawal-guard');
 const { createKenoRtpLimiter, normalizeKenoRtp } = require('./lib/keno-rtp-limiter');
-const { hashOwnerPassword, verifyOwnerExpenseAuth, validateExpenseInput } = require('./lib/owner-expenses');
+const { hashOwnerPassword, verifyOwnerExpenseAuth, validateExpenseInput, parseLedgerEntry, summarizeLedgerEntries } = require('./lib/owner-expenses');
 const { createMissingRefGuard } = require('./lib/deposit-guard');
 const { evaluateVipStatus, claimUnlockedVipRewards } = require('./lib/vip-engine');
 const { CHAT_RETENTION_MS, DEFAULT_AUTO_RAIN_AMOUNT, DEFAULT_AUTO_RAIN_WINNERS, DEFAULT_RAIN_DURATION_MIN, validateRainInput, hourlyRainSlotKey, formatRainDrop } = require('./lib/chat-rain');
@@ -2845,7 +2845,7 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
     pool.query(`SELECT id,method,account_name,account_number,owner_label,sms_agent_id,is_active,is_primary,notes,created_at FROM payment_accounts ORDER BY method ASC, is_primary DESC, id ASC`),
     pool.query(`SELECT id,name,token,match_text,active,created_at FROM sms_agents ORDER BY id ASC`).catch(() => ({ rows: [] })),
     pool.query(`SELECT value FROM system_settings WHERE key='owner_wallet_balance'`).catch(() => ({ rows: [] })),
-    pool.query(`SELECT * FROM owner_agent_ledger ORDER BY id DESC LIMIT 60`).catch(() => ({ rows: [] })),
+    pool.query(`SELECT * FROM owner_agent_ledger ORDER BY id DESC LIMIT 200`).catch(() => ({ rows: [] })),
     pool.query(`SELECT COALESCE(NULLIF(TRIM(agent_assigned),''),'Owner') AS agent_assigned,COUNT(*)::int AS cnt,COALESCE(SUM(amount),0) AS total FROM transactions WHERE type='DEPOSIT' AND status='APPROVED' GROUP BY 1`),
     pool.query(`SELECT COALESCE(NULLIF(TRIM(agent_assigned),''),'') AS agent_assigned,COALESCE(NULLIF(TRIM(processed_by),''),'') AS processed_by,COUNT(*)::int AS cnt,COALESCE(SUM(amount),0) AS total,COUNT(*) FILTER (WHERE payout_verified=TRUE)::int AS verified_cnt,COALESCE(SUM(amount) FILTER (WHERE payout_verified=TRUE),0) AS verified_total FROM transactions WHERE type='WITHDRAWAL' AND status='APPROVED' GROUP BY 1,2`),
     pool.query(`SELECT entry_type,COALESCE(NULLIF(TRIM(agent_name),''),'Owner') AS agent_name,COALESCE(SUM(amount),0) AS total FROM owner_agent_ledger GROUP BY 1,2`).catch(() => ({ rows: [] })),
@@ -2884,6 +2884,9 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
 
   const unvWds = await attachPlayerNames(unvWdRes.rows);
 
+  const enrichedLedger = ledgerRes.rows.map(r => ({ ...r, ...parseLedgerEntry(r) }));
+  const ledgerSummary = summarizeLedgerEntries(enrichedLedger);
+
   res.json({
     success: true,
     ownerWalletBalance,
@@ -2896,7 +2899,8 @@ app.get('/api/admin/finance-report', admin, h(async (req, res) => {
     secretToken: tok.secretToken,
     agentSummary,
     systemSummary,
-    ledger: ledgerRes.rows,
+    ledger: enrichedLedger,
+    ledgerSummary,
     smsFeed,
     unverifiedWithdrawals: unvWds
   });

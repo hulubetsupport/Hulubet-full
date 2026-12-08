@@ -1021,6 +1021,18 @@ function createMockPool() {
         db.owner_agent_ledger.unshift(row);
         return { rows: [{ ...row }], rowCount: 1 };
       }
+      if (low.includes("'owner_expense'")) {
+        const [method, agent_name, amount, bank_ref, owner_balance_before, owner_balance_after, raw_sms, notes] = params;
+        if (bank_ref && db.owner_agent_ledger.some(x => x.bank_ref === bank_ref)) throw dupErr();
+        const row = {
+          id: db.seq++, entry_type: 'OWNER_EXPENSE', method, agent_name,
+          account_id: null, amount: Number(amount), bank_ref: bank_ref || null,
+          owner_balance_before: Number(owner_balance_before), owner_balance_after: Number(owner_balance_after),
+          raw_sms: raw_sms || '', notes: notes || '', actor: 'Owner', created_at: new Date()
+        };
+        db.owner_agent_ledger.unshift(row);
+        return { rows: [{ ...row }], rowCount: 1 };
+      }
       const [entry_type, method, agent_name, account_id, amount, bank_ref, owner_balance_before, owner_balance_after, raw_sms, notes, actor] = params;
       if (bank_ref && db.owner_agent_ledger.some(x => x.bank_ref === bank_ref)) throw dupErr();
       const row = {
@@ -1046,7 +1058,7 @@ function createMockPool() {
       return { rows, rowCount: rows.length };
     }
     if (low.startsWith('select * from owner_agent_ledger')) {
-      return { rows: db.owner_agent_ledger.slice(0, 60), rowCount: Math.min(60, db.owner_agent_ledger.length) };
+      return { rows: db.owner_agent_ledger.slice(0, 200), rowCount: Math.min(200, db.owner_agent_ledger.length) };
     }
 
     // ---- transactions ----
