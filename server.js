@@ -20,7 +20,7 @@ const { Server } = require('socket.io');
 const cors = require('cors');
 const { Pool } = require('pg');
 const crypto = require('crypto');
-const { createResilientPgPool } = require('./lib/db-config');
+const { createResilientPgPool, isDbQuotaExceededError, shouldFallbackToMockDb } = require('./lib/db-config');
 const { migrateDatabase, extractMaskedDbInfo } = require('./lib/db-migrate');
 require('dotenv').config();
 const { createMockPool } = require('./mock-db');
@@ -189,6 +189,7 @@ const vaultPending = { bal: 0, wagered: 0, payouts: 0, profit: 0, bonus: 0 };
 const vaultAdd = d => { for (const k in d) vaultPending[k] += d[k] || 0; };
 let vaultBalanceCache = 0;   // used only for the "is the bankroll healthy" check (SAFETY_BUFFER)
 async function flushVault() {
+  if (!schemaReady) return;
   const p = { ...vaultPending };
   if (!Object.values(p).some(v => v)) return;
   for (const k in vaultPending) vaultPending[k] = 0;
@@ -201,7 +202,10 @@ async function flushVault() {
   } catch (e) { for (const k in p) vaultPending[k] += p[k]; console.error('vault flush failed, will retry:', e.message); }
 }
 setInterval(flushVault, 3000).unref();
-async function refreshVaultCache() { try { const r = await pool.query('SELECT vault_balance FROM casino_vault WHERE id=1'); vaultBalanceCache = num(r.rows[0]?.vault_balance); } catch (e) {} }
+async function refreshVaultCache() {
+  if (!schemaReady) return;
+  try { const r = await pool.query('SELECT vault_balance FROM casino_vault WHERE id=1'); vaultBalanceCache = num(r.rows[0]?.vault_balance); } catch (e) {}
+}
 setInterval(refreshVaultCache, 60e3).unref();
 const bankrollSafe = () => vaultBalanceCache + vaultPending.bal >= CONFIG.SAFETY_BUFFER;
 
@@ -430,7 +434,7 @@ async function ensureSchema() {
       );
     }
   } catch (e) { console.warn('seed payment_accounts:', e.message); }
-  if (HAS_DB) {
+  if (HAS_DB && !pool.isMockFallback) {
     try {
       const keepByTable = {
         sports_bets: new Set(['id', 'bet_id', 'ticket_id', 'user_id', 'username', 'match_id', 'match_title', 'market', 'odds', 'stake', 'potential_win', 'cashout_value', 'payout', 'status', 'created_at', 'settled_at']),
@@ -1572,13 +1576,24 @@ setInterval(async () => {
 }, 120e3).unref();
 
 // Periodic 12-hour audit & purge every 30 minutes (guarantees no raw game/audit rows stay past 12h)
+let auditQuotaWarned = false;
 setInterval(() => {
   if (!schemaReady) return;
   runTwelveHourAuditAndPrune(pool).then(res => {
+    auditQuotaWarned = false;
     if (res.purgedBets || res.purgedAuditLogs) {
       console.log(`12h Audit Rollup: ${res.reportsCreated} game summaries, purged ${res.purgedBets} bets & ${res.purgedAuditLogs} audit logs`);
     }
-  }).catch(e => console.error('12h audit error:', e.message));
+  }).catch(e => {
+    if (isDbQuotaExceededError(e)) {
+      if (!auditQuotaWarned) {
+        auditQuotaWarned = true;
+        console.warn('12h audit paused (DB quota exceeded):', e.message);
+      }
+      return;
+    }
+    console.error('12h audit error:', e.message);
+  });
 }, 30 * 60e3).unref();
 
 // ---------------------------------------------------------------- 3. cashier
@@ -2316,7 +2331,8 @@ const dashboard = h(async (req, res) => {
         chatEnabled: Boolean(CONFIG.CHAT_ENABLED)
       },
       system: {
-        databaseConnected: HAS_DB,
+        databaseConnected: Boolean(HAS_DB && !pool.isMockFallback),
+        previewMockFallback: Boolean(pool.isMockFallback),
         botConfigured: HAS_BOT_TOKEN,
         customAdminPin: Boolean(RAW_ADMIN_PIN.length >= 4),
         agentPinConfigured: isAgentConfigured(),
@@ -3502,19 +3518,52 @@ async function shutdown() {
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
 process.on('unhandledRejection', e => console.error('unhandledRejection:', e));
 const PORT = ENV.PORT || 3000;
-(typeof pool.ensureReady === 'function' ? pool.ensureReady() : Promise.resolve())
-  .then(ensureSchema)
-  .then(closeLegacyRounds)
-  .then(loadSettings)
-  .then(refreshVaultCache)
-  .then(hydrateChatBuffer)
-  .then(() => sportsbook.restoreFixtures().then(() => sportsbook.startTick()).catch(() => sportsbook.startTick()))
-  .then(() => gameShared.crashEngine.seedHistories().catch(() => {}))
-  .then(() => runTwelveHourAuditAndPrune(pool).catch(e => console.warn('startup 12h audit:', e.message)))
-  .finally(() => {
-    schemaReady = true;
-    smsVerifier.startCbeBackgroundResolver();
-    setInterval(() => processAutoPaidWithdrawals().catch(() => {}), AUTO_WITHDRAWAL_POLL_MS).unref();
-    if (RAIN.auto) setTimeout(() => rainAutoTick().catch(() => {}), 5000).unref();
-    server.listen(PORT, '0.0.0.0', () => console.log(`Hulu Bet server on 0.0.0.0:${PORT}`));
-  });
+let backgroundLoopsStarted = false;
+let dbRetryTimer = null;
+
+function startBackgroundWorkers() {
+  if (backgroundLoopsStarted) return;
+  backgroundLoopsStarted = true;
+  smsVerifier.startCbeBackgroundResolver();
+  setInterval(() => processAutoPaidWithdrawals().catch(() => {}), AUTO_WITHDRAWAL_POLL_MS).unref();
+  if (RAIN.auto) setTimeout(() => rainAutoTick().catch(() => {}), 5000).unref();
+}
+
+async function bootstrapDatabase() {
+  try {
+    if (typeof pool.ensureReady === 'function') {
+      await pool.ensureReady();
+    }
+    await ensureSchema();
+  } catch (err) {
+    if (shouldFallbackToMockDb(err, ENV.DATABASE_URL, ENV) && typeof pool.replacePool === 'function') {
+      console.warn(`[AI Studio] Primary database unavailable (${err.message}). Switching preview server to in-memory database.`);
+      await pool.replacePool(createMockPool(), { mock: true });
+      await ensureSchema();
+    } else {
+      schemaReady = false;
+      console.error('Database startup failed (retrying in 15s):', err.message);
+      if (!dbRetryTimer) {
+        dbRetryTimer = setTimeout(() => {
+          dbRetryTimer = null;
+          bootstrapDatabase().catch(() => {});
+        }, 15000).unref();
+      }
+      return false;
+    }
+  }
+
+  await closeLegacyRounds().catch(e => console.warn('closeLegacyRounds:', e.message));
+  await loadSettings().catch(e => console.warn('loadSettings:', e.message));
+  await hydrateChatBuffer().catch(e => console.warn('hydrateChatBuffer:', e.message));
+  await sportsbook.restoreFixtures().then(() => sportsbook.startTick()).catch(() => sportsbook.startTick());
+  await gameShared.crashEngine.seedHistories().catch(() => {});
+  schemaReady = true;
+  await refreshVaultCache().catch(() => {});
+  await runTwelveHourAuditAndPrune(pool).catch(e => console.warn('startup 12h audit:', e.message));
+  startBackgroundWorkers();
+  return true;
+}
+
+server.listen(PORT, '0.0.0.0', () => console.log(`Hulu Bet server on 0.0.0.0:${PORT}`));
+bootstrapDatabase().catch(e => console.error('bootstrapDatabase unexpected error:', e.message));

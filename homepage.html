@@ -320,10 +320,13 @@ body, html {
   overflow: hidden;
   border: 1px solid rgba(0, 240, 118, 0.28);
   cursor: pointer;
-  aspect-ratio: 2.71 / 1;
-  min-height: 100px;
-  max-height: 146px;
   width: 100%;
+  max-width: 1000px;
+  aspect-ratio: 1000 / 300;
+  height: auto;
+  min-height: 0;
+  max-height: 300px;
+  margin: 0 auto;
   background: #041c10;
   touch-action: pan-y;
 }
@@ -343,34 +346,49 @@ body, html {
 .hero-slide img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: fill;
   display: block;
 }
 .hero-dots {
   position: absolute;
-  bottom: 6px;
-  right: 8px;
+  bottom: 4px;
+  right: 6px;
   display: flex;
-  gap: 5px;
+  gap: 4px;
   z-index: 3;
-  padding: 3px 7px;
+  padding: 2px 5px;
   border-radius: 999px;
-  background: rgba(3, 5, 8, 0.55);
+  background: rgba(3, 5, 8, 0.58);
   backdrop-filter: blur(6px);
 }
 .hero-dot {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
   border-radius: 999px;
   border: none;
   padding: 0;
-  background: rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.45);
   cursor: pointer;
   transition: width 0.24s var(--ease-2027), background 0.24s;
 }
 .hero-dot.active {
-  width: 18px;
+  width: 12px;
   background: var(--emerald-primary);
+}
+@media (min-width: 768px) {
+  .hero-dots {
+    bottom: 8px;
+    right: 12px;
+    gap: 5px;
+    padding: 3px 7px;
+  }
+  .hero-dot {
+    width: 6px;
+    height: 6px;
+  }
+  .hero-dot.active {
+    width: 18px;
+  }
 }
 
 .cashback-banner-widget {
@@ -2001,9 +2019,11 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     justify-items: center;
   }
   .hero-banner-card {
-    max-width: 460px;
-    height: 168px;
-    max-height: 168px;
+    width: 100%;
+    max-width: 1000px;
+    aspect-ratio: 1000 / 300;
+    height: auto;
+    max-height: 300px;
   }
   .coming-soon-carousel .soon-app-card {
     flex: 0 0 144px;
@@ -2071,11 +2091,11 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     <div class="lobby-hero-grid">
       <div class="hero-banner-card" id="heroBannerSlider" aria-label="Featured Promotions">
         <div class="hero-slider-track" id="heroSliderTrack">
-          <div class="hero-slide" onclick="openPromoModal()">
-            <img src="/assets/aistudio/file_00000000d9688211b437f8d3a6702659_2__f16fa1fa.png" alt="HuluBet 10% Cashback Promotion">
+          <div class="hero-slide" onclick="openDepositScreen()">
+            <img src="/assets/aistudio/20261208_182235_2f76d15e.jpg" width="1000" height="300" alt="HuluBet Your Winning Starting Point - Online Casino and Sportsbook">
           </div>
-          <div class="hero-slide" onclick="openLuckyWheelModal('vip')">
-            <img src="/assets/aistudio/file_00000000d9688211b437f8d3a6702659_1__24060937.png" alt="HuluBet VIP Rewards">
+          <div class="hero-slide" onclick="openPromoModal()">
+            <img src="/assets/aistudio/20261208_182211_8e9e3555.jpg" width="1000" height="300" alt="HuluBet 10% Daily Cashback - Automatic Every 24h">
           </div>
         </div>
         <div class="hero-dots" id="heroDots">
