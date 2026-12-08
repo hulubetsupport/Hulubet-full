@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Weyala Road Dash — HuluBet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="/game-bridge.js"></script>
+  <style>
+    :root {
+      --bg-deep: #07111a;
+      --bg-panel: #0e1726;
+      --bg-card: #152236;
+      --border-soft: rgba(255, 255, 255, 0.10);
+      --emerald: #00f076;
+      --emerald-deep: #00b858;
+      --gold: #f5b400;
+      --gold-deep: #c48800;
+      --danger: #ef4444;
+      --asphalt: #242c3c;
+      --sidewalk: #3c485c;
+      --grass: #164e36;
+      --text-white: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: var(--bg-deep);
+      color: var(--text-white);
+      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #game-app {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-deep);
+      position: relative;
+      overflow: hidden;
+    }
+
+    header {
+      height: 48px;
+      flex-shrink: 0;
+      background: linear-gradient(180deg, #0c1728 0%, #091220 100%);
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      z-index: 30;
+    }
+
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-title {
+      font-weight: 900;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .brand-badge {
+      background: linear-gradient(135deg, var(--emerald), var(--emerald-deep));
+      color: #021409;
+      font-size: 0.65rem;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .balance-pill {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 240, 118, 0.25);
+      border-radius: 18px;
+      padding: 5px 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      font-size: 0.84rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .balance-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+
+    .sound-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      color: var(--text-muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .sound-btn.active {
+      color: var(--emerald);
+      border-color: rgba(0, 240, 118, 0.35);
+    }
+
+    /* World Viewport */
+    #world-viewport {
+      flex: 1;
+      min-height: 180px;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 0%, #1a2840 0%, #111927 100%);
+    }
+
+    #world-viewport.shake {
+      animation: screenShake 0.36s ease-out;
+    }
+
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-6px, 4px); }
+      40% { transform: translate(6px, -4px); }
+      60% { transform: translate(-4px, 2px); }
+      80% { transform: translate(4px, -2px); }
+    }
+
+    .hud-overlay {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 25;
+      pointer-events: none;
+    }
+
+    .hud-chip {
+      background: rgba(7, 17, 26, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      font-variant-numeric: tabular-nums;
+    }
+    .hud-chip strong {
+      color: var(--gold);
+      margin-left: 4px;
+    }
+
+    #world-track {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sidewalk-area {
+      width: 132px;
+      height: 100%;
+      background: linear-gradient(180deg, #334155 0%, #273244 100%);
+      position: relative;
+      border-right: 5px solid var(--gold);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 12px 10px 18px 46px;
+    }
+
+    .grass-strip {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 36px;
+      background: linear-gradient(180deg, #134e35 0%, #0d3a27 100%);
+      border-right: 3px solid #10b981;
+    }
+
+    .sidewalk-sign {
+      background: rgba(7, 17, 26, 0.85);
+      border: 1px solid rgba(245, 180, 0, 0.45);
+      border-radius: 8px;
+      padding: 5px 6px;
+      text-align: center;
+      font-size: 0.65rem;
+      font-weight: 800;
+      color: var(--gold);
+      letter-spacing: 0.04em;
+    }
+
+    .finish-sidewalk {
+      width: 140px;
+      height: 100%;
+      background: linear-gradient(180deg, #1b3831 0%, #122922 100%);
+      position: relative;
+      border-left: 6px solid var(--emerald);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .goal-badge {
+      background: linear-gradient(135deg, var(--emerald), var(--emerald-deep));
+      color: #021409;
+      font-weight: 900;
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
+      padding: 7px 14px;
+      border-radius: 10px;
+      box-shadow: 0 6px 18px rgba(0, 240, 118, 0.35);
+      text-align: center;
+    }
+
+    .lane {
+      width: 122px;
+      height: 100%;
+      background: var(--asphalt);
+      border-right: 3px dashed rgba(245, 180, 0, 0.35);
+      position: relative;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .lane:nth-child(even) {
+      background: #1f2736;
+    }
+
+    .lane.cleared {
+      background: linear-gradient(180deg, rgba(0, 240, 118, 0.10) 0%, #1f293a 100%);
+    }
+
+    .lane-pad {
+      position: absolute;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 82px;
+      height: 44px;
+      border-radius: 12px;
+      background: #111b2a;
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 6;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+      transition: all 0.25s ease;
+    }
+
+    .lane-pad.passed {
+      background: linear-gradient(135deg, rgba(0, 240, 118, 0.25), rgba(0, 184, 88, 0.22));
+      border-color: var(--emerald);
+      box-shadow: 0 0 14px rgba(0, 240, 118, 0.3);
+    }
+
+    .lane-pad-mult {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      font-size: 0.85rem;
+      color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
+    }
+    .lane-pad.passed .lane-pad-mult {
+      color: var(--emerald);
+    }
+
+    .lane-pad-sub {
+      font-size: 0.58rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .lane-barricade {
+      position: absolute;
+      bottom: 146px;
+      left: 50%;
+      transform: translate(-50%, -22px) scale(0.75);
+      opacity: 0;
+      z-index: 12;
+      pointer-events: none;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease;
+    }
+
+    .lane-barricade.deployed {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+
+    .lane-vehicle {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 78px;
+      height: 128px;
+      z-index: 10;
+      pointer-events: none;
+      filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55));
+    }
+
+    .lane-vehicle.crash-dive {
+      transition: top 0.22s cubic-bezier(0.55, 0.06, 0.68, 0.19);
+      top: calc(100% - 140px) !important;
+      z-index: 18;
+    }
+
+    /* Weyala Conductor Runner */
+    #runner {
+      position: absolute;
+      bottom: 76px;
+      left: 72px;
+      transform: translateX(-50%);
+      width: 64px;
+      height: 76px;
+      z-index: 16;
+      transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.28s ease, transform 0.25s ease;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    #runner.jumping {
+      animation: runnerHop 0.36s ease-out;
+    }
+
+    @keyframes runnerHop {
+      0%, 100% { transform: translateX(-50%) translateY(0) scale(1); }
+      45% { transform: translateX(-50%) translateY(-28px) scale(1.08); }
+    }
+
+    #mult-bubble {
+      position: absolute;
+      top: -26px;
+      background: linear-gradient(135deg, var(--gold), #e09a00);
+      color: #09121e;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 9px;
+      display: none;
+      box-shadow: 0 3px 10px rgba(245, 180, 0, 0.45);
+      white-space: nowrap;
+    }
+
+    #win-pill {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.85);
+      background: rgba(7, 17, 26, 0.94);
+      border: 2px solid var(--emerald);
+      border-radius: 16px;
+      padding: 14px 26px;
+      text-align: center;
+      z-index: 35;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow: 0 12px 32px rgba(0, 240, 118, 0.28);
+      transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    #win-pill.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .win-tag {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--emerald);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .win-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: #fff;
+      margin-top: 2px;
+    }
+
+    /* Bottom Control Dock */
+    #control-panel {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border-soft);
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+      z-index: 30;
+    }
+
+    .stepper-row {
+      display: grid;
+      grid-template-columns: 54px 44px 1fr 44px 54px;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .step-btn {
+      height: 38px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      color: var(--text-white);
+      font-weight: 800;
+      font-size: 0.74rem;
+      cursor: pointer;
+    }
+    .step-btn:active {
+      transform: scale(0.95);
+    }
+
+    .bet-input-box {
+      height: 38px;
+      width: 100%;
+      background: #0a1220;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      color: #fff;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      font-size: 0.96rem;
+      text-align: center;
+      outline: none;
+    }
+    .bet-input-box:focus {
+      border-color: var(--emerald);
+    }
+
+    .chips-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .chip-btn {
+      height: 32px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-weight: 700;
+      font-size: 0.74rem;
+      cursor: pointer;
+    }
+    .chip-btn:hover {
+      border-color: rgba(0, 240, 118, 0.38);
+    }
+
+    .diff-pills {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .diff-pill {
+      height: 34px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      color: var(--text-muted);
+      font-weight: 800;
+      font-size: 0.74rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .diff-pill.active {
+      background: rgba(0, 240, 118, 0.16);
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+    .diff-pill:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .actions-row {
+      width: 100%;
+    }
+
+    .big-btn {
+      height: 48px;
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 900;
+      font-size: 1rem;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .big-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .big-btn:disabled, .btn-disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    .btn-play {
+      background: linear-gradient(135deg, var(--emerald), var(--emerald-deep));
+      color: #021409;
+      box-shadow: 0 6px 20px rgba(0, 240, 118, 0.25);
+    }
+
+    .ingame-btns {
+      display: none;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 8px;
+    }
+
+    .btn-cashout {
+      background: linear-gradient(135deg, var(--gold), var(--gold-deep));
+      color: #09121e;
+      flex-direction: column;
+      line-height: 1.05;
+      font-size: 0.82rem;
+    }
+    .btn-cashout span {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.88rem;
+      font-weight: 900;
+    }
+
+    .btn-go {
+      background: linear-gradient(135deg, var(--emerald), var(--emerald-deep));
+      color: #021409;
+      font-size: 1.05rem;
+    }
+
+    #toast {
+      position: fixed;
+      top: 58px;
+      left: 50%;
+      transform: translate(-50%, -18px);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 60;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    @media (min-width: 760px) {
+      #game-app {
+        max-width: 780px;
+        margin: 0 auto;
+        border-left: 1px solid var(--border-soft);
+        border-right: 1px solid var(--border-soft);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body data-state="idle">
+<div id="game-app">
+  <header>
+    <div class="brand-left">
+      <div class="brand-title">
+        <span>WEYALA ROAD</span>
+        <span class="brand-badge">ADDIS</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="balance-pill" aria-label="Balance">
+        <span class="balance-dot"></span>
+        <span id="bal-text">0.00</span>
+        <span style="font-size:0.68rem;color:#94a3b8;">ETB</span>
+      </div>
+      <button type="button" id="sound-toggle" class="sound-btn active" aria-label="Toggle sound" onclick="toggleSound()">
+        <svg id="sound-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="world-viewport">
+    <div class="hud-overlay">
+      <div class="hud-chip">Lane <strong id="hud-lane">0 / 12</strong></div>
+      <div class="hud-chip">Next <strong id="hud-next">1.02x</strong></div>
+    </div>
+
+    <div id="win-pill">
+      <div class="win-tag">CASHED OUT!</div>
+      <div class="win-val" id="win-amount">0.00 ETB</div>
+    </div>
+
+    <div id="world-track">
+      <div class="sidewalk-area">
+        <div class="grass-strip"></div>
+        <div class="sidewalk-sign">MESKEL<br>SQUARE</div>
+      </div>
+
+      <div id="lanes-box" style="display:flex;"></div>
+
+      <div id="runner" aria-label="Weyala Runner">
+        <div id="mult-bubble">1.02x</div>
+        <!-- Weyala Conductor Character SVG -->
+        <svg width="58" height="68" viewBox="0 0 64 74">
+          <ellipse cx="32" cy="69" rx="18" ry="4" fill="rgba(0,0,0,0.45)"/>
+          <!-- Legs -->
+          <rect x="22" y="48" width="7" height="17" rx="3" fill="#1e293b"/>
+          <rect x="35" y="48" width="7" height="17" rx="3" fill="#1e293b"/>
+          <!-- Shirt (Ethiopian gold-emerald jersey) -->
+          <rect x="17" y="26" width="30" height="25" rx="9" fill="#00f076"/>
+          <path d="M27,26 L37,26 L35,44 L29,44 Z" fill="#f5b400"/>
+          <!-- Waving Arm + Cash Note -->
+          <rect x="44" y="22" width="11" height="7" rx="3.5" transform="rotate(-25 44 22)" fill="#7c4a2d"/>
+          <rect x="50" y="13" width="10" height="6" rx="1.5" transform="rotate(-15 50 13)" fill="#22c55e" stroke="#bbf7d0" stroke-width="1"/>
+          <!-- Left Arm -->
+          <rect x="10" y="29" width="8" height="14" rx="4" fill="#7c4a2d"/>
+          <!-- Head -->
+          <circle cx="32" cy="18" r="11" fill="#8d5524"/>
+          <circle cx="28" cy="17" r="1.7" fill="#111"/>
+          <circle cx="36" cy="17" r="1.7" fill="#111"/>
+          <path d="M27,22 Q32,26 37,22" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>
+          <!-- Hat -->
+          <ellipse cx="32" cy="8" rx="14" ry="3.5" fill="#f5b400"/>
+          <path d="M21,8 Q21,1 32,1 Q43,1 43,8 Z" fill="#b45309"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <div id="control-panel">
+    <div class="stepper-row">
+      <button type="button" class="step-btn" onclick="setBet('MIN')">MIN</button>
+      <button type="button" class="step-btn" onclick="setBet('HALF')">1/2</button>
+      <input type="number" inputmode="decimal" id="bet-input" class="bet-input-box" value="10" min="2" max="1000" step="1" aria-label="Bet Amount">
+      <button type="button" class="step-btn" onclick="setBet('DOUBLE')">2x</button>
+      <button type="button" class="step-btn" onclick="setBet('MAX')">MAX</button>
+    </div>
+
+    <div class="chips-row">
+      <button type="button" class="chip-btn" onclick="setQuickBet(5)">5 ETB</button>
+      <button type="button" class="chip-btn" onclick="setQuickBet(10)">10 ETB</button>
+      <button type="button" class="chip-btn" onclick="setQuickBet(25)">25 ETB</button>
+      <button type="button" class="chip-btn" onclick="setQuickBet(50)">50 ETB</button>
+      <button type="button" class="chip-btn" onclick="setQuickBet(100)">100 ETB</button>
+    </div>
+
+    <div class="diff-pills" id="diff-pills" role="group" aria-label="Difficulty">
+      <button type="button" class="diff-pill active" data-diff="Easy" onclick="selectDifficulty('Easy')">Easy</button>
+      <button type="button" class="diff-pill" data-diff="Medium" onclick="selectDifficulty('Medium')">Medium</button>
+      <button type="button" class="diff-pill" data-diff="Hard" onclick="selectDifficulty('Hard')">Hard</button>
+      <button type="button" class="diff-pill" data-diff="Hardcore" onclick="selectDifficulty('Hardcore')">Hardcore</button>
+    </div>
+
+    <div class="actions-row">
+      <button type="button" id="btn-play" class="big-btn btn-play" onclick="handlePlayClick()">Start Crossing</button>
+      <div id="ingame-btns" class="ingame-btns">
+        <button type="button" id="btn-cashout" class="big-btn btn-cashout" onclick="handleCashOut()">
+          <div>CASH OUT</div>
+          <span id="cashout-val">0.00 ETB</span>
+        </button>
+        <button type="button" id="btn-go" class="big-btn btn-go" onclick="handleGoStep()">NEXT LANE</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"><span id="toast-msg"></span></div>
+
+<script>
+const API = window.location.origin;
+let INIT_DATA = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || 'demo_session';
+let serverBalance = 0;
+let soundEnabled = true;
+let audioCtx = null;
+
+function playTone(freq, dur, type = 'sine', vol = 0.08) {
+  if (!soundEnabled) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (_) {}
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  const btn = document.getElementById('sound-toggle');
+  btn.classList.toggle('active', soundEnabled);
+}
+
+async function api(path, opts = {}) {
+  try {
+    const r = await fetch(API + path, {
+      ...opts,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-telegram-init-data': INIT_DATA
+      }
+    });
+    return await r.json();
+  } catch (_) {
+    return { success: false, message: 'Connection problem' };
+  }
+}
+
+const postParent = m => { try { if (window.parent !== window) parent.postMessage(m, '*'); } catch (_) {} };
+
+window.addEventListener('message', e => {
+  if (e.source !== window.parent) return;
+  const d = e.data || {};
+  if (d.type === 'INIT' && d.initData) {
+    INIT_DATA = d.initData;
+    if (Number.isFinite(Number(d.balance))) {
+      serverBalance = Number(d.balance);
+      showBalance(false);
+    }
+    refreshBalance();
+    resumeOpenRound();
+  }
+  if (d.type === 'UPDATE_BALANCE') {
+    if (Number.isFinite(Number(d.balance))) {
+      serverBalance = Number(d.balance);
+      showBalance(false);
+    } else {
+      refreshBalance();
+    }
+  }
+});
+postParent({ type: 'GAME_READY' });
+
+function showBalance(notify = true) {
+  document.getElementById('bal-text').textContent = Number(serverBalance).toFixed(2);
+  if (notify) postParent({ type: 'BALANCE_UPDATE', newBalance: serverBalance });
+}
+
+async function refreshBalance() {
+  const d = await api('/api/user/init');
+  if (d && d.success) {
+    serverBalance = Number(d.balance || 0);
+    showBalance(false);
+  }
+}
+
+const MULTIPLIERS = {
+  Easy: [1.02, 1.06, 1.12, 1.20, 1.30, 1.44, 1.62, 1.85, 2.15, 2.55, 3.10, 3.90],
+  Medium: [1.08, 1.22, 1.42, 1.70, 2.10, 2.70, 3.60, 5.00, 7.20, 10.80, 17.50, 30.00],
+  Hard: [1.20, 1.56, 2.15, 3.20, 5.00, 8.50, 16.00, 32.00, 72.00, 180.00],
+  Hardcore: [1.45, 2.25, 3.80, 7.00, 14.50, 34.00, 90.00, 280.00]
+};
+const SPEED_PX = { Easy: 135, Medium: 195, Hard: 270, Hardcore: 380 };
+
+let currentDifficulty = 'Easy';
+let activeRound = null;
+let currentStepIndex = 0;
+let isStepBusy = false;
+let laneVehicles = [];
+let lastTrafficAt = performance.now();
+
+function vehicleSvg(idx) {
+  const kind = idx % 4;
+  if (kind === 0) {
+    // Addis Blue-White Minibus Taxi ("Weyala")
+    return `<svg viewBox="0 0 80 130" width="76" height="124">
+      <rect x="10" y="6" width="60" height="116" rx="14" fill="#1d4ed8" stroke="#93c5fd" stroke-width="2"/>
+      <rect x="10" y="34" width="60" height="22" fill="#f8fafc"/>
+      <rect x="16" y="14" width="48" height="22" rx="6" fill="#0f172a"/>
+      <rect x="16" y="88" width="48" height="18" rx="5" fill="#0f172a"/>
+      <circle cx="22" cy="117" r="4.5" fill="#fde047"/>
+      <circle cx="58" cy="117" r="4.5" fill="#fde047"/>
+      <text x="40" y="49" text-anchor="middle" font-size="9" font-weight="900" fill="#1e3a8a">TAXI</text>
+    </svg>`;
+  }
+  if (kind === 1) {
+    // Yellow Bajaj Three-Wheeler
+    return `<svg viewBox="0 0 80 130" width="76" height="124">
+      <path d="M20,12 L60,12 L66,46 L66,112 Q66,122 40,122 Q14,122 14,112 L14,46 Z" fill="#f59e0b" stroke="#fef08a" stroke-width="2"/>
+      <rect x="20" y="20" width="40" height="22" rx="6" fill="#0f172a"/>
+      <rect x="18" y="54" width="44" height="36" rx="6" fill="#1d4ed8"/>
+      <circle cx="40" cy="114" r="6" fill="#fff"/>
+    </svg>`;
+  }
+  if (kind === 2) {
+    // Green-Yellow Classic Addis Lada Taxi
+    return `<svg viewBox="0 0 80 130" width="76" height="124">
+      <rect x="12" y="8" width="56" height="112" rx="12" fill="#15803d" stroke="#86efac" stroke-width="2"/>
+      <rect x="16" y="34" width="48" height="44" rx="7" fill="#facc15"/>
+      <rect x="18" y="40" width="44" height="26" rx="4" fill="#0f172a"/>
+      <circle cx="22" cy="114" r="4" fill="#fef08a"/>
+      <circle cx="58" cy="114" r="4" fill="#fef08a"/>
+    </svg>`;
+  }
+  // Red-Yellow Anbessa City Bus
+  return `<svg viewBox="0 0 80 130" width="76" height="124">
+    <rect x="8" y="4" width="64" height="122" rx="10" fill="#b91c1c" stroke="#fca5a5" stroke-width="2"/>
+    <rect x="8" y="46" width="64" height="18" fill="#facc15"/>
+    <rect x="14" y="12" width="52" height="26" rx="4" fill="#0f172a"/>
+    <circle cx="20" cy="120" r="4.5" fill="#fde047"/>
+    <circle cx="60" cy="120" r="4.5" fill="#fde047"/>
+  </svg>`;
+}
+
+function barricadeSvg() {
+  return `<svg width="92" height="42" viewBox="0 0 92 42">
+    <rect x="4" y="4" width="84" height="20" rx="4" fill="#f5b400"/>
+    <path d="M12,4 L22,24 M32,4 L42,24 M52,4 L62,24 M72,4 L82,24" stroke="#0f172a" stroke-width="6"/>
+    <rect x="16" y="24" width="8" height="16" fill="#94a3b8"/>
+    <rect x="68" y="24" width="8" height="16" fill="#94a3b8"/>
+  </svg>`;
+}
+
+function buildTrack() {
+  const lanesBox = document.getElementById('lanes-box');
+  lanesBox.innerHTML = '';
+  laneVehicles = [];
+  const mults = MULTIPLIERS[currentDifficulty] || MULTIPLIERS.Easy;
+
+  mults.forEach((m, idx) => {
+    const lane = document.createElement('div');
+    lane.className = 'lane';
+    lane.id = `lane-${idx}`;
+    lane.innerHTML = `
+      <div class="lane-vehicle" id="veh-${idx}">${vehicleSvg(idx)}</div>
+      <div class="lane-barricade" id="barricade-${idx}">${barricadeSvg()}</div>
+      <div class="lane-pad" id="pad-${idx}">
+        <div class="lane-pad-mult">${m.toFixed(2)}x</div>
+        <div class="lane-pad-sub">Lane ${idx + 1}</div>
+      </div>
+    `;
+    lanesBox.appendChild(lane);
+    const el = document.getElementById(`veh-${idx}`);
+    const initialY = -150 + ((idx * 167) % 480);
+    if (el) el.style.top = initialY + 'px';
+    laneVehicles.push({ idx, el, y: initialY, state: 'driving', speedMult: 0.92 + (idx % 3) * 0.14 });
+  });
+
+  const finish = document.createElement('div');
+  finish.className = 'finish-sidewalk';
+  finish.innerHTML = `<div class="goal-badge">BOLE<br>GOAL</div>`;
+  lanesBox.appendChild(finish);
+  updateHud();
+}
+
+function tickTraffic(now) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTrafficAt) / 1000));
+  lastTrafficAt = now;
+  const vpH = document.getElementById('world-viewport')?.clientHeight || 420;
+  const baseSpeed = SPEED_PX[currentDifficulty] || 135;
+  const stopY = Math.max(8, vpH - 295);
+
+  for (const v of laneVehicles) {
+    if (!v.el) continue;
+    if (v.state === 'stopped') {
+      if (v.y > stopY + 4) {
+        v.y += baseSpeed * v.speedMult * dt * 1.3;
+        if (v.y > vpH + 35) v.y = -150;
+      } else {
+        v.y = Math.min(stopY, v.y + baseSpeed * v.speedMult * dt);
+      }
+      v.el.style.top = v.y + 'px';
+    } else if (v.state === 'driving') {
+      v.y += baseSpeed * v.speedMult * dt;
+      if (v.y > vpH + 35) v.y = -150;
+      v.el.style.top = v.y + 'px';
+    }
+  }
+  requestAnimationFrame(tickTraffic);
+}
+requestAnimationFrame(tickTraffic);
+
+function updateCameraFollow(targetX) {
+  const vp = document.getElementById('world-viewport');
+  const track = document.getElementById('world-track');
+  const scrollOffset = Math.max(0, targetX - vp.clientWidth / 2);
+  track.style.transform = `translateX(-${scrollOffset}px)`;
+}
+
+function updateHud() {
+  const mults = MULTIPLIERS[currentDifficulty] || MULTIPLIERS.Easy;
+  document.getElementById('hud-lane').textContent = `${currentStepIndex} / ${mults.length}`;
+  const nextMult = mults[Math.min(currentStepIndex, mults.length - 1)] || mults[mults.length - 1];
+  document.getElementById('hud-next').textContent = `${nextMult.toFixed(2)}x`;
+}
+
+function resetRunnerPosition() {
+  const runner = document.getElementById('runner');
+  const bubble = document.getElementById('mult-bubble');
+  runner.style.left = '72px';
+  runner.style.bottom = '76px';
+  runner.style.transform = 'translateX(-50%)';
+  runner.style.filter = 'none';
+  runner.classList.remove('jumping');
+  bubble.style.display = 'none';
+  document.getElementById('win-pill').classList.remove('show');
+  updateCameraFollow(72);
+
+  document.querySelectorAll('.lane-barricade').forEach(b => b.classList.remove('deployed'));
+  document.querySelectorAll('.lane-pad').forEach(p => p.classList.remove('passed'));
+  document.querySelectorAll('.lane').forEach(l => l.classList.remove('cleared'));
+  document.querySelectorAll('.lane-vehicle').forEach(v => v.classList.remove('crash-dive'));
+
+  laneVehicles.forEach((v, idx) => {
+    v.state = 'driving';
+    v.y = -150 + ((idx * 167) % 480);
+    if (v.el) v.el.style.top = v.y + 'px';
+  });
+  updateHud();
+}
+
+function hopRunnerToLane(laneIdx, onComplete) {
+  const runner = document.getElementById('runner');
+  const bubble = document.getElementById('mult-bubble');
+  const mults = MULTIPLIERS[currentDifficulty];
+  runner.classList.remove('jumping');
+  void runner.offsetWidth;
+  runner.classList.add('jumping');
+
+  const targetX = 132 + laneIdx * 122 + 61;
+  runner.style.left = targetX + 'px';
+  updateCameraFollow(targetX);
+
+  setTimeout(() => {
+    const m = mults[laneIdx] || mults[mults.length - 1];
+    bubble.textContent = `${m.toFixed(2)}x`;
+    bubble.style.display = 'block';
+    const pad = document.getElementById(`pad-${laneIdx}`);
+    if (pad) pad.classList.add('passed');
+    const lane = document.getElementById(`lane-${laneIdx}`);
+    if (lane) lane.classList.add('cleared');
+    if (onComplete) onComplete();
+  }, 340);
+}
+
+function hopRunnerToFinish(laneCount, onComplete) {
+  const runner = document.getElementById('runner');
+  runner.classList.remove('jumping');
+  void runner.offsetWidth;
+  runner.classList.add('jumping');
+  const targetX = 132 + laneCount * 122 + 56;
+  runner.style.left = targetX + 'px';
+  updateCameraFollow(targetX);
+  setTimeout(() => { if (onComplete) onComplete(); }, 340);
+}
+
+function setDiffLocked(locked) {
+  document.querySelectorAll('.diff-pill').forEach(btn => {
+    btn.disabled = locked;
+  });
+}
+
+function updateCashOutLabel() {
+  if (!activeRound || currentStepIndex < 1) {
+    document.getElementById('cashout-val').textContent = '0.00 ETB';
+    return;
+  }
+  const mults = MULTIPLIERS[currentDifficulty];
+  const mult = mults[currentStepIndex - 1] || 1;
+  document.getElementById('cashout-val').textContent = `${(activeRound.betAmount * mult).toFixed(2)} ETB`;
+}
+
+async function handlePlayClick() {
+  if (activeRound || isStepBusy) return;
+  const bet = parseFloat(document.getElementById('bet-input').value) || 0;
+  if (bet < 2 || bet > 1000) {
+    showToast('Bet must be between 2 and 1000 ETB');
+    return;
+  }
+  if (bet > serverBalance && serverBalance > 0) {
+    showToast('Insufficient funds');
+    postParent({ type: 'OPEN_DEPOSIT' });
+    return;
+  }
+
+  const playBtn = document.getElementById('btn-play');
+  playBtn.disabled = true;
+  playBtn.textContent = 'Starting...';
+
+  const res = await api('/api/games/weyala-road/start', {
+    method: 'POST',
+    body: JSON.stringify({ betAmount: bet, difficulty: currentDifficulty })
+  });
+
+  playBtn.disabled = false;
+  playBtn.textContent = 'Start Crossing';
+
+  if (!res || !res.success) {
+    showToast(res?.message || 'Failed to start round');
+    if (/balance/i.test(res?.message || '')) postParent({ type: 'OPEN_DEPOSIT' });
+    else if (/finish your current/i.test(res?.message || '')) resumeOpenRound();
+    return;
+  }
+
+  if (Number.isFinite(Number(res.newBalance))) {
+    serverBalance = Number(res.newBalance);
+    showBalance(true);
+  }
+  if (Array.isArray(res.mults)) MULTIPLIERS[currentDifficulty] = res.mults;
+  postParent({ type: 'BET_STARTED' });
+
+  buildTrack();
+  resetRunnerPosition();
+
+  activeRound = { betId: res.betId, betAmount: bet };
+  currentStepIndex = 0;
+  document.body.setAttribute('data-state', 'playing');
+  setDiffLocked(true);
+  document.getElementById('btn-play').style.display = 'none';
+  document.getElementById('ingame-btns').style.display = 'grid';
+  updateCashOutLabel();
+  document.getElementById('btn-cashout').disabled = true;
+
+  await performStep();
+}
+
+function handleGoStep() {
+  if (!activeRound || isStepBusy) return;
+  performStep();
+}
+
+async function performStep() {
+  if (!activeRound || isStepBusy) return;
+  isStepBusy = true;
+  const goBtn = document.getElementById('btn-go');
+  const cashBtn = document.getElementById('btn-cashout');
+  goBtn.disabled = true;
+  cashBtn.disabled = true;
+
+  const stepToExecute = currentStepIndex;
+  const res = await api('/api/games/weyala-road/step', {
+    method: 'POST',
+    body: JSON.stringify({ betId: activeRound.betId })
+  });
+
+  if (!res || !res.success) {
+    showToast(res?.message || 'Step failed');
+    isStepBusy = false;
+    goBtn.disabled = false;
+    if (currentStepIndex >= 1) cashBtn.disabled = false;
+    return;
+  }
+
+  if (res.state === 'SAFE' || res.state === 'GOAL') {
+    playTone(540 + stepToExecute * 45, 0.14, 'triangle', 0.09);
+    const bar = document.getElementById(`barricade-${stepToExecute}`);
+    if (bar) bar.classList.add('deployed');
+    const lv = laneVehicles[stepToExecute];
+    if (lv) lv.state = 'stopped';
+
+    hopRunnerToLane(stepToExecute, () => {
+      currentStepIndex = Number(res.step || (stepToExecute + 1));
+      updateHud();
+      updateCashOutLabel();
+
+      if (res.state === 'GOAL') {
+        const lanes = (MULTIPLIERS[currentDifficulty] || []).length;
+        hopRunnerToFinish(lanes, () => completeWin(res.payout, res.newBalance));
+      } else {
+        isStepBusy = false;
+        goBtn.disabled = false;
+        cashBtn.disabled = false;
+      }
+    });
+  } else {
+    playTone(170, 0.25, 'sawtooth', 0.1);
+    hopRunnerToLane(stepToExecute, () => {
+      const lv = laneVehicles[stepToExecute];
+      if (lv) {
+        lv.state = 'crash';
+        if (lv.el) lv.el.classList.add('crash-dive');
+      }
+      setTimeout(() => {
+        const vp = document.getElementById('world-viewport');
+        vp.classList.add('shake');
+        setTimeout(() => vp.classList.remove('shake'), 360);
+        const runner = document.getElementById('runner');
+        runner.style.transform = 'translateX(-50%) rotate(85deg) scale(0.8)';
+        runner.style.filter = 'grayscale(1) brightness(0.6)';
+      }, 90);
+      showToast('Traffic Hit! Round Over');
+      setTimeout(() => {
+        isStepBusy = false;
+        endRound(Number.isFinite(Number(res.newBalance)) ? Number(res.newBalance) : serverBalance);
+      }, 1500);
+    });
+  }
+}
+
+async function handleCashOut() {
+  if (!activeRound || isStepBusy || currentStepIndex < 1) return;
+  isStepBusy = true;
+  document.getElementById('btn-go').disabled = true;
+  document.getElementById('btn-cashout').disabled = true;
+
+  const res = await api('/api/games/weyala-road/cashout', {
+    method: 'POST',
+    body: JSON.stringify({ betId: activeRound.betId })
+  });
+  if (!res || !res.success) {
+    showToast(res?.message || 'Cash out failed');
+    isStepBusy = false;
+    document.getElementById('btn-go').disabled = false;
+    document.getElementById('btn-cashout').disabled = false;
+    return;
+  }
+  completeWin(res.payout, res.newBalance);
+}
+
+function completeWin(payoutAmt, finalBalance) {
+  playTone(784, 0.14, 'sine', 0.11);
+  setTimeout(() => playTone(1046, 0.2, 'sine', 0.11), 95);
+  document.getElementById('win-amount').textContent = `${Number(payoutAmt || 0).toFixed(2)} ETB`;
+  document.getElementById('win-pill').classList.add('show');
+  setTimeout(() => {
+    isStepBusy = false;
+    endRound(Number.isFinite(Number(finalBalance)) ? Number(finalBalance) : serverBalance);
+  }, 1700);
+}
+
+function endRound(authoritativeBalance) {
+  serverBalance = authoritativeBalance;
+  showBalance(true);
+  postParent({ type: 'BET_ENDED' });
+  activeRound = null;
+  currentStepIndex = 0;
+  document.body.setAttribute('data-state', 'idle');
+  document.getElementById('btn-play').style.display = 'flex';
+  document.getElementById('ingame-btns').style.display = 'none';
+  document.getElementById('btn-go').disabled = false;
+  document.getElementById('btn-cashout').disabled = false;
+  setDiffLocked(false);
+  resetRunnerPosition();
+}
+
+async function resumeOpenRound() {
+  if (activeRound) return;
+  const d = await api('/api/games/weyala-road/active');
+  if (!d || !d.success || !d.active) return;
+  const a = d.active;
+  currentDifficulty = MULTIPLIERS[a.difficulty] ? a.difficulty : 'Easy';
+  document.querySelectorAll('.diff-pill').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.diff === currentDifficulty);
+  });
+  document.getElementById('bet-input').value = a.betAmount;
+  if (Array.isArray(a.mults)) MULTIPLIERS[currentDifficulty] = a.mults;
+  buildTrack();
+  resetRunnerPosition();
+
+  activeRound = { betId: a.betId, betAmount: a.betAmount };
+  currentStepIndex = Number(a.step || 0);
+  document.body.setAttribute('data-state', 'playing');
+  const vpH = document.getElementById('world-viewport')?.clientHeight || 420;
+  const stopY = Math.max(8, vpH - 295);
+
+  for (let i = 0; i < currentStepIndex; i++) {
+    const bar = document.getElementById(`barricade-${i}`);
+    if (bar) bar.classList.add('deployed');
+    const pad = document.getElementById(`pad-${i}`);
+    if (pad) pad.classList.add('passed');
+    const lane = document.getElementById(`lane-${i}`);
+    if (lane) lane.classList.add('cleared');
+    const lv = laneVehicles[i];
+    if (lv) {
+      lv.state = 'stopped';
+      lv.y = stopY;
+      if (lv.el) lv.el.style.top = stopY + 'px';
+    }
+  }
+  if (currentStepIndex > 0) {
+    const mults = MULTIPLIERS[currentDifficulty];
+    const laneIdx = Math.min(currentStepIndex - 1, mults.length - 1);
+    const runner = document.getElementById('runner');
+    const bubble = document.getElementById('mult-bubble');
+    const targetX = 132 + laneIdx * 122 + 61;
+    runner.style.left = targetX + 'px';
+    updateCameraFollow(targetX);
+    bubble.textContent = `${mults[laneIdx].toFixed(2)}x`;
+    bubble.style.display = 'block';
+  }
+
+  document.getElementById('btn-play').style.display = 'none';
+  document.getElementById('ingame-btns').style.display = 'grid';
+  setDiffLocked(true);
+  updateHud();
+  updateCashOutLabel();
+  document.getElementById('btn-cashout').disabled = currentStepIndex < 1;
+  postParent({ type: 'BET_STARTED' });
+}
+
+function setBet(type) {
+  if (activeRound) return;
+  const inp = document.getElementById('bet-input');
+  let val = parseFloat(inp.value) || 10;
+  if (type === 'MIN') val = 2;
+  else if (type === 'HALF') val = Math.max(2, Math.floor(val / 2));
+  else if (type === 'DOUBLE') val = Math.min(1000, Math.round(val * 2));
+  else if (type === 'MAX') val = Math.min(1000, Math.max(2, Math.floor(serverBalance) || 1000));
+  inp.value = val;
+}
+
+function setQuickBet(val) {
+  if (activeRound) return;
+  document.getElementById('bet-input').value = val;
+}
+
+function selectDifficulty(diff) {
+  if (activeRound) return;
+  currentDifficulty = diff;
+  document.querySelectorAll('.diff-pill').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.diff === diff);
+  });
+  buildTrack();
+  resetRunnerPosition();
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowRight') {
+    if (document.activeElement?.tagName === 'INPUT') return;
+    e.preventDefault();
+    if (activeRound) handleGoStep();
+    else handlePlayClick();
+  } else if (e.code === 'Enter' && activeRound && currentStepIndex >= 1) {
+    e.preventDefault();
+    handleCashOut();
+  }
+});
+
+(async function init() {
+  buildTrack();
+  resetRunnerPosition();
+  const cfg = await api('/api/games/weyala-road/config');
+  if (cfg && cfg.success && cfg.tables) {
+    Object.assign(MULTIPLIERS, cfg.tables);
+    buildTrack();
+  }
+  await refreshBalance();
+  await resumeOpenRound();
+})();
+</script>
+</body>
+</html>

@@ -18,7 +18,9 @@ const MODULES = [
   require('./buffalo'),
   require('./hit-coins'),
   require('./winning-clover-5'),
-  require('./multi-hot-megawin')
+  require('./multi-hot-megawin'),
+  require('./weyala-road'),
+  require('./abyssinia-mines')
 ];
 
 const INSTANT_GAMES = [

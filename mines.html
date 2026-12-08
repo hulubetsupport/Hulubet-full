@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Abyssinia Mines 5×5 — HuluBet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="/game-bridge.js"></script>
+  <style>
+    :root {
+      --bg-deep: #07111a;
+      --bg-panel: #0e1726;
+      --bg-card: #152236;
+      --tile-bg: #17263c;
+      --tile-border: rgba(255, 255, 255, 0.11);
+      --border-soft: rgba(255, 255, 255, 0.10);
+      --emerald: #00f076;
+      --emerald-deep: #00b858;
+      --gold: #f5b400;
+      --gold-deep: #c48800;
+      --danger: #ef4444;
+      --text-white: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: var(--bg-deep);
+      color: var(--text-white);
+      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #game-app {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at 50% 25%, #112238 0%, #07111a 78%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    header {
+      height: 48px;
+      flex-shrink: 0;
+      background: rgba(10, 19, 32, 0.94);
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      z-index: 20;
+    }
+
+    .brand-title {
+      font-weight: 900;
+      font-size: 0.98rem;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .brand-badge {
+      background: linear-gradient(135deg, var(--gold), var(--gold-deep));
+      color: #09121e;
+      font-size: 0.64rem;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .balance-pill {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 240, 118, 0.25);
+      border-radius: 18px;
+      padding: 5px 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      font-size: 0.84rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .balance-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+
+    .sound-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      color: var(--text-muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .sound-btn.active {
+      color: var(--emerald);
+      border-color: rgba(0, 240, 118, 0.35);
+    }
+
+    /* Telemetry Strip */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 10px 12px 4px;
+      flex-shrink: 0;
+    }
+
+    .stat-box {
+      background: rgba(21, 34, 54, 0.78);
+      border: 1px solid var(--border-soft);
+      border-radius: 11px;
+      padding: 6px 8px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .stat-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+      font-weight: 800;
+      margin-top: 2px;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-value.emerald { color: var(--emerald); }
+    .stat-value.gold { color: var(--gold); }
+
+    /* Board Stage */
+    .board-stage {
+      flex: 1;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 14px;
+      position: relative;
+    }
+
+    .vault-frame {
+      width: 100%;
+      max-width: 356px;
+      aspect-ratio: 1 / 1;
+      max-height: 100%;
+      background: linear-gradient(145deg, #101b2d, #0a1220);
+      border: 1.5px solid rgba(245, 180, 0, 0.32);
+      border-radius: 18px;
+      padding: 10px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.5), inset 0 0 24px rgba(0, 240, 118, 0.04);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mines-grid {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      grid-template-rows: repeat(5, 1fr);
+      gap: 7px;
+    }
+
+    .tile-btn {
+      width: 100%;
+      height: 100%;
+      border-radius: 11px;
+      border: 1px solid var(--tile-border);
+      background: linear-gradient(180deg, #1c2e48 0%, #132136 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 0 #0a111c;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.14s ease, border-color 0.15s ease, background 0.2s ease, box-shadow 0.2s ease;
+      position: relative;
+    }
+
+    .mines-grid.active .tile-btn:not(.revealed):hover {
+      border-color: rgba(0, 240, 118, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .tile-btn:active:not(:disabled) {
+      transform: scale(0.93);
+    }
+
+    .tile-btn.revealed {
+      cursor: default;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    .tile-btn.gem {
+      background: radial-gradient(circle at 50% 45%, rgba(0, 240, 118, 0.30) 0%, #0d2b22 85%);
+      border-color: var(--emerald);
+      box-shadow: 0 0 16px rgba(0, 240, 118, 0.28);
+      animation: popReveal 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .tile-btn.bomb-hit {
+      background: radial-gradient(circle at 50% 45%, rgba(239, 68, 68, 0.45) 0%, #3b1016 85%);
+      border-color: var(--danger);
+      box-shadow: 0 0 20px rgba(239, 68, 68, 0.42);
+      animation: popReveal 0.25s ease-out;
+    }
+
+    .tile-btn.bomb-dim {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.38);
+      opacity: 0.78;
+    }
+
+    .tile-btn.gem-dim {
+      opacity: 0.45;
+    }
+
+    .tile-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      transform: rotate(45deg);
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .mines-grid.active .tile-dot {
+      border-color: rgba(0, 240, 118, 0.35);
+      background: rgba(0, 240, 118, 0.08);
+    }
+
+    @keyframes popReveal {
+      0% { transform: scale(0.75); }
+      70% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    #win-banner {
+      position: absolute;
+      inset: auto 16px 14px 16px;
+      background: rgba(7, 17, 26, 0.94);
+      border: 1.5px solid var(--emerald);
+      border-radius: 14px;
+      padding: 10px 14px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 240, 118, 0.25);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 25;
+    }
+    #win-banner.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    #win-banner .wb-title {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--emerald);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    #win-banner .wb-amt {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: #fff;
+    }
+
+    /* Bottom Control Dock */
+    #control-panel {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border-soft);
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+
+    .stepper-row {
+      display: grid;
+      grid-template-columns: 52px 42px 1fr 42px 52px;
+      gap: 6px;
+    }
+
+    .step-btn {
+      height: 36px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+    .step-btn:active { transform: scale(0.95); }
+
+    .bet-input-box {
+      height: 36px;
+      width: 100%;
+      background: #0a1220;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      color: #fff;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      font-size: 0.94rem;
+      text-align: center;
+      outline: none;
+    }
+    .bet-input-box:focus { border-color: var(--emerald); }
+
+    .mines-selector-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mines-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      white-space: nowrap;
+      min-width: 58px;
+    }
+    .mines-label strong {
+      color: var(--gold);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .mines-pills {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 5px;
+      flex: 1;
+    }
+
+    .mine-pill {
+      height: 32px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .mine-pill.active {
+      background: rgba(245, 180, 0, 0.16);
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+    .mine-pill:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .actions-row {
+      width: 100%;
+    }
+
+    .big-btn {
+      height: 46px;
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 900;
+      font-size: 0.96rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .big-btn:disabled { opacity: 0.45; pointer-events: none; }
+
+    .btn-play {
+      background: linear-gradient(135deg, var(--emerald), var(--emerald-deep));
+      color: #021409;
+      box-shadow: 0 6px 20px rgba(0, 240, 118, 0.25);
+    }
+
+    .ingame-btns {
+      display: none;
+      grid-template-columns: 0.9fr 1.3fr;
+      gap: 8px;
+    }
+
+    .btn-random {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 240, 118, 0.35);
+      color: var(--emerald);
+      font-size: 0.86rem;
+    }
+
+    .btn-cashout {
+      background: linear-gradient(135deg, var(--gold), var(--gold-deep));
+      color: #09121e;
+      flex-direction: column;
+      line-height: 1.05;
+      font-size: 0.78rem;
+    }
+    .btn-cashout span {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.88rem;
+      font-weight: 900;
+    }
+
+    #toast {
+      position: fixed;
+      top: 58px;
+      left: 50%;
+      transform: translate(-50%, -18px);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 60;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (min-width: 760px) {
+      #game-app {
+        max-width: 560px;
+        margin: 0 auto;
+        border-left: 1px solid var(--border-soft);
+        border-right: 1px solid var(--border-soft);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body data-state="idle">
+<div id="game-app">
+  <header>
+    <div class="brand-title">
+      <span>ABYSSINIA MINES</span>
+      <span class="brand-badge">5×5</span>
+    </div>
+    <div class="header-right">
+      <div class="balance-pill" aria-label="Balance">
+        <span class="balance-dot"></span>
+        <span id="bal-text">0.00</span>
+        <span style="font-size:0.68rem;color:#94a3b8;">ETB</span>
+      </div>
+      <button type="button" id="sound-toggle" class="sound-btn active" aria-label="Toggle sound" onclick="toggleSound()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="stats-bar">
+    <div class="stat-box">
+      <div class="stat-label">Gems Left</div>
+      <div class="stat-value emerald" id="stat-gems">22</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Next Mult</div>
+      <div class="stat-value gold" id="stat-next">1.09x</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Current Win</div>
+      <div class="stat-value" id="stat-win">0.00</div>
+    </div>
+  </div>
+
+  <main class="board-stage">
+    <div class="vault-frame">
+      <div class="mines-grid" id="mines-grid" role="grid" aria-label="5 by 5 Mines Board"></div>
+      <div id="win-banner">
+        <div class="wb-title">VAULT CASHED OUT</div>
+        <div class="wb-amt" id="wb-amt">0.00 ETB</div>
+      </div>
+    </div>
+  </main>
+
+  <div id="control-panel">
+    <div class="stepper-row">
+      <button type="button" class="step-btn" onclick="setBet('MIN')">MIN</button>
+      <button type="button" class="step-btn" onclick="setBet('HALF')">1/2</button>
+      <input type="number" inputmode="decimal" id="bet-input" class="bet-input-box" value="10" min="2" max="1000" step="1" aria-label="Bet Amount">
+      <button type="button" class="step-btn" onclick="setBet('DOUBLE')">2x</button>
+      <button type="button" class="step-btn" onclick="setBet('MAX')">MAX</button>
+    </div>
+
+    <div class="mines-selector-row">
+      <div class="mines-label">Mines: <strong id="mines-count-label">3</strong></div>
+      <div class="mines-pills" role="group" aria-label="Mines Count">
+        <button type="button" class="mine-pill" data-mines="1" onclick="selectMines(1)">1</button>
+        <button type="button" class="mine-pill active" data-mines="3" onclick="selectMines(3)">3</button>
+        <button type="button" class="mine-pill" data-mines="5" onclick="selectMines(5)">5</button>
+        <button type="button" class="mine-pill" data-mines="10" onclick="selectMines(10)">10</button>
+        <button type="button" class="mine-pill" data-mines="15" onclick="selectMines(15)">15</button>
+        <button type="button" class="mine-pill" data-mines="20" onclick="selectMines(20)">20</button>
+      </div>
+    </div>
+
+    <div class="actions-row">
+      <button type="button" id="btn-start" class="big-btn btn-play" onclick="handleStart()">Bet &amp; Open Vault</button>
+      <div id="ingame-btns" class="ingame-btns">
+        <button type="button" id="btn-random" class="big-btn btn-random" onclick="pickRandomTile()">Random Pick</button>
+        <button type="button" id="btn-cashout" class="big-btn btn-cashout" onclick="handleCashOut()">
+          <div>CASH OUT</div>
+          <span id="cashout-val">0.00 ETB</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"><span id="toast-msg"></span></div>
+
+<script>
+const API = window.location.origin;
+let INIT_DATA = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || 'demo_session';
+let serverBalance = 0;
+let soundEnabled = true;
+let audioCtx = null;
+
+function playTone(freq, dur, type = 'sine', vol = 0.08) {
+  if (!soundEnabled) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (_) {}
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  document.getElementById('sound-toggle').classList.toggle('active', soundEnabled);
+}
+
+async function api(path, opts = {}) {
+  try {
+    const r = await fetch(API + path, {
+      ...opts,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-telegram-init-data': INIT_DATA
+      }
+    });
+    return await r.json();
+  } catch (_) {
+    return { success: false, message: 'Connection problem' };
+  }
+}
+
+const postParent = m => { try { if (window.parent !== window) parent.postMessage(m, '*'); } catch (_) {} };
+
+window.addEventListener('message', e => {
+  if (e.source !== window.parent) return;
+  const d = e.data || {};
+  if (d.type === 'INIT' && d.initData) {
+    INIT_DATA = d.initData;
+    if (Number.isFinite(Number(d.balance))) {
+      serverBalance = Number(d.balance);
+      showBalance(false);
+    }
+    refreshBalance();
+    resumeActiveRound();
+  }
+  if (d.type === 'UPDATE_BALANCE') {
+    if (Number.isFinite(Number(d.balance))) {
+      serverBalance = Number(d.balance);
+      showBalance(false);
+    } else {
+      refreshBalance();
+    }
+  }
+});
+postParent({ type: 'GAME_READY' });
+
+function showBalance(notify = true) {
+  document.getElementById('bal-text').textContent = Number(serverBalance).toFixed(2);
+  if (notify) postParent({ type: 'BALANCE_UPDATE', newBalance: serverBalance });
+}
+
+async function refreshBalance() {
+  const d = await api('/api/user/init');
+  if (d && d.success) {
+    serverBalance = Number(d.balance || 0);
+    showBalance(false);
+  }
+}
+
+const GEM_SVG = `<svg width="28" height="28" viewBox="0 0 36 36"><polygon points="10,4 26,4 33,14 18,32 3,14" fill="#00f076" stroke="#bbf7d0" stroke-width="1.8"/><polygon points="10,4 18,14 26,4" fill="#6ee7b7"/><polygon points="18,14 33,14 18,32" fill="#059669"/></svg>`;
+const BOMB_SVG = `<svg width="28" height="28" viewBox="0 0 36 36"><circle cx="17" cy="20" r="10.5" fill="#18181b" stroke="#f87171" stroke-width="1.8"/><rect x="14" y="7" width="6" height="4" rx="1" fill="#f5b400"/><path d="M17,7 Q21,2 27,4" stroke="#f5b400" stroke-width="2" fill="none"/><circle cx="28" cy="4" r="2.6" fill="#fbbf24"/></svg>`;
+
+let selectedMines = 3;
+let laddersMap = {};
+let activeRound = null;
+let revealedTiles = new Set();
+let isBusy = false;
+
+function buildBoard() {
+  const grid = document.getElementById('mines-grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 25; i++) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tile-btn';
+    btn.id = `tile-${i}`;
+    btn.setAttribute('aria-label', `Tile ${i + 1}`);
+    btn.innerHTML = '<span class="tile-dot"></span>';
+    btn.onclick = () => handleTileClick(i);
+    grid.appendChild(btn);
+  }
+}
+
+function updateStats(nextMult, currentWin = 0) {
+  const gemsLeft = Math.max(0, 25 - selectedMines - revealedTiles.size);
+  document.getElementById('stat-gems').textContent = gemsLeft;
+  const ladder = laddersMap[selectedMines] || [];
+  const stepIdx = revealedTiles.size;
+  const fallbackNext = ladder[stepIdx] || ladder[ladder.length - 1] || 1.09;
+  document.getElementById('stat-next').textContent = `${Number(nextMult || fallbackNext).toFixed(2)}x`;
+  document.getElementById('stat-win').textContent = `${Number(currentWin || 0).toFixed(2)}`;
+  document.getElementById('cashout-val').textContent = `${Number(currentWin || 0).toFixed(2)} ETB`;
+}
+
+function selectMines(m) {
+  if (activeRound) return;
+  selectedMines = m;
+  document.getElementById('mines-count-label').textContent = m;
+  document.querySelectorAll('.mine-pill').forEach(p => {
+    p.classList.toggle('active', Number(p.dataset.mines) === m);
+  });
+  updateStats();
+}
+
+function setControlsLocked(locked) {
+  document.querySelectorAll('.mine-pill').forEach(p => p.disabled = locked);
+  document.getElementById('bet-input').disabled = locked;
+}
+
+async function handleStart() {
+  if (activeRound || isBusy) return;
+  const bet = parseFloat(document.getElementById('bet-input').value) || 0;
+  if (bet < 2 || bet > 1000) {
+    showToast('Bet must be between 2 and 1000 ETB');
+    return;
+  }
+  if (bet > serverBalance && serverBalance > 0) {
+    showToast('Insufficient balance');
+    postParent({ type: 'OPEN_DEPOSIT' });
+    return;
+  }
+
+  const startBtn = document.getElementById('btn-start');
+  startBtn.disabled = true;
+  startBtn.textContent = 'Opening Vault...';
+
+  const res = await api('/api/games/abyssinia-mines/start', {
+    method: 'POST',
+    body: JSON.stringify({ betAmount: bet, mines: selectedMines })
+  });
+
+  startBtn.disabled = false;
+  startBtn.textContent = 'Bet & Open Vault';
+
+  if (!res || !res.success) {
+    showToast(res?.message || 'Unable to start round');
+    if (/balance/i.test(res?.message || '')) postParent({ type: 'OPEN_DEPOSIT' });
+    else if (/finish your current/i.test(res?.message || '')) resumeActiveRound();
+    return;
+  }
+
+  if (Number.isFinite(Number(res.newBalance))) {
+    serverBalance = Number(res.newBalance);
+    showBalance(true);
+  }
+  if (Array.isArray(res.ladder)) laddersMap[selectedMines] = res.ladder;
+
+  buildBoard();
+  document.getElementById('win-banner').classList.remove('show');
+  revealedTiles = new Set();
+  activeRound = { betId: res.betId, betAmount: bet };
+  document.body.setAttribute('data-state', 'playing');
+  document.getElementById('mines-grid').classList.add('active');
+  document.getElementById('btn-start').style.display = 'none';
+  document.getElementById('ingame-btns').style.display = 'grid';
+  document.getElementById('btn-cashout').disabled = true;
+  setControlsLocked(true);
+  updateStats(res.nextMultiplier, 0);
+  postParent({ type: 'BET_STARTED' });
+}
+
+async function handleTileClick(idx) {
+  if (!activeRound) {
+    showToast('Tap Bet & Open Vault to start');
+    return;
+  }
+  if (isBusy || revealedTiles.has(idx)) return;
+  isBusy = true;
+  document.getElementById('btn-random').disabled = true;
+  document.getElementById('btn-cashout').disabled = true;
+
+  const res = await api('/api/games/abyssinia-mines/pick', {
+    method: 'POST',
+    body: JSON.stringify({ betId: activeRound.betId, tileIdx: idx })
+  });
+
+  isBusy = false;
+  document.getElementById('btn-random').disabled = false;
+
+  if (!res || !res.success) {
+    showToast(res?.message || 'Pick failed');
+    if (revealedTiles.size >= 1) document.getElementById('btn-cashout').disabled = false;
+    return;
+  }
+
+  if (res.state === 'GEM') {
+    playTone(580 + revealedTiles.size * 35, 0.14, 'triangle', 0.09);
+    revealedTiles.add(idx);
+    const tile = document.getElementById(`tile-${idx}`);
+    if (tile) {
+      tile.classList.add('revealed', 'gem');
+      tile.innerHTML = GEM_SVG;
+    }
+    document.getElementById('btn-cashout').disabled = false;
+    updateStats(res.nextMultiplier, res.potential);
+    return;
+  }
+
+  if (res.state === 'BOMB') {
+    playTone(130, 0.28, 'sawtooth', 0.11);
+    revealFullBoard(res.mineIndices || [], idx);
+    showToast('Boom! Mine detonated');
+    finalizeRound(Number.isFinite(Number(res.newBalance)) ? Number(res.newBalance) : serverBalance);
+    return;
+  }
+
+  if (res.state === 'CLEAR') {
+    revealedTiles.add(idx);
+    const tile = document.getElementById(`tile-${idx}`);
+    if (tile) {
+      tile.classList.add('revealed', 'gem');
+      tile.innerHTML = GEM_SVG;
+    }
+    revealFullBoard(res.mineIndices || [], null);
+    showWinBanner(res.payout);
+    finalizeRound(Number.isFinite(Number(res.newBalance)) ? Number(res.newBalance) : serverBalance);
+  }
+}
+
+function pickRandomTile() {
+  if (!activeRound || isBusy) return;
+  const open = [];
+  for (let i = 0; i < 25; i++) {
+    if (!revealedTiles.has(i)) open.push(i);
+  }
+  if (!open.length) return;
+  const choice = open[Math.floor(Math.random() * open.length)];
+  handleTileClick(choice);
+}
+
+async function handleCashOut() {
+  if (!activeRound || isBusy || revealedTiles.size < 1) return;
+  isBusy = true;
+  document.getElementById('btn-random').disabled = true;
+  document.getElementById('btn-cashout').disabled = true;
+
+  const res = await api('/api/games/abyssinia-mines/cashout', {
+    method: 'POST',
+    body: JSON.stringify({ betId: activeRound.betId })
+  });
+  isBusy = false;
+
+  if (!res || !res.success) {
+    showToast(res?.message || 'Cash out failed');
+    document.getElementById('btn-random').disabled = false;
+    document.getElementById('btn-cashout').disabled = false;
+    return;
+  }
+
+  revealFullBoard(res.mineIndices || [], null);
+  showWinBanner(res.payout);
+  finalizeRound(Number.isFinite(Number(res.newBalance)) ? Number(res.newBalance) : serverBalance);
+}
+
+function revealFullBoard(mineIndices, hitIdx) {
+  const mineSet = new Set(mineIndices);
+  for (let i = 0; i < 25; i++) {
+    const t = document.getElementById(`tile-${i}`);
+    if (!t) continue;
+    if (mineSet.has(i)) {
+      t.classList.add('revealed', i === hitIdx ? 'bomb-hit' : 'bomb-dim');
+      t.innerHTML = BOMB_SVG;
+    } else if (!revealedTiles.has(i)) {
+      t.classList.add('revealed', 'gem-dim');
+      t.innerHTML = GEM_SVG;
+    }
+  }
+}
+
+function showWinBanner(payout) {
+  playTone(784, 0.14, 'sine', 0.11);
+  setTimeout(() => playTone(1046, 0.22, 'sine', 0.11), 95);
+  document.getElementById('wb-amt').textContent = `${Number(payout || 0).toFixed(2)} ETB`;
+  document.getElementById('win-banner').classList.add('show');
+}
+
+function finalizeRound(authoritativeBalance) {
+  serverBalance = authoritativeBalance;
+  showBalance(true);
+  postParent({ type: 'BET_ENDED' });
+  activeRound = null;
+  document.body.setAttribute('data-state', 'idle');
+  document.getElementById('mines-grid').classList.remove('active');
+  document.getElementById('btn-start').style.display = 'flex';
+  document.getElementById('ingame-btns').style.display = 'none';
+  setControlsLocked(false);
+}
+
+async function resumeActiveRound() {
+  if (activeRound) return;
+  const d = await api('/api/games/abyssinia-mines/active');
+  if (!d || !d.success || !d.active) return;
+  const a = d.active;
+  selectedMines = Number(a.mines || 3);
+  document.getElementById('mines-count-label').textContent = selectedMines;
+  document.querySelectorAll('.mine-pill').forEach(p => {
+    p.classList.toggle('active', Number(p.dataset.mines) === selectedMines);
+  });
+  document.getElementById('bet-input').value = a.betAmount;
+  if (Array.isArray(a.ladder)) laddersMap[selectedMines] = a.ladder;
+
+  buildBoard();
+  revealedTiles = new Set(a.revealed || []);
+  for (const idx of revealedTiles) {
+    const t = document.getElementById(`tile-${idx}`);
+    if (t) {
+      t.classList.add('revealed', 'gem');
+      t.innerHTML = GEM_SVG;
+    }
+  }
+  activeRound = { betId: a.betId, betAmount: a.betAmount };
+  document.body.setAttribute('data-state', 'playing');
+  document.getElementById('mines-grid').classList.add('active');
+  document.getElementById('btn-start').style.display = 'none';
+  document.getElementById('ingame-btns').style.display = 'grid';
+  document.getElementById('btn-cashout').disabled = revealedTiles.size < 1;
+  setControlsLocked(true);
+  updateStats(a.nextMultiplier, a.potential);
+  postParent({ type: 'BET_STARTED' });
+}
+
+function setBet(type) {
+  if (activeRound) return;
+  const inp = document.getElementById('bet-input');
+  let val = parseFloat(inp.value) || 10;
+  if (type === 'MIN') val = 2;
+  else if (type === 'HALF') val = Math.max(2, Math.floor(val / 2));
+  else if (type === 'DOUBLE') val = Math.min(1000, Math.round(val * 2));
+  else if (type === 'MAX') val = Math.min(1000, Math.max(2, Math.floor(serverBalance) || 1000));
+  inp.value = val;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+(async function init() {
+  buildBoard();
+  const cfg = await api('/api/games/abyssinia-mines/config');
+  if (cfg && cfg.success && cfg.ladders) {
+    laddersMap = cfg.ladders;
+  }
+  updateStats();
+  await refreshBalance();
+  await resumeActiveRound();
+})();
+</script>
+</body>
+</html>
