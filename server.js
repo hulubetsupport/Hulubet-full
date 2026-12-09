@@ -114,7 +114,7 @@ const CONFIG = {
   BUFFALO_RTP: 0.70, // Young Buffalo return-to-player
   VIP_BOX_RTP: 0.70, // Paid VIP Mystery Box RTP (0.50 - 0.85)
   MIN_BET: 1, MAX_BET: 1000, MAX_PAYOUT: 20000, SAFETY_BUFFER: 50000, MAX_CRASH: 100,
-  DAILY_WTH_LIMIT: 100000, MAX_PENDING_WTH: 2, REVIEW_AMOUNT: 10000, DEP_EXPIRE_HOURS: 24
+  DAILY_WTH_LIMIT: 100000, MAX_PENDING_WTH: 1, REVIEW_AMOUNT: 10000, DEP_EXPIRE_HOURS: 24
 };
 let tournamentConfig = createDefaultTournamentConfig();
 let chatSenderPresets = DEFAULT_CHAT_SENDER_PRESETS.slice();
@@ -363,6 +363,7 @@ const userView = (u, isNew) => {
     withdrawFullName: String(u.withdraw_full_name || '').trim(),
     withdrawTelebirr: String(u.withdraw_telebirr || '').trim(),
     withdrawCbe: String(u.withdraw_cbe || '').trim(),
+    pendingWithdrawalCount: Number(u.pending_withdrawal_count || 0),
     role: u.role, status: u.status
   };
 };
@@ -836,14 +837,21 @@ app.get('/api/user/history', userAuth, limit('uhist', 120, 60e3), h(async (req, 
 // ---- Bonuses & Live Chat ----
 app.get('/api/bonus/status', userAuth, limit('bonusstat', 240, 60e3), h(async (req, res) => {
   const uid = req.tg.id;
-  const ur = await pool.query(
-    `SELECT balance,bonus_balance,wager_requirement_left,total_deposited,deposit_odds_left,total_wagered,total_won,cashback_settled_loss,last_spin_at,first_deposit_completed,
-            (SELECT COUNT(*)::int FROM users r WHERE r.referrer_id=$1) AS referral_count
-     FROM users WHERE user_id=$1`,
-    [uid]
-  );
+  const [ur, pwRes] = await Promise.all([
+    pool.query(
+      `SELECT balance,bonus_balance,wager_requirement_left,total_deposited,deposit_odds_left,total_wagered,total_won,cashback_settled_loss,last_spin_at,first_deposit_completed,
+              (SELECT COUNT(*)::int FROM users r WHERE r.referrer_id=$1) AS referral_count
+       FROM users WHERE user_id=$1`,
+      [uid]
+    ),
+    pool.query(
+      `SELECT COUNT(*) n FROM transactions WHERE user_id=$1 AND type='WITHDRAWAL' AND status='PENDING'`,
+      [uid]
+    )
+  ]);
   if (!ur.rows.length) throw new Biz('User not found', 404);
   const u = ur.rows[0];
+  const pendingWdCount = Number(pwRes.rows[0]?.n || 0);
   const wInfo = computeWithdrawableBalance({
     balance: u.balance,
     bonusBalance: u.bonus_balance,
@@ -873,6 +881,7 @@ app.get('/api/bonus/status', userAuth, limit('bonusstat', 240, 60e3), h(async (r
     welcomeBonus: CONFIG.WELCOME_BONUS,
     referralBonus: CONFIG.REFERRAL_BONUS,
     referralCount: Number(u.referral_count || 0),
+    pendingWithdrawalCount: pendingWdCount,
     vip: (() => evaluateVipStatus({
       totalWagered: u.total_wagered,
       claimedTiers: u.vip_claimed_tiers,
@@ -1509,9 +1518,12 @@ app.get('/api/public/best-wins', limit('bestwins', 120, 60e3), h(async (_req, re
 // ---------------------------------------------------------------- 1. user init (1 pooled SELECT fast-path for existing users; TX only on registration)
 const initHandler = h(async (req, res) => {
   const { id, username, name } = req.tg;
-  const existing = await pool.query('SELECT * FROM users WHERE user_id=$1', [id]);
+  const [existing, pwRes] = await Promise.all([
+    pool.query('SELECT * FROM users WHERE user_id=$1', [id]),
+    pool.query(`SELECT COUNT(*) n FROM transactions WHERE user_id=$1 AND type='WITHDRAWAL' AND status='PENDING'`, [id])
+  ]);
   if (existing.rows.length) {
-    return res.json(userView(existing.rows[0], false));
+    return res.json(userView({ ...existing.rows[0], pending_withdrawal_count: Number(pwRes.rows[0]?.n || 0) }, false));
   }
 
   const refRaw = String(req.query.refId || req.body?.refId || '').trim().slice(0, 64);
@@ -1952,7 +1964,13 @@ app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req,
     const inflight = await c.query(`SELECT 1 FROM universal_bets WHERE user_id=$1 AND status='IN_FLIGHT' AND flight_start > NOW() - INTERVAL '6 minutes' LIMIT 1`, [req.tg.id]);
     if (inflight.rows.length) throw new Biz('Finish your running game round first');
     const pend = await c.query(`SELECT COUNT(*) n FROM transactions WHERE user_id=$1 AND type='WITHDRAWAL' AND status='PENDING'`, [req.tg.id]);
-    if (Number(pend.rows[0].n) >= CONFIG.MAX_PENDING_WTH) throw new Biz('You already have a pending withdrawal. Wait for it or cancel it.');
+    if (Number(pend.rows[0].n) >= CONFIG.MAX_PENDING_WTH) {
+      throw new Biz(
+        'You already have a pending withdrawal. Wait until it is completed before requesting another. | በሂደት ላይ ያለ (Pending) የወጪ ጥያቄ ስላለዎት እስኪጠናቀቅ ይጠብቁ።',
+        400,
+        { code: 'PENDING_WITHDRAWAL_EXISTS' }
+      );
+    }
     const day = await c.query(`SELECT COALESCE(SUM(amount),0) s,COUNT(*) n FROM transactions WHERE user_id=$1 AND type='WITHDRAWAL' AND status IN ('PENDING','APPROVED') AND created_at>=NOW()-INTERVAL '24 hours'`, [req.tg.id]);
     if (num(day.rows[0].s) + amt > CONFIG.DAILY_WTH_LIMIT) throw new Biz(`Daily withdrawal limit is ${CONFIG.DAILY_WTH_LIMIT} ETB`);
     const prior = await c.query(`SELECT COUNT(*) n FROM transactions WHERE user_id=$1 AND type='WITHDRAWAL' AND status='APPROVED'`, [req.tg.id]);
@@ -1988,6 +2006,7 @@ app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req,
     withdrawFullName: out.withdrawFullName,
     withdrawTelebirr: out.withdrawTelebirr,
     withdrawCbe: out.withdrawCbe,
+    pendingWithdrawalCount: 1,
     newBalance: out.newBal
   });
 }));

@@ -3126,6 +3126,7 @@ function haptic(t = 'light') {
 let currentBalance = null, bonusBal = 0, lockedBonusBal = 0, withdrawableBal = 0, wagerLeft = 0;
 let totalDepositedBal = 0, totalWageredBal = 0, depositOddReq = 5, depositOddsLeft = 0;
 let firstDepCompleted = false, firstDepBonusMin = 300, firstDepBonusPct = 20, wagerReqMult = 50, isBalanceHidden = false;
+let pendingWithdrawalCount = 0;
 let vipStatusCache = null;
 
 function renderVipUI(vip) {
@@ -3214,6 +3215,7 @@ function applyWalletSnapshot(d) {
   if (d.withdrawFullName !== undefined) savedWithdrawProfile.fullName = String(d.withdrawFullName || '').trim();
   if (d.withdrawTelebirr !== undefined) savedWithdrawProfile.telebirr = String(d.withdrawTelebirr || '').trim();
   if (d.withdrawCbe !== undefined) savedWithdrawProfile.cbe = String(d.withdrawCbe || '').trim();
+  if (d.pendingWithdrawalCount != null) pendingWithdrawalCount = Math.max(0, Number(d.pendingWithdrawalCount) || 0);
   if (typeof syncWithdrawProfileUI === 'function') syncWithdrawProfileUI();
   if (d.vip) renderVipUI(d.vip);
 }
@@ -3420,11 +3422,27 @@ function updateBalanceDisplay() {
   }
 
   const wdInfo = document.getElementById('wdInfo');
+  const wdBtn = document.getElementById('wdBtn');
+  if (wdBtn && !wdBtn.innerHTML.includes('fa-spinner')) {
+    if (pendingWithdrawalCount > 0) {
+      wdBtn.disabled = true;
+      wdBtn.style.opacity = '0.55';
+      wdBtn.style.cursor = 'not-allowed';
+      wdBtn.innerText = 'Pending Withdrawal Active';
+    } else {
+      wdBtn.disabled = false;
+      wdBtn.style.opacity = '';
+      wdBtn.style.cursor = '';
+      wdBtn.innerText = 'Confirm Cashout';
+    }
+  }
   if (wdInfo) {
     const msgs = window.HuluTerms?.buildBilingualMessages({
       wagerReqMult, depositOddReq, wagerLeft, depositOddsLeft
     });
-    if (!hasDep) {
+    if (pendingWithdrawalCount > 0) {
+      wdInfo.innerHTML = `<span style="color:#fbbf24;font-weight:800;">⏳ You already have a pending withdrawal. Wait until it is completed before requesting another. · በሂደት ላይ ያለ (Pending) የወጪ ጥያቄ ስላለዎት እስኪጠናቀቅ ይጠብቁ።</span>`;
+    } else if (!hasDep) {
       const infoTxt = wagerLeft > 0
         ? (msgs?.wageringToast || `Bonus play requires ${wagerReqMult}x wagering (${wagerLeft.toFixed(2)} ETB left) & first deposit before withdrawing.`)
         : (msgs?.firstDepositRequiredToast || 'First deposit required before withdrawal.');
@@ -3758,7 +3776,7 @@ const openWalletScreen = () => { navigateToTab('wallet'); loadHistoryList(); };
 const openDepositScreen = () => { loadDynamicPaymentAccounts(true); updateDepositBonusPreview(); syncDatabaseBalance(); navigateToTab('deposit'); };
 const openModal = id => { haptic('light'); document.getElementById(id).style.display = 'flex'; };
 const closeModal = id => { haptic('light'); document.getElementById(id).style.display = 'none'; };
-const openWithdrawDrawer = () => { syncWithdrawProfileUI(true); syncDatabaseBalance(); refreshBonusStatus(); openModal('modalWithdrawDrawer'); };
+const openWithdrawDrawer = () => { syncWithdrawProfileUI(true); updateBalanceDisplay(); syncDatabaseBalance(true); refreshBonusStatus(true); openModal('modalWithdrawDrawer'); };
 const openSupportModal = () => openModal('modalSupport');
 let termsLangMode = 'both';
 function renderTermsPageContent() {
@@ -4657,6 +4675,9 @@ async function submitWithdrawOrder() {
   if (publicCashierLimits.withdrawalsEnabled === false) {
     return toast("Withdrawals are temporarily paused by admin. Please try again later.", 'warning');
   }
+  if (pendingWithdrawalCount > 0) {
+    return toast("You already have a pending withdrawal. Wait until it is completed before requesting another. | በሂደት ላይ ያለ የወጪ ጥያቄ ስላለዎት እስኪጠናቀቅ ይጠብቁ።", 'warning');
+  }
   const prov = document.getElementById('wdMethod').value === 'CBE' ? 'CBE' : 'Telebirr';
   const firstName = savedWithdrawProfile.fullName || (document.getElementById('withdrawFirstName')?.value?.replace(/\s+/g, ' ').trim() || '');
   const amount = Number(document.getElementById('withdrawAmountInput').value);
@@ -4714,6 +4735,11 @@ async function submitWithdrawOrder() {
 
   if (!d.success) {
     const mLow = String(d.message || '').toLowerCase();
+    if (d.code === 'PENDING_WITHDRAWAL_EXISTS' || mLow.includes('pending withdrawal')) {
+      pendingWithdrawalCount = 1;
+      updateBalanceDisplay();
+      return toast(d.message || "You already have a pending withdrawal.", 'warning');
+    }
     if (d.code === 'FIRST_DEPOSIT_REQUIRED' || mLow.includes('first deposit') || mLow.includes('wagering') || mLow.includes('odds')) {
       return toast(d.message || "Cashout failed", 'error', {
         actionLabel: seeMoreLabel,
@@ -4730,10 +4756,12 @@ async function submitWithdrawOrder() {
   syncWithdrawProfileUI(false);
 
   haptic('success');
+  pendingWithdrawalCount = d.pendingWithdrawalCount != null ? Number(d.pendingWithdrawalCount) : 1;
   currentBalance = d.newBalance != null ? d.newBalance : (currentBalance - amount);
   updateBalanceDisplay();
   closeModal('modalWithdrawDrawer');
   invalidateClientCache('/api/cashier/history');
+  refreshBonusStatus(true);
   loadHistoryList();
   toast(`Cashout of ${amount} ETB submitted! Processing timer: 25:00`, 'success');
 }
@@ -5728,6 +5756,11 @@ async function loadHistoryList() {
       </div>
     </div>`;
   }).join('');
+  const nextPendingCount = hasPendingWd ? 1 : 0;
+  if (pendingWithdrawalCount !== nextPendingCount) {
+    pendingWithdrawalCount = nextPendingCount;
+    updateBalanceDisplay();
+  }
   if (hasPendingWd) {
     wdCountdownTimer = setInterval(tickWdCountdowns, 1000);
   }
