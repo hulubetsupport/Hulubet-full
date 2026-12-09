@@ -20,13 +20,14 @@ const MODULES = [
   require('./winning-clover-5'),
   require('./multi-hot-megawin'),
   require('./weyala-road'),
-  require('./abyssinia-mines')
+  require('./abyssinia-mines'),
+  require('./safari-simba')
 ];
 
 const INSTANT_GAMES = [
   'KenoFast', 'ClassicKeno', 'Slot777', 'AviaMasters', 'PlinkoX',
   'Roulette', 'ChickenRoad2', 'RoastedChicken', 'MegaBlock', 'YoungBuffalo', 'HitCoins2',
-  'WinningClover5', 'MultiHotMegawin'
+  'WinningClover5', 'MultiHotMegawin', 'SafariSimba'
 ];
 const CRASH_GAMES = ['Aviator', 'JetX'];
 

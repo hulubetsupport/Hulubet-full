@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Safari Simba — HuluBet</title>
+  <script src="/game-bridge.js"></script>
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --gold-1: #fef9c3;
+      --gold-2: #facc15;
+      --gold-3: #d97706;
+      --gold-4: #78350f;
+      --emerald: #00f076;
+      --text-main: #fffbeb;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+      background: #0d161b;
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      padding: var(--safe-top) 0 var(--safe-bottom);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .game-app {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      height: 100%;
+      max-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      background: url('/assets/aistudio/1796822888926_e140e7f3.jpg') center bottom / cover no-repeat;
+      box-shadow: 0 0 50px rgba(0, 0, 0, 0.92);
+    }
+
+    .savannah-scrim {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(180deg, rgba(10, 20, 28, 0.34) 0%, rgba(10, 20, 28, 0.05) 35%, rgba(25, 14, 4, 0.14) 72%, rgba(16, 9, 2, 0.65) 100%);
+      z-index: 0;
+    }
+
+    /* Top Minimal Bar */
+    .top-meta-bar {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px 2px;
+      font-size: 11px;
+      font-weight: 800;
+      color: rgba(255, 251, 235, 0.88);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+      flex-shrink: 0;
+    }
+    .back-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(12, 18, 26, 0.64);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #fffbeb;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .back-pill:active { transform: scale(0.95); }
+    .tag-row { display: flex; align-items: center; gap: 6px; }
+    .mode-pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(12, 18, 26, 0.62);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      color: #fde047;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    /* Bamboo Cabinet Stage */
+    .cabinet-stage-wrap {
+      position: relative;
+      z-index: 3;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 6px 0;
+    }
+
+    .cabinet-frame-box {
+      position: relative;
+      width: 100%;
+      max-width: 416px;
+      aspect-ratio: 1280 / 1206;
+      max-height: 100%;
+    }
+
+    .cabinet-frame-img {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      pointer-events: none;
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.65));
+    }
+
+    /* Left Multiplier Reel Overlay positioned over the painted left wooden windows */
+    .mult-overlay {
+      position: absolute;
+      z-index: 2;
+      left: 7.5%;
+      top: 34.6%;
+      width: 11.8%;
+      height: 44.6%;
+      display: grid;
+      grid-template-rows: 1fr 1.14fr 1fr;
+      gap: 2px;
+      pointer-events: none;
+    }
+
+    .mult-slot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(16px, 5.2vw, 22px);
+      font-weight: 900;
+      color: rgba(254, 243, 199, 0.42);
+      text-shadow: 0 2px 3px rgba(0, 0, 0, 0.85);
+      transition: transform 0.2s ease, color 0.2s ease;
+    }
+    .mult-slot.active-center {
+      font-size: clamp(24px, 7.6vw, 32px);
+      background: linear-gradient(180deg, #fffbeb 0%, #fde047 45%, #d97706 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 2px 0 #451a03) drop-shadow(0 0 8px rgba(250, 204, 21, 0.75));
+      transform: scale(1.06);
+    }
+    .mult-overlay.spinning .mult-slot {
+      animation: multBlur 0.14s linear infinite alternate;
+    }
+    @keyframes multBlur {
+      from { transform: translateY(-4px); opacity: 0.45; }
+      to { transform: translateY(4px); opacity: 0.95; }
+    }
+
+    /* Main 3x3 Reel Grid Overlay inside the bamboo borders */
+    .reels-overlay {
+      position: absolute;
+      z-index: 2;
+      left: 21.3%;
+      top: 28.0%;
+      width: 70.4%;
+      height: 57.4%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2px;
+      overflow: hidden;
+      border-radius: 3px;
+    }
+
+    .reel-col {
+      position: relative;
+      display: grid;
+      grid-template-rows: repeat(3, 1fr);
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      overflow: hidden;
+    }
+
+    .sym-img {
+      width: 90%;
+      height: 90%;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.55));
+      transition: transform 0.22s ease;
+    }
+
+    .cell.land-bounce .sym-img {
+      animation: symLand 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
+    }
+    @keyframes symLand {
+      0% { transform: translateY(-16%) scale(0.92); opacity: 0.7; }
+      65% { transform: translateY(4%) scale(1.05); opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    .cell.win-pulse .sym-img {
+      animation: winPulse 0.65s ease-in-out infinite alternate;
+      filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.95));
+    }
+    @keyframes winPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.1); }
+    }
+
+    /* Spinning strip overlay per column */
+    .reel-strip {
+      position: absolute;
+      inset: 0;
+      display: none;
+      overflow: hidden;
+      z-index: 4;
+      background: rgba(18, 48, 68, 0.72);
+    }
+    .reel-col.spinning .reel-strip { display: block; }
+    .reel-col.spinning .cell { opacity: 0; }
+    .reel-strip-track {
+      display: flex;
+      flex-direction: column;
+      height: 200%;
+      animation: spinScroll 0.24s linear infinite;
+    }
+    .strip-slot {
+      height: 16.6667%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+    }
+    .strip-slot img { width: 82%; height: 82%; object-fit: contain; filter: blur(0.6px); }
+    @keyframes spinScroll {
+      from { transform: translateY(-50%); }
+      to { transform: translateY(0%); }
+    }
+
+    /* Expanding Symbol Full-Column Vertical Banner */
+    .expanded-banner {
+      position: absolute;
+      inset: 3px 2px;
+      z-index: 5;
+      border-radius: 8px;
+      border: 2.5px solid #facc15;
+      background:
+        linear-gradient(180deg, rgba(125, 211, 252, 0.85) 0%, rgba(253, 224, 71, 0.45) 68%, rgba(21, 128, 61, 0.92) 100%);
+      box-shadow: 0 0 16px rgba(250, 204, 21, 0.85), inset 0 0 14px rgba(255, 255, 255, 0.5);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 3px;
+      overflow: hidden;
+      animation: expandReel 0.36s cubic-bezier(0.22, 1.28, 0.36, 1) forwards;
+    }
+    .expanded-banner img {
+      width: 96%;
+      height: 76%;
+      object-fit: contain;
+      filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+    }
+    .expanded-tag {
+      margin-top: 2px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(20, 83, 45, 0.92);
+      border: 1px solid #fde047;
+      color: #fef08a;
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+    }
+    @keyframes expandReel {
+      from { transform: scaleY(0.32); opacity: 0.2; }
+      to { transform: scaleY(1); opacity: 1; }
+    }
+
+    /* SVG Payline Beams */
+    .paylines-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 6;
+      pointer-events: none;
+    }
+    .payline-beam {
+      fill: none;
+      stroke: #fde047;
+      stroke-width: 5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter: drop-shadow(0 0 6px #f97316);
+      stroke-dasharray: 420;
+      stroke-dashoffset: 420;
+      animation: drawBeam 0.38s ease-out forwards;
+    }
+    @keyframes drawBeam { to { stroke-dashoffset: 0; } }
+
+    .win-badge-float {
+      position: absolute;
+      left: 50%;
+      bottom: 5%;
+      transform: translateX(-50%) scale(0.85);
+      z-index: 8;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #166534 0%, #052e16 100%);
+      border: 2px solid #facc15;
+      color: #fef08a;
+      font-size: clamp(15px, 4.6vw, 20px);
+      font-weight: 900;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.8), 0 0 18px rgba(250, 204, 21, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+    }
+    .win-badge-float.visible {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    /* Floating Action Row (X2 Gamble / Collect appear cleanly when a win awaits) */
+    .win-action-bar {
+      position: relative;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 36px;
+      padding: 0 14px;
+      margin-bottom: 2px;
+      flex-shrink: 0;
+    }
+    .win-action-pill {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+      transition: transform 0.12s ease;
+    }
+    .win-action-pill.visible { display: inline-flex; }
+    .win-action-pill:active { transform: scale(0.94); }
+    .win-action-pill.gamble {
+      background: linear-gradient(180deg, #facc15 0%, #b45309 100%);
+      border: 1.5px solid #fffbeb;
+      color: #1c0b02;
+    }
+    .win-action-pill.collect {
+      background: linear-gradient(180deg, #00f076 0%, #047857 100%);
+      border: 1.5px solid #bbf7d0;
+      color: #032211;
+    }
+    .win-status-chip {
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(12, 18, 26, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .win-status-chip.hidden { display: none; }
+
+    /* Main Circular Controls Deck (Matches Screenshot_20261209_184752) */
+    .controls-deck {
+      position: relative;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 2px 12px 10px;
+      flex-shrink: 0;
+    }
+
+    .spin-circle-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(14px, 5vw, 24px);
+    }
+
+    .side-circle-btn {
+      width: clamp(54px, 15vw, 62px);
+      height: clamp(54px, 15vw, 62px);
+      border-radius: 50%;
+      border: 2.5px solid #facc15;
+      background: radial-gradient(circle at 50% 35%, rgba(45, 32, 14, 0.88), rgba(14, 11, 5, 0.94));
+      color: #fffbeb;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.4), 0 6px 14px rgba(0, 0, 0, 0.65);
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .side-circle-btn:active { transform: scale(0.92); }
+    .side-circle-btn.active {
+      border-color: #00f076;
+      color: #00f076;
+      box-shadow: 0 0 16px rgba(0, 240, 118, 0.55), 0 6px 14px rgba(0, 0, 0, 0.65);
+    }
+    .side-circle-btn svg { width: 24px; height: 24px; fill: currentColor; }
+    .side-circle-sub {
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      margin-top: 1px;
+    }
+
+    .spin-hub {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .main-spin-btn {
+      width: clamp(86px, 24vw, 102px);
+      height: clamp(86px, 24vw, 102px);
+      border-radius: 50%;
+      border: 3px solid #fde047;
+      background: radial-gradient(circle at 50% 35%, rgba(56, 38, 12, 0.85), rgba(16, 12, 4, 0.94));
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.6), 0 10px 22px rgba(0, 0, 0, 0.72);
+      transition: transform 0.12s ease;
+    }
+    .main-spin-btn:active { transform: scale(0.94); }
+    .main-spin-btn svg { width: 64%; height: 64%; fill: currentColor; transition: transform 0.25s ease; }
+    .main-spin-btn.spinning svg { animation: spinIcon 0.75s linear infinite; }
+    @keyframes spinIcon { to { transform: rotate(360deg); } }
+
+    .turbo-badge-btn {
+      position: absolute;
+      top: -4px;
+      right: -10px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      background: rgba(16, 20, 28, 0.88);
+      color: #fef08a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+    }
+    .turbo-badge-btn.active {
+      border-color: #00f076;
+      background: #064e3b;
+      color: #00f076;
+      box-shadow: 0 0 12px rgba(0, 240, 118, 0.65);
+    }
+    .turbo-badge-btn svg { width: 16px; height: 16px; fill: currentColor; }
+
+    /* Bottom HUD Strip (Menu | Balance | Bet | Sound) */
+    .bottom-hud-strip {
+      display: grid;
+      grid-template-columns: 38px 1fr 1fr 38px;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(14, 18, 24, 0.72);
+      color: #fffbeb;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .hud-icon-btn:active { transform: scale(0.92); }
+    .hud-icon-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+    .hud-pill {
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid rgba(250, 204, 21, 0.42);
+      background: rgba(24, 18, 8, 0.74);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 8px;
+      text-align: center;
+    }
+    .hud-pill.clickable { cursor: pointer; }
+    .hud-pill.clickable:active { transform: scale(0.97); }
+    .hud-label {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: #fde047;
+      line-height: 1;
+    }
+    .hud-value {
+      font-size: 13px;
+      font-weight: 900;
+      color: #ffffff;
+      line-height: 1.25;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Modals & Drawer */
+    .drawer-backdrop, .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: rgba(6, 10, 14, 0.84);
+      backdrop-filter: blur(5px);
+      display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+    .modal-backdrop.open { display: flex; align-items: center; justify-content: center; padding: 14px; }
+
+    .drawer-panel {
+      position: absolute;
+      top: 0; bottom: 0; left: 0;
+      width: 76%; max-width: 290px;
+      background: #0c141d;
+      border-right: 1.5px solid #facc15;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .drawer-hdr {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+    .drawer-title { font-size: 15px; font-weight: 900; color: #fde047; }
+    .drawer-close {
+      background: transparent; border: none; color: #facc15; font-size: 20px; font-weight: 900; cursor: pointer;
+    }
+    .drawer-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(250, 204, 21, 0.25);
+      background: rgba(255, 255, 255, 0.04);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .drawer-item:active { background: rgba(250, 204, 21, 0.14); }
+
+    .modal-card {
+      width: 100%;
+      max-width: 390px;
+      max-height: 86dvh;
+      overflow-y: auto;
+      background: #0e1722;
+      border: 1.5px solid #facc15;
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.9);
+    }
+    .modal-hdr {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 8px;
+    }
+    .modal-title { font-size: 15px; font-weight: 900; color: #fde047; }
+    .close-x {
+      width: 28px; height: 28px; border-radius: 7px;
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      background: transparent; color: #fde047; font-size: 15px; font-weight: 900; cursor: pointer;
+    }
+
+    .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .preset-chip {
+      padding: 10px 6px; border-radius: 9px;
+      border: 1px solid rgba(250, 204, 21, 0.3);
+      background: rgba(255,255,255,0.05); color: #fff;
+      font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .preset-chip.selected {
+      background: linear-gradient(180deg, #facc15, #b45309);
+      color: #1c0a02; border-color: #fffbeb;
+    }
+    .custom-bet-row { display: flex; gap: 8px; }
+    .custom-bet-input {
+      flex: 1; height: 42px; border-radius: 9px;
+      border: 1.5px solid #facc15; background: #070d14;
+      color: #fef08a; font-size: 15px; font-weight: 800; padding: 0 12px; outline: none;
+    }
+    .primary-cta {
+      height: 42px; padding: 0 16px; border-radius: 9px;
+      border: none; background: #00f076; color: #021208;
+      font-size: 13px; font-weight: 900; cursor: pointer;
+    }
+
+    /* Paytable */
+    .pt-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .pt-box {
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(250, 204, 21, 0.24);
+      border-radius: 10px; padding: 7px 5px;
+      display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+    }
+    .pt-box img { width: 42px; height: 42px; object-fit: contain; }
+    .pt-box-name { font-size: 10px; color: #cbd5e1; font-weight: 700; }
+    .pt-box-val { font-size: 12px; color: #fde047; font-weight: 900; }
+    .rules-txt { font-size: 11.5px; line-height: 1.48; color: #cbd5e1; }
+    .rules-txt h4 { margin: 8px 0 4px; color: #fde047; font-size: 12px; text-transform: uppercase; }
+    .paylines-chart { display: flex; justify-content: center; gap: 14px; padding: 6px 0; }
+    .pl-mini {
+      width: 68px; height: 54px; border-radius: 8px;
+      border: 1px solid rgba(0, 240, 118, 0.25); background: #070d14; padding: 4px;
+    }
+
+    /* X2 Gamble Modal */
+    .gamble-cards-hist { display: flex; justify-content: center; gap: 8px; }
+    .hist-card {
+      width: 38px; height: 52px; border-radius: 6px; background: #f8fafc;
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+    }
+    .hist-card.red { color: #dc2626; }
+    .hist-card.black { color: #0f172a; }
+    .gamble-deck-area { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0; }
+    .gamble-card-slot {
+      width: 76px; height: 106px; border-radius: 9px; border: 2px solid #facc15;
+      background: radial-gradient(circle at 50% 45%, #166534 0%, #052e16 100%);
+      display: flex; align-items: center; justify-content: center; font-size: 38px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.8); transition: transform 0.32s ease;
+    }
+    .gamble-card-slot.flash { animation: gambleFlash 0.35s steps(2, end) infinite; }
+    @keyframes gambleFlash {
+      0% { border-color: #ef4444; box-shadow: 0 0 14px rgba(239, 68, 68, 0.65); }
+      50% { border-color: #f8fafc; box-shadow: 0 0 14px rgba(148, 163, 184, 0.65); }
+    }
+    .gamble-card-slot.flipped { background: #ffffff; transform: rotateY(360deg); animation: none; }
+    .gamble-choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .gamble-btn {
+      height: 44px; border-radius: 9px; font-size: 14px; font-weight: 900; letter-spacing: 0.8px; cursor: pointer;
+    }
+    .gamble-btn.red { background: linear-gradient(180deg, #dc2626, #7f1d1d); border: 2px solid #fca5a5; color: #fff; }
+    .gamble-btn.black { background: linear-gradient(180deg, #1f2937, #030712); border: 2px solid #94a3b8; color: #f8fafc; }
+    .gamble-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .toast-box {
+      position: absolute;
+      top: 46px; left: 50%; transform: translateX(-50%) translateY(-10px);
+      z-index: 60; padding: 8px 14px; border-radius: 9px;
+      background: rgba(12, 18, 26, 0.94); border: 1.5px solid #facc15; color: #fef08a;
+      font-size: 12px; font-weight: 800; opacity: 0; pointer-events: none; transition: all 0.2s ease;
+      max-width: 90%; text-align: center;
+    }
+    .toast-box.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div id="game-app" class="game-app">
+    <div class="savannah-scrim"></div>
+    <div id="toastBox" class="toast-box"></div>
+
+    <!-- Minimal Top Meta Bar -->
+    <div class="top-meta-bar">
+      <button type="button" id="btnBackLobby" class="back-pill">← Lobby</button>
+      <div class="tag-row">
+        <span id="turboPill" class="mode-pill" style="display:none;">⚡ TURBO</span>
+        <span class="mode-pill">5 LINES · UP TO 150×</span>
+      </div>
+    </div>
+
+    <!-- Bamboo Frame + Left Multiplier Reel + 3x3 Reels -->
+    <div class="cabinet-stage-wrap">
+      <div class="cabinet-frame-box">
+        <img class="cabinet-frame-img" src="/assets/aistudio/20261209_183109_cc1df4e6.png" alt="Safari Simba Reels Frame" />
+
+        <!-- Left Multiplier Reel -->
+        <div id="multOverlay" class="mult-overlay" aria-label="Multiplier Reel">
+          <div id="multTop" class="mult-slot">3x</div>
+          <div id="multMid" class="mult-slot active-center">5x</div>
+          <div id="multBot" class="mult-slot">1x</div>
+        </div>
+
+        <!-- 3x3 Main Reels -->
+        <div id="reelGrid" class="reels-overlay" aria-label="Safari Simba 3 by 3 Reels">
+          <div class="reel-col" data-col="0">
+            <div class="cell" data-col="0" data-row="0"></div>
+            <div class="cell" data-col="0" data-row="1"></div>
+            <div class="cell" data-col="0" data-row="2"></div>
+            <div class="reel-strip"><div class="reel-strip-track"></div></div>
+          </div>
+          <div class="reel-col" data-col="1">
+            <div class="cell" data-col="1" data-row="0"></div>
+            <div class="cell" data-col="1" data-row="1"></div>
+            <div class="cell" data-col="1" data-row="2"></div>
+            <div class="reel-strip"><div class="reel-strip-track"></div></div>
+          </div>
+          <div class="reel-col" data-col="2">
+            <div class="cell" data-col="2" data-row="0"></div>
+            <div class="cell" data-col="2" data-row="1"></div>
+            <div class="cell" data-col="2" data-row="2"></div>
+            <div class="reel-strip"><div class="reel-strip-track"></div></div>
+          </div>
+
+          <svg id="paylinesSvg" class="paylines-svg" viewBox="0 0 300 300" preserveAspectRatio="none"></svg>
+          <div id="winBadgeFloat" class="win-badge-float">+0.00 ETB</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Win / Gamble / Status Action Strip -->
+    <div class="win-action-bar">
+      <button type="button" id="btnGambleOpen" class="win-action-pill gamble">×2 GAMBLE</button>
+      <button type="button" id="btnCollectWin" class="win-action-pill collect">COLLECT <span id="collectValPill">0.00</span></button>
+      <span id="statusHintChip" class="win-status-chip">Expanding Zebra · Elephant · Tiger</span>
+    </div>
+
+    <!-- Bottom Savannah Controls & HUD -->
+    <div class="controls-deck">
+      <div class="spin-circle-row">
+        <button type="button" id="btnAutoSpin" class="side-circle-btn" aria-label="Auto Spin">
+          <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+          <span id="autoBtnLabel" class="side-circle-sub">AUTO</span>
+        </button>
+
+        <div class="spin-hub">
+          <button type="button" id="btnSpin" class="main-spin-btn" aria-label="Spin">
+            <svg viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0020 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 004 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/><path d="M10.5 9.2v5.6L15 12z"/></svg>
+          </button>
+          <button type="button" id="btnTurbo" class="turbo-badge-btn" title="Turbo Mode" aria-label="Toggle Turbo">
+            <svg viewBox="0 0 24 24"><path d="M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66.19-.34.05-.08.07-.12C8.48 10.94 10.42 7.54 13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15C12.96 17.55 11 21 11 21z"/></svg>
+          </button>
+        </div>
+
+        <button type="button" id="btnChooseBet" class="side-circle-btn" aria-label="Choose Bet">
+          <svg viewBox="0 0 24 24"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"/></svg>
+          <span class="side-circle-sub">BET</span>
+        </button>
+      </div>
+
+      <div class="bottom-hud-strip">
+        <button type="button" id="btnMenu" class="hud-icon-btn" aria-label="Menu">
+          <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+        </button>
+
+        <div class="hud-pill">
+          <span class="hud-label">BALANCE</span>
+          <span id="balanceVal" class="hud-value">20.00 ETB</span>
+        </div>
+
+        <div id="betHudPill" class="hud-pill clickable" role="button" tabindex="0">
+          <span class="hud-label">BET</span>
+          <span id="betVal" class="hud-value">5.00 ETB</span>
+        </div>
+
+        <button type="button" id="btnSound" class="hud-icon-btn" aria-label="Toggle Sound">
+          <span id="soundIconGlyph" style="font-size:17px;">🔊</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Left Menu Drawer -->
+    <div id="drawerBackdrop" class="drawer-backdrop">
+      <div class="drawer-panel">
+        <div class="drawer-hdr">
+          <span class="drawer-title">SAFARI SIMBA</span>
+          <button type="button" id="btnDrawerClose" class="drawer-close">✕</button>
+        </div>
+        <div style="font-size:11px;color:#94a3b8;">Spin ID: <strong id="spinIdTxt" style="color:#fde047;">—</strong></div>
+        <div class="drawer-item" id="menuPaytable"><span>Paytable & Rules</span><span>🏆</span></div>
+        <div class="drawer-item" id="menuBet"><span>Choose Bet</span><span>💵</span></div>
+        <div class="drawer-item" id="menuSound"><span>Sound Effects</span><span id="drawerSoundTxt">ON</span></div>
+        <div class="drawer-item" id="menuExit"><span>Return to Lobby</span><span>↩</span></div>
+      </div>
+    </div>
+
+    <!-- Choose Bet Modal -->
+    <div id="betModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-hdr">
+          <span class="modal-title">CHOOSE BET (ETB)</span>
+          <button type="button" class="close-x" data-close="betModal">✕</button>
+        </div>
+        <div id="betPresetGrid" class="preset-grid"></div>
+        <div class="custom-bet-row">
+          <input id="customBetInput" class="custom-bet-input" type="number" min="2" max="1000" step="1" placeholder="2 – 1000 ETB" />
+          <button type="button" id="btnApplyBet" class="primary-cta">APPLY</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Auto Spin Modal -->
+    <div id="autoModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-hdr">
+          <span class="modal-title">AUTO SPIN</span>
+          <button type="button" class="close-x" data-close="autoModal">✕</button>
+        </div>
+        <div class="preset-grid">
+          <button type="button" class="preset-chip auto-opt" data-count="10">10 Spins</button>
+          <button type="button" class="preset-chip auto-opt" data-count="25">25 Spins</button>
+          <button type="button" class="preset-chip auto-opt" data-count="50">50 Spins</button>
+          <button type="button" class="preset-chip auto-opt" data-count="100">100 Spins</button>
+        </div>
+        <button type="button" id="btnStopAuto" class="primary-cta" style="display:none;background:#ef4444;color:#fff;">STOP AUTO SPIN</button>
+      </div>
+    </div>
+
+    <!-- X2 Gamble Modal -->
+    <div id="gambleModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-hdr">
+          <span class="modal-title">×2 GAMBLE FEATURE</span>
+          <button type="button" id="btnGambleClose" class="close-x">✕</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;">
+          <span>Current Win: <strong id="gambleCurWin" style="color:#fde047;">0.00 ETB</strong></span>
+          <span>Double To: <strong id="gambleNextWin" style="color:#00f076;">0.00 ETB</strong></span>
+        </div>
+        <div id="gambleHistRow" class="gamble-cards-hist"></div>
+        <div class="gamble-deck-area">
+          <div id="gambleCardSlot" class="gamble-card-slot flash">🦁</div>
+          <div id="gambleHint" style="font-size:11.5px;color:#cbd5e1;font-weight:700;text-align:center;">Choose RED or BLACK to double</div>
+        </div>
+        <div class="gamble-choice-row">
+          <button type="button" id="btnGambleRed" class="gamble-btn red">RED ♦ ♥</button>
+          <button type="button" id="btnGambleBlack" class="gamble-btn black">BLACK ♣ ♠</button>
+        </div>
+        <button type="button" id="btnGambleTake" class="primary-cta">TAKE WIN</button>
+      </div>
+    </div>
+
+    <!-- Paytable & Rules Modal -->
+    <div id="infoModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-hdr">
+          <span class="modal-title">PAYTABLE & RULES</span>
+          <button type="button" class="close-x" data-close="infoModal">✕</button>
+        </div>
+        <div style="font-size:11.5px;color:#cbd5e1;">Wins for current bet (<strong id="ptBetEcho" style="color:#fde047;">5.00 ETB</strong>):</div>
+        <div id="paytableGrid" class="pt-list"></div>
+        <div class="rules-txt">
+          <h4>Expanding Symbols (Zebra · Elephant · Tiger)</h4>
+          <p style="margin:0;">If three identical expandable symbols appear in the 1st vertical reel, they merge and expand full-height. The 2nd and/or 3rd reels also expand when filled with that same symbol.</p>
+          <h4>Multiplier Reel & ×2 Gamble</h4>
+          <p style="margin:0;">The left Multiplier Reel lands on 1x, 2x, 3x, 4x, or 5x and multiplies any winning spin (up to 150× max win). Winning rounds can be doubled with Red/Black cards via ×2 Gamble.</p>
+          <h4>5 Winning Paylines</h4>
+          <div class="paylines-chart">
+            <svg class="pl-mini" viewBox="0 0 68 54">
+              <line x1="8" y1="27" x2="60" y2="27" stroke="#f97316" stroke-width="2.5"/>
+              <line x1="8" y1="12" x2="60" y2="12" stroke="#f97316" stroke-width="2.5"/>
+              <line x1="8" y1="42" x2="60" y2="42" stroke="#f97316" stroke-width="2.5"/>
+            </svg>
+            <svg class="pl-mini" viewBox="0 0 68 54">
+              <line x1="10" y1="10" x2="58" y2="44" stroke="#f97316" stroke-width="2.5"/>
+              <line x1="10" y1="44" x2="58" y2="10" stroke="#f97316" stroke-width="2.5"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const SYMBOLS = [
+        { id: 'emerald',  name: 'Emerald S',  mult: 15, expandable: false, img: '/assets/aistudio/1796829448787_1__e5074d63.png' },
+        { id: 'zebra',    name: 'Zebra',      mult: 10, expandable: true,  img: '/assets/aistudio/1796829448787_2__85673231.png' },
+        { id: 'lion',     name: 'White Lion', mult: 5,  expandable: false, img: '/assets/aistudio/1796829448787_4__6e04fa8c.png' },
+        { id: 'elephant', name: 'Elephant',   mult: 5,  expandable: true,  img: '/assets/aistudio/1796829448787_3__3a8481ee.png' },
+        { id: 'tiger',    name: 'Tiger',      mult: 4,  expandable: true,  img: '/assets/aistudio/1796829448787_5__93731a74.png' },
+        { id: 'J',        name: 'J',          mult: 2,  expandable: false, img: '/assets/aistudio/1796829448787_6__8f844158.png' },
+        { id: 'Q',        name: 'Q',          mult: 2,  expandable: false, img: '/assets/aistudio/1796829448787_7__98bd040f.png' },
+        { id: 'A',        name: 'A',          mult: 2,  expandable: false, img: '/assets/aistudio/1796829448787_8__01bc9fcd.png' },
+        { id: 'K',        name: 'K',          mult: 2,  expandable: false, img: '/assets/aistudio/1796829448787_9__97ab0f8a.png' }
+      ];
+      const SYMBOL_MAP = Object.fromEntries(SYMBOLS.map(s => [s.id, s]));
+      const PAYLINES = [[1, 1, 1], [0, 0, 0], [2, 2, 2], [0, 1, 2], [2, 1, 0]];
+      const BET_PRESETS = [2, 4, 5, 10, 20, 50, 100, 200, 500];
+      const MULT_VALUES = [1, 2, 3, 4, 5];
+
+      let INIT_DATA = window.Telegram?.WebApp?.initData || '';
+      if (!INIT_DATA && window.parent === window) INIT_DATA = 'demo_session';
+
+      let currentBalance = 20.00;
+      let currentBet = 5;
+      let isAnimating = false;
+      let isTurbo = false;
+      let isAutoplay = false;
+      let autoplayLeft = 0;
+      let soundOn = true;
+      let pendingGamble = null;
+      let audioCtx = null;
+
+      const $ = id => document.getElementById(id);
+      const formatETB = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ETB';
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const getCellEl = (c, r) => document.querySelector(`.cell[data-col="${c}"][data-row="${r}"]`);
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $('toastBox');
+        el.textContent = msg;
+        el.classList.add('visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('visible'), 2500);
+      }
+
+      function playTone(freq, dur = 0.08, type = 'sine', vol = 0.05) {
+        if (!soundOn) return;
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          g.gain.setValueAtTime(vol, audioCtx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+          osc.connect(g); g.connect(audioCtx.destination);
+          osc.start(); osc.stop(audioCtx.currentTime + dur);
+        } catch (_) {}
+      }
+
+      function authHeaders() {
+        return { 'Content-Type': 'application/json', 'x-telegram-init-data': INIT_DATA || 'demo_session' };
+      }
+
+      function updateBalanceUI(val) {
+        currentBalance = Math.max(0, Number(val) || 0);
+        $('balanceVal').textContent = formatETB(currentBalance);
+      }
+
+      function updateBetUI() {
+        $('betVal').textContent = formatETB(currentBet);
+        $('ptBetEcho').textContent = formatETB(currentBet);
+        renderPaytable();
+        document.querySelectorAll('.preset-chip[data-bet]').forEach(btn => {
+          btn.classList.toggle('selected', Number(btn.dataset.bet) === currentBet);
+        });
+      }
+
+      function setMultReel(centerVal) {
+        const idx = MULT_VALUES.indexOf(centerVal);
+        const safeIdx = idx >= 0 ? idx : 0;
+        $('multTop').textContent = MULT_VALUES[(safeIdx + 4) % 5] + 'x';
+        $('multMid').textContent = MULT_VALUES[safeIdx] + 'x';
+        $('multBot').textContent = MULT_VALUES[(safeIdx + 1) % 5] + 'x';
+      }
+
+      function clearRoundOverlays() {
+        $('paylinesSvg').innerHTML = '';
+        $('winBadgeFloat').classList.remove('visible');
+        document.querySelectorAll('.cell.win-pulse').forEach(c => c.classList.remove('win-pulse'));
+        document.querySelectorAll('.expanded-banner').forEach(b => b.remove());
+      }
+
+      function renderGrid(grid) {
+        clearRoundOverlays();
+        for (let c = 0; c < 3; c++) {
+          for (let r = 0; r < 3; r++) {
+            const sym = SYMBOL_MAP[grid[c][r]] || SYMBOLS[0];
+            const el = getCellEl(c, r);
+            if (el) {
+              el.innerHTML = `<img class="sym-img" src="${sym.img}" alt="${sym.name}" />`;
+            }
+          }
+        }
+      }
+
+      function populateSpinStrips() {
+        document.querySelectorAll('.reel-strip-track').forEach(track => {
+          let html = '';
+          for (let i = 0; i < 3; i++) {
+            const s = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+            html += `<div class="strip-slot"><img src="${s.img}" alt="" /></div>`;
+          }
+          track.innerHTML = html + html;
+        });
+      }
+
+      function showWinActionButtons(gambleOpen, winAmt) {
+        $('btnGambleOpen').classList.toggle('visible', !!gambleOpen);
+        $('btnCollectWin').classList.toggle('visible', !!gambleOpen);
+        $('collectValPill').textContent = formatETB(winAmt);
+        $('statusHintChip').classList.toggle('hidden', !!gambleOpen);
+      }
+
+      function drawWinBeams(winningLines, payout) {
+        const colX = [50, 150, 250];
+        const rowY = [50, 150, 250];
+        let svg = '';
+        winningLines.forEach(w => {
+          const line = PAYLINES[w.lineIndex];
+          if (!line) return;
+          const pts = line.map((r, c) => `${colX[c]},${rowY[r]}`).join(' ');
+          svg += `<polyline class="payline-beam" points="${pts}" />`;
+          line.forEach((r, c) => getCellEl(c, r)?.classList.add('win-pulse'));
+        });
+        $('paylinesSvg').innerHTML = svg;
+        if (payout > 0) {
+          $('winBadgeFloat').textContent = '+' + formatETB(payout);
+          $('winBadgeFloat').classList.add('visible');
+        }
+      }
+
+      function renderExpandedReels(expandedReels) {
+        if (!Array.isArray(expandedReels) || !expandedReels.length) return;
+        expandedReels.forEach(item => {
+          const sym = SYMBOL_MAP[item.symbolId];
+          const colEl = document.querySelector(`.reel-col[data-col="${item.col}"]`);
+          if (!sym || !colEl) return;
+          const banner = document.createElement('div');
+          banner.className = 'expanded-banner';
+          banner.innerHTML = `<img src="${sym.img}" alt="${sym.name}" /><span class="expanded-tag">${sym.name} EXPAND</span>`;
+          colEl.appendChild(banner);
+        });
+      }
+
+      async function collectPendingWin(silent = false) {
+        if (!pendingGamble) return;
+        const g = pendingGamble;
+        pendingGamble = null;
+        showWinActionButtons(false, 0);
+
+        let finalBal = g.finalBalanceIfTake;
+        try {
+          const resp = await fetch('/api/games/safari-simba/play', {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify({ action: 'collect', betId: g.betId })
+          });
+          const data = await resp.json();
+          if (data?.success && data.newBalance !== undefined) finalBal = Number(data.newBalance);
+        } catch (_) {}
+
+        updateBalanceUI(finalBal);
+        if (!silent) {
+          playTone(880, 0.1, 'triangle', 0.06);
+          showToast(`Collected ${formatETB(g.winAmount)}`);
+        }
+        try {
+          parent.postMessage({ type: 'BALANCE_UPDATE', newBalance: finalBal }, '*');
+          parent.postMessage({ type: 'BET_ENDED' }, '*');
+        } catch (_) {}
+      }
+
+      async function runSpin() {
+        if (isAnimating) return;
+        if (pendingGamble) await collectPendingWin(true);
+
+        if (currentBet > currentBalance) {
+          stopAutoplay();
+          showToast(`Insufficient balance (need ${formatETB(currentBet)})`);
+          return;
+        }
+
+        isAnimating = true;
+        clearRoundOverlays();
+        showWinActionButtons(false, 0);
+        $('btnSpin').classList.add('spinning');
+        playTone(280, 0.07, 'triangle', 0.05);
+        try { parent.postMessage({ type: 'BET_STARTED' }, '*'); } catch (_) {}
+
+        populateSpinStrips();
+        const reelCols = [0, 1, 2].map(i => document.querySelector(`.reel-col[data-col="${i}"]`));
+        reelCols.forEach(col => col.classList.add('spinning'));
+        $('multOverlay').classList.add('spinning');
+
+        let result = null;
+        try {
+          const resp = await fetch('/api/games/safari-simba/play', {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify({ action: 'spin', betAmount: currentBet })
+          });
+          result = await resp.json();
+        } catch (_) {
+          result = { success: false, message: 'Network error. Please retry.' };
+        }
+
+        if (!result || !result.success) {
+          reelCols.forEach(c => c.classList.remove('spinning'));
+          $('multOverlay').classList.remove('spinning');
+          $('btnSpin').classList.remove('spinning');
+          isAnimating = false;
+          stopAutoplay();
+          showToast(result?.message || 'Spin failed');
+          try { parent.postMessage({ type: 'BET_ENDED' }, '*'); } catch (_) {}
+          return;
+        }
+
+        if (result.betId) $('spinIdTxt').textContent = '#' + result.betId;
+        const payout = Number(result.payout) || 0;
+        const finalBalance = Number(result.newBalance);
+        updateBalanceUI(Math.max(0, Number((finalBalance - payout).toFixed(2))));
+
+        const vo = result.visualOutcome || {};
+        const grid = vo.grid || [['zebra','J','A'],['lion','emerald','Q'],['elephant','K','lion']];
+        const reelMult = MULT_VALUES.includes(Number(vo.reelMultiplier)) ? Number(vo.reelMultiplier) : 1;
+
+        for (let c = 0; c < 3; c++) {
+          await sleep(isTurbo ? 85 : 210);
+          reelCols[c].classList.remove('spinning');
+          for (let r = 0; r < 3; r++) {
+            const sym = SYMBOL_MAP[grid[c][r]] || SYMBOLS[0];
+            const el = getCellEl(c, r);
+            el.innerHTML = `<img class="sym-img" src="${sym.img}" alt="${sym.name}" />`;
+            el.classList.remove('land-bounce');
+            void el.offsetWidth;
+            el.classList.add('land-bounce');
+          }
+          playTone(210 + c * 55, 0.06, 'sine', 0.05);
+        }
+
+        await sleep(isTurbo ? 75 : 170);
+        $('multOverlay').classList.remove('spinning');
+        setMultReel(reelMult);
+        playTone(440, 0.08, 'triangle', 0.05);
+
+        if (vo.expandedReels && vo.expandedReels.length) {
+          renderExpandedReels(vo.expandedReels);
+          playTone(540, 0.14, 'triangle', 0.06);
+          await sleep(isTurbo ? 120 : 280);
+        }
+
+        const winningLines = vo.winningLines || [];
+        if (payout > 0) {
+          drawWinBeams(winningLines, payout);
+          [523, 659, 784].forEach((f, i) => setTimeout(() => playTone(f, 0.13, 'triangle', 0.06), i * 65));
+        }
+
+        $('btnSpin').classList.remove('spinning');
+        isAnimating = false;
+
+        if (payout > 0 && vo.canGamble && !isAutoplay) {
+          pendingGamble = {
+            betId: result.betId,
+            stake: currentBet,
+            winAmount: payout,
+            doublesLeft: 4,
+            finalBalanceIfTake: finalBalance
+          };
+          showWinActionButtons(true, payout);
+        } else {
+          updateBalanceUI(finalBalance);
+          try {
+            parent.postMessage({ type: 'BALANCE_UPDATE', newBalance: finalBalance }, '*');
+            parent.postMessage({ type: 'BET_ENDED' }, '*');
+          } catch (_) {}
+        }
+
+        if (isAutoplay && autoplayLeft > 0) {
+          await sleep(isTurbo ? 240 : 480);
+          if (isAutoplay && autoplayLeft > 0 && !isAnimating) {
+            if (currentBet <= currentBalance) {
+              autoplayLeft--;
+              updateAutoUI();
+              runSpin();
+            } else {
+              stopAutoplay();
+              showToast('Auto Spin stopped: low balance');
+            }
+          }
+        } else if (isAutoplay && autoplayLeft <= 0) {
+          stopAutoplay();
+        }
+      }
+
+      // X2 Gamble Modal
+      function openGambleModal() {
+        if (!pendingGamble) return;
+        $('gambleCurWin').textContent = formatETB(pendingGamble.winAmount);
+        $('gambleNextWin').textContent = formatETB(pendingGamble.winAmount * 2);
+        const slot = $('gambleCardSlot');
+        slot.classList.remove('flipped');
+        slot.classList.add('flash');
+        slot.textContent = '🦁';
+        slot.style.color = '#fff';
+        $('gambleHint').textContent = `Choose RED or BLACK (${pendingGamble.doublesLeft} doubles left)`;
+        $('btnGambleRed').disabled = false;
+        $('btnGambleBlack').disabled = false;
+        $('gambleModal').classList.add('open');
+      }
+
+      async function playGambleChoice(choice) {
+        if (!pendingGamble) return;
+        $('btnGambleRed').disabled = true;
+        $('btnGambleBlack').disabled = true;
+        $('btnGambleTake').disabled = true;
+
+        let gambleRes = null;
+        try {
+          const resp = await fetch('/api/games/safari-simba/play', {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify({ action: 'gamble', betId: pendingGamble.betId, choice })
+          });
+          const data = await resp.json();
+          if (data?.success && data.visualOutcome?.gambleCard) {
+            gambleRes = { ...data.visualOutcome.gambleCard, newBalance: data.newBalance };
+          }
+        } catch (_) {}
+
+        if (!gambleRes) {
+          showToast('Gamble error');
+          $('btnGambleTake').disabled = false;
+          return;
+        }
+
+        const slot = $('gambleCardSlot');
+        slot.classList.remove('flash');
+        slot.classList.add('flipped');
+        slot.textContent = gambleRes.suit;
+        slot.style.color = gambleRes.color === 'red' ? '#dc2626' : '#0f172a';
+
+        const hist = $('gambleHistRow');
+        const pill = document.createElement('div');
+        pill.className = `hist-card ${gambleRes.color}`;
+        pill.textContent = gambleRes.suit;
+        hist.prepend(pill);
+        if (hist.children.length > 4) hist.lastElementChild.remove();
+
+        await sleep(420);
+
+        if (gambleRes.won) {
+          playTone(987, 0.14, 'triangle', 0.07);
+          pendingGamble.winAmount = gambleRes.newWin;
+          pendingGamble.doublesLeft--;
+          pendingGamble.finalBalanceIfTake = Number(gambleRes.newBalance);
+          $('gambleCurWin').textContent = formatETB(pendingGamble.winAmount);
+          $('gambleNextWin').textContent = formatETB(pendingGamble.winAmount * 2);
+          $('collectValPill').textContent = formatETB(pendingGamble.winAmount);
+
+          if (gambleRes.canContinue) {
+            $('gambleHint').textContent = `DOUBLED! Choose again or TAKE WIN (${pendingGamble.doublesLeft} left)`;
+            $('btnGambleRed').disabled = false;
+            $('btnGambleBlack').disabled = false;
+            $('btnGambleTake').disabled = false;
+            setTimeout(() => {
+              slot.classList.remove('flipped');
+              slot.classList.add('flash');
+              slot.textContent = '🦁';
+              slot.style.color = '#fff';
+            }, 600);
+          } else {
+            $('gambleHint').textContent = 'MAX GAMBLE REACHED! Collecting...';
+            await sleep(650);
+            $('gambleModal').classList.remove('open');
+            $('btnGambleTake').disabled = false;
+            await collectPendingWin(false);
+          }
+        } else {
+          playTone(170, 0.22, 'sawtooth', 0.06);
+          $('gambleHint').textContent = 'Better luck next time!';
+          const settleBal = Number(gambleRes.newBalance);
+          pendingGamble = null;
+          showWinActionButtons(false, 0);
+          updateBalanceUI(settleBal);
+          try {
+            parent.postMessage({ type: 'BALANCE_UPDATE', newBalance: settleBal }, '*');
+            parent.postMessage({ type: 'BET_ENDED' }, '*');
+          } catch (_) {}
+          await sleep(800);
+          $('btnGambleTake').disabled = false;
+          $('gambleModal').classList.remove('open');
+        }
+      }
+
+      // Paytable & Presets
+      function renderPaytable() {
+        $('paytableGrid').innerHTML = SYMBOLS.map(s => `
+          <div class="pt-box">
+            <img src="${s.img}" alt="${s.name}" />
+            <div class="pt-box-name">${s.name}${s.expandable ? ' ★' : ''}</div>
+            <div class="pt-box-val">${formatETB(s.mult * currentBet)}</div>
+          </div>
+        `).join('');
+      }
+
+      function renderBetPresets() {
+        $('betPresetGrid').innerHTML = BET_PRESETS.map(v =>
+          `<button type="button" class="preset-chip ${v === currentBet ? 'selected' : ''}" data-bet="${v}">${v} ETB</button>`
+        ).join('');
+        $('betPresetGrid').querySelectorAll('.preset-chip').forEach(btn => {
+          btn.addEventListener('click', () => {
+            setBet(Number(btn.dataset.bet));
+            $('betModal').classList.remove('open');
+          });
+        });
+      }
+
+      function setBet(v) {
+        if (isAnimating) return false;
+        const n = Math.round(Number(v) * 100) / 100;
+        if (!Number.isFinite(n) || n < 2 || n > 1000) {
+          showToast('Bet must be between 2 and 1,000 ETB');
+          return false;
+        }
+        currentBet = n;
+        updateBetUI();
+        return true;
+      }
+
+      function stopAutoplay() {
+        isAutoplay = false;
+        autoplayLeft = 0;
+        updateAutoUI();
+      }
+      function updateAutoUI() {
+        $('btnAutoSpin').classList.toggle('active', isAutoplay);
+        $('autoBtnLabel').textContent = isAutoplay ? String(autoplayLeft) : 'AUTO';
+        $('btnStopAuto').style.display = isAutoplay ? 'block' : 'none';
+      }
+
+      // Events
+      $('btnSpin').addEventListener('click', runSpin);
+      $('btnTurbo').addEventListener('click', () => {
+        isTurbo = !isTurbo;
+        $('btnTurbo').classList.toggle('active', isTurbo);
+        $('turboPill').style.display = isTurbo ? 'inline-block' : 'none';
+      });
+      $('btnChooseBet').addEventListener('click', () => {
+        $('customBetInput').value = currentBet;
+        $('betModal').classList.add('open');
+      });
+      $('betHudPill').addEventListener('click', () => $('btnChooseBet').click());
+      $('btnApplyBet').addEventListener('click', () => {
+        if (setBet($('customBetInput').value)) $('betModal').classList.remove('open');
+      });
+
+      $('btnAutoSpin').addEventListener('click', () => {
+        if (isAutoplay) {
+          stopAutoplay();
+          showToast('Auto Spin stopped');
+        } else {
+          $('autoModal').classList.add('open');
+        }
+      });
+      document.querySelectorAll('.auto-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cnt = Number(btn.dataset.count) || 10;
+          $('autoModal').classList.remove('open');
+          isAutoplay = true;
+          autoplayLeft = isAnimating ? cnt : cnt - 1;
+          updateAutoUI();
+          if (!isAnimating) runSpin();
+        });
+      });
+      $('btnStopAuto').addEventListener('click', () => {
+        stopAutoplay();
+        $('autoModal').classList.remove('open');
+      });
+
+      $('btnGambleOpen').addEventListener('click', () => { if (!isAnimating) openGambleModal(); });
+      $('btnCollectWin').addEventListener('click', () => { if (!isAnimating) collectPendingWin(false); });
+      $('btnGambleRed').addEventListener('click', () => playGambleChoice('red'));
+      $('btnGambleBlack').addEventListener('click', () => playGambleChoice('black'));
+      $('btnGambleTake').addEventListener('click', async () => { $('gambleModal').classList.remove('open'); await collectPendingWin(false); });
+      $('btnGambleClose').addEventListener('click', async () => { $('gambleModal').classList.remove('open'); await collectPendingWin(false); });
+
+      const toggleSound = () => {
+        soundOn = !soundOn;
+        $('soundIconGlyph').textContent = soundOn ? '🔊' : '🔇';
+        $('drawerSoundTxt').textContent = soundOn ? 'ON' : 'OFF';
+        if (soundOn) playTone(660, 0.06, 'sine', 0.05);
+      };
+      $('btnSound').addEventListener('click', toggleSound);
+      $('menuSound').addEventListener('click', toggleSound);
+
+      $('btnMenu').addEventListener('click', () => $('drawerBackdrop').classList.add('open'));
+      $('btnDrawerClose').addEventListener('click', () => $('drawerBackdrop').classList.remove('open'));
+      $('drawerBackdrop').addEventListener('click', e => { if (e.target === $('drawerBackdrop')) $('drawerBackdrop').classList.remove('open'); });
+      $('menuPaytable').addEventListener('click', () => { $('drawerBackdrop').classList.remove('open'); renderPaytable(); $('infoModal').classList.add('open'); });
+      $('menuBet').addEventListener('click', () => { $('drawerBackdrop').classList.remove('open'); $('btnChooseBet').click(); });
+
+      const exitToLobby = () => {
+        if (window.parent !== window) {
+          try { parent.postMessage({ type: 'EXIT_GAME' }, '*'); } catch (_) {}
+        } else {
+          window.location.href = '/homepage.html';
+        }
+      };
+      $('menuExit').addEventListener('click', exitToLobby);
+      $('btnBackLobby').addEventListener('click', exitToLobby);
+
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => $(btn.dataset.close).classList.remove('open'));
+      });
+      document.querySelectorAll('.modal-backdrop').forEach(mb => {
+        mb.addEventListener('click', e => {
+          if (e.target === mb && mb.id !== 'gambleModal') mb.classList.remove('open');
+        });
+      });
+
+      async function syncUserBalance() {
+        try {
+          const r = await fetch('/api/user/init', { headers: { 'x-telegram-init-data': INIT_DATA || 'demo_session' } });
+          if (r.ok) {
+            const u = await r.json();
+            if (u && u.balance !== undefined && !isAnimating && !pendingGamble) updateBalanceUI(u.balance);
+          }
+        } catch (_) {}
+      }
+
+      window.addEventListener('message', e => {
+        if (e.source !== parent) return;
+        const d = e.data || {};
+        if (d.type === 'INIT') {
+          if (d.initData) INIT_DATA = d.initData;
+          if (!d.isTelegram) {
+            if (d.safeTop !== undefined) document.documentElement.style.setProperty('--safe-top', `${Number(d.safeTop) || 0}px`);
+            if (d.safeBottom !== undefined) document.documentElement.style.setProperty('--safe-bottom', `${Number(d.safeBottom) || 0}px`);
+          }
+          if (d.balance !== undefined) updateBalanceUI(d.balance);
+          syncUserBalance();
+        } else if (d.type === 'UPDATE_BALANCE' && d.balance !== undefined && !isAnimating && !pendingGamble) {
+          updateBalanceUI(d.balance);
+        } else if (d.type === 'GAME_PAUSED') {
+          stopAutoplay();
+        }
+      });
+
+      // Boot matching reference initial layout
+      renderGrid([
+        ['zebra', 'J', 'A'],
+        ['tiger', 'emerald', 'K'],
+        ['elephant', 'Q', 'lion']
+      ]);
+      setMultReel(5);
+      renderBetPresets();
+      updateBetUI();
+      syncUserBalance();
+
+      try { parent.postMessage({ type: 'GAME_READY' }, '*'); } catch (_) {}
+    })();
+  </script>
+</body>
+</html>

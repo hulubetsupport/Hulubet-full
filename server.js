@@ -1381,7 +1381,7 @@ app.post('/api/admin/chat/clear', admin, h(async (req, res) => {
   res.json({ success: true, message: 'Live Chat history cleared' });
 }));
 
-const INSTANT_FEED_GAMES = ['ClassicKeno', 'KenoFast', 'Slot777', 'Buffalo', 'HitCoins2', 'WinningClover5', 'MultiHotMegawin'];
+const INSTANT_FEED_GAMES = ['ClassicKeno', 'KenoFast', 'Slot777', 'Buffalo', 'HitCoins2', 'WinningClover5', 'MultiHotMegawin', 'SafariSimba'];
 app.get('/api/public/feed', limit('feed', 240, 60e3), h(async (req, res) => {
   const reqGame = String(req.query.game || '');
   const isCrash = CRASH_GAMES.includes(reqGame);
