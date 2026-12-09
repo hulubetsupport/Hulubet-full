@@ -803,10 +803,6 @@
           <span class="hud-label">BET</span>
           <span id="betVal" class="hud-value">5.00 ETB</span>
         </div>
-
-        <button type="button" id="btnSound" class="hud-icon-btn" aria-label="Toggle Sound">
-          <span id="soundIconGlyph" style="font-size:17px;">🔊</span>
-        </button>
       </div>
     </div>
 
@@ -820,7 +816,6 @@
         <div style="font-size:11px;color:#94a3b8;">Spin ID: <strong id="spinIdTxt" style="color:#fde047;">—</strong></div>
         <div class="drawer-item" id="menuPaytable"><span>Paytable & Rules</span><span>🏆</span></div>
         <div class="drawer-item" id="menuBet"><span>Choose Bet</span><span>💵</span></div>
-        <div class="drawer-item" id="menuSound"><span>Sound Effects</span><span id="drawerSoundTxt">ON</span></div>
         <div class="drawer-item" id="menuExit"><span>Return to Lobby</span><span>↩</span></div>
       </div>
     </div>
@@ -941,9 +936,7 @@
       let isTurbo = false;
       let isAutoplay = false;
       let autoplayLeft = 0;
-      let soundOn = true;
       let pendingGamble = null;
-      let audioCtx = null;
 
       const $ = id => document.getElementById(id);
       const formatETB = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ETB';
@@ -957,26 +950,6 @@
         el.classList.add('visible');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => el.classList.remove('visible'), 2500);
-      }
-
-      function playTone(freq, dur = 0.08, type = 'sine', vol = 0.05) {
-        if (!soundOn) return;
-        try {
-          if (!audioCtx) {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            if (!AC) return;
-            audioCtx = new AC();
-          }
-          if (audioCtx.state === 'suspended') audioCtx.resume();
-          const osc = audioCtx.createOscillator();
-          const g = audioCtx.createGain();
-          osc.type = type;
-          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-          g.gain.setValueAtTime(vol, audioCtx.currentTime);
-          g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-          osc.connect(g); g.connect(audioCtx.destination);
-          osc.start(); osc.stop(audioCtx.currentTime + dur);
-        } catch (_) {}
       }
 
       function authHeaders() {
@@ -1093,7 +1066,6 @@
 
         updateBalanceUI(finalBal);
         if (!silent) {
-          playTone(880, 0.1, 'triangle', 0.06);
           showToast(`Collected ${formatETB(g.winAmount)}`);
         }
         try {
@@ -1116,7 +1088,6 @@
         clearRoundOverlays();
         showWinActionButtons(false, 0);
         $('btnSpin').classList.add('spinning');
-        playTone(280, 0.07, 'triangle', 0.05);
         try { parent.postMessage({ type: 'BET_STARTED' }, '*'); } catch (_) {}
 
         populateSpinStrips();
@@ -1167,24 +1138,20 @@
             void el.offsetWidth;
             el.classList.add('land-bounce');
           }
-          playTone(210 + c * 55, 0.06, 'sine', 0.05);
         }
 
         await sleep(isTurbo ? 75 : 170);
         $('multOverlay').classList.remove('spinning');
         setMultReel(reelMult);
-        playTone(440, 0.08, 'triangle', 0.05);
 
         if (vo.expandedReels && vo.expandedReels.length) {
           renderExpandedReels(vo.expandedReels);
-          playTone(540, 0.14, 'triangle', 0.06);
           await sleep(isTurbo ? 120 : 280);
         }
 
         const winningLines = vo.winningLines || [];
         if (payout > 0) {
           drawWinBeams(winningLines, payout);
-          [523, 659, 784].forEach((f, i) => setTimeout(() => playTone(f, 0.13, 'triangle', 0.06), i * 65));
         }
 
         $('btnSpin').classList.remove('spinning');
@@ -1281,7 +1248,6 @@
         await sleep(420);
 
         if (gambleRes.won) {
-          playTone(987, 0.14, 'triangle', 0.07);
           pendingGamble.winAmount = gambleRes.newWin;
           pendingGamble.doublesLeft--;
           pendingGamble.finalBalanceIfTake = Number(gambleRes.newBalance);
@@ -1308,7 +1274,6 @@
             await collectPendingWin(false);
           }
         } else {
-          playTone(170, 0.22, 'sawtooth', 0.06);
           $('gambleHint').textContent = 'Better luck next time!';
           const settleBal = Number(gambleRes.newBalance);
           pendingGamble = null;
@@ -1415,15 +1380,6 @@
       $('btnGambleBlack').addEventListener('click', () => playGambleChoice('black'));
       $('btnGambleTake').addEventListener('click', async () => { $('gambleModal').classList.remove('open'); await collectPendingWin(false); });
       $('btnGambleClose').addEventListener('click', async () => { $('gambleModal').classList.remove('open'); await collectPendingWin(false); });
-
-      const toggleSound = () => {
-        soundOn = !soundOn;
-        $('soundIconGlyph').textContent = soundOn ? '🔊' : '🔇';
-        $('drawerSoundTxt').textContent = soundOn ? 'ON' : 'OFF';
-        if (soundOn) playTone(660, 0.06, 'sine', 0.05);
-      };
-      $('btnSound').addEventListener('click', toggleSound);
-      $('menuSound').addEventListener('click', toggleSound);
 
       $('btnMenu').addEventListener('click', () => $('drawerBackdrop').classList.add('open'));
       $('btnDrawerClose').addEventListener('click', () => $('drawerBackdrop').classList.remove('open'));

@@ -638,13 +638,6 @@
         <span id="bal-text">0.00</span>
         <span style="font-size:0.68rem;color:#94a3b8;">ETB</span>
       </div>
-      <button type="button" id="sound-toggle" class="sound-btn active" aria-label="Toggle sound" onclick="toggleSound()">
-        <svg id="sound-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-        </svg>
-      </button>
     </div>
   </header>
 
@@ -739,34 +732,6 @@
 const API = window.location.origin;
 let INIT_DATA = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || 'demo_session';
 let serverBalance = 0;
-let soundEnabled = true;
-let audioCtx = null;
-
-function playTone(freq, dur, type = 'sine', vol = 0.08) {
-  if (!soundEnabled) return;
-  try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    if (!audioCtx) audioCtx = new Ctx();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    g.gain.setValueAtTime(vol, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    osc.connect(g);
-    g.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + dur);
-  } catch (_) {}
-}
-
-function toggleSound() {
-  soundEnabled = !soundEnabled;
-  const btn = document.getElementById('sound-toggle');
-  btn.classList.toggle('active', soundEnabled);
-}
 
 async function api(path, opts = {}) {
   try {
@@ -1119,7 +1084,6 @@ async function performStep() {
   }
 
   if (res.state === 'SAFE' || res.state === 'GOAL') {
-    playTone(540 + stepToExecute * 45, 0.14, 'triangle', 0.09);
     const bar = document.getElementById(`barricade-${stepToExecute}`);
     if (bar) bar.classList.add('deployed');
     const lv = laneVehicles[stepToExecute];
@@ -1140,7 +1104,6 @@ async function performStep() {
       }
     });
   } else {
-    playTone(170, 0.25, 'sawtooth', 0.1);
     hopRunnerToLane(stepToExecute, () => {
       const lv = laneVehicles[stepToExecute];
       if (lv) {
@@ -1185,8 +1148,6 @@ async function handleCashOut() {
 }
 
 function completeWin(payoutAmt, finalBalance) {
-  playTone(784, 0.14, 'sine', 0.11);
-  setTimeout(() => playTone(1046, 0.2, 'sine', 0.11), 95);
   document.getElementById('win-amount').textContent = `${Number(payoutAmt || 0).toFixed(2)} ETB`;
   document.getElementById('win-pill').classList.add('show');
   setTimeout(() => {

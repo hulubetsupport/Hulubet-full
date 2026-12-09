@@ -455,353 +455,137 @@ body, html {
 }
 
 /* ========================================================
-   2027 BEST WIN GAME LEADERBOARD (DAY / WEEK / MONTH)
+   RECENT BIG WINS (SMOOTH LEFT-SLIDING SHOWCASE)
 ======================================================== */
 .best-wins-panel {
   margin: 0 12px 10px;
   background: linear-gradient(180deg, rgba(14, 22, 38, 0.96) 0%, rgba(9, 14, 25, 0.98) 100%);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  padding: 9px 10px;
+  padding: 10px 10px 11px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
 .best-wins-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
 .best-wins-title {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-family: 'Outfit', sans-serif;
-  font-size: 12.5px;
-  font-weight: 900;
-}
-.best-wins-title i { color: var(--gold-primary); font-size: 12px; }
-
-/* ========================================================
-   VIP GOLD MYSTERY BOX & SEGMENTED SHEET TABS
-======================================================== */
-.sheet-seg-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  width: 100%;
-  background: #0e1624;
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  padding: 4px;
-  margin-bottom: 12px;
-}
-.sheet-seg-btn {
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  font-weight: 800;
-  padding: 8px 10px;
-  border-radius: 9px;
-  cursor: pointer;
-  transition: background 0.2s, color 0.2s;
-}
-.sheet-seg-btn.active {
-  background: var(--emerald-gradient);
-  color: #021208;
-}
-.vip-tier-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
   gap: 7px;
-  width: 100%;
-  margin-bottom: 10px;
-}
-.vip-tier-btn {
-  background: #0e1624;
-  border: 1px solid var(--border-subtle);
-  border-radius: 11px;
-  padding: 9px 6px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
   color: #fff;
-  cursor: pointer;
-  text-align: center;
-  transition: border-color 0.2s, transform 0.15s, background 0.2s;
+  text-transform: uppercase;
 }
-.vip-tier-btn.active {
-  background: linear-gradient(135deg, rgba(251, 191, 36, 0.2), rgba(217, 119, 6, 0.12));
-  border-color: var(--gold-primary);
+.rw-dot-square {
+  width: 9px;
+  height: 9px;
+  border-radius: 2.5px;
+  background: var(--gold-primary);
+  box-shadow: 0 0 8px rgba(245, 180, 0, 0.55);
+  flex-shrink: 0;
 }
-.vip-box-stage {
-  width: 100%;
-  background: radial-gradient(circle at 50% 35%, rgba(251, 191, 36, 0.18), rgba(14, 22, 36, 0.96) 72%);
-  border: 1px solid rgba(251, 191, 36, 0.35);
-  border-radius: 14px;
-  padding: 14px 12px;
-  display: flex;
-  flex-direction: column;
+.rw-right-meta {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-.vip-box-chest {
-  font-size: 46px;
-  line-height: 1;
-  filter: drop-shadow(0 6px 14px rgba(251, 191, 36, 0.4));
-  transition: transform 0.25s;
-}
-.vip-box-chest.opening {
-  animation: chestShake 0.45s ease-in-out infinite;
-}
-@keyframes chestShake {
-  0%, 100% { transform: rotate(0deg) scale(1.06); }
-  25% { transform: rotate(-10deg) scale(1.1); }
-  75% { transform: rotate(10deg) scale(1.1); }
-}
-.vip-prize-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
   gap: 5px;
-  width: 100%;
-  margin-bottom: 10px;
-}
-.vip-prize-chip {
-  background: #0e1624;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  padding: 5px 4px;
-  text-align: center;
   font-size: 10.5px;
   font-weight: 800;
+  white-space: nowrap;
 }
-.period-segment {
-  position: relative;
-  display: inline-grid;
-  grid-template-columns: repeat(3, 1fr);
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
-  padding: 2px;
-  min-width: 152px;
+.rw-total {
+  color: var(--emerald-primary);
 }
-.period-segment-4 {
-  grid-template-columns: repeat(4, 1fr);
-  min-width: 244px;
-}
-.period-thumb {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  width: calc((100% - 4px) / 3);
-  border-radius: var(--radius-pill);
-  background: var(--emerald-gradient);
-  transition: transform 0.28s var(--ease-2027);
-  pointer-events: none;
-}
-.period-segment-4 .period-thumb {
-  width: calc((100% - 4px) / 4);
-}
-.period-btn {
-  position: relative;
-  z-index: 1;
-  border: none;
-  background: transparent;
+.rw-period {
   color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 800;
-  padding: 3px 8px;
-  min-height: 22px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color 0.2s;
 }
-.period-btn.active { color: #021208; }
 
-.best-kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.best-kpi-box {
-  background: rgba(6, 10, 18, 0.78);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 10px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.best-kpi-box.clickable { cursor: pointer; transition: border-color 0.2s; }
-.best-kpi-box.clickable:hover { border-color: var(--border-active); }
-.best-kpi-label {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-.best-kpi-val {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.best-kpi-val.emerald { color: var(--emerald-primary); }
-.best-kpi-val.gold { color: var(--gold-primary); }
-
-/* Swipeable Horizontal Snap Track */
+/* Left-sliding Horizontal Carousel */
 .swipe-shelf-wrap {
   position: relative;
+  overflow: hidden;
 }
 .swipe-snap-row {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  padding: 2px 2px 4px;
+  padding: 1px 1px 2px;
   cursor: grab;
 }
 .swipe-snap-row:active { cursor: grabbing; }
 .swipe-snap-row::-webkit-scrollbar { display: none; }
 
-.best-game-slide {
-  flex: 0 0 228px;
-  scroll-snap-align: start;
-  background: var(--bg-deep);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 8px 10px;
+.bw-card {
+  flex: 0 0 82px;
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 5px;
   cursor: pointer;
-  transition: transform 0.22s var(--ease-2027), border-color 0.22s;
-  animation: cardStaggerIn 0.34s var(--ease-2027) both;
+  transition: transform 0.18s var(--ease-2027);
 }
-.best-game-slide:hover { transform: translateY(-2px); border-color: var(--border-active); }
-.best-game-slide:active { transform: scale(0.97); }
-.best-game-thumb {
-  position: relative;
-  width: 46px;
-  height: 46px;
-  border-radius: 11px;
+.bw-card:hover { transform: translateY(-2px); }
+.bw-card:active { transform: scale(0.96); }
+.bw-card-thumb {
+  width: 82px;
+  height: 82px;
+  border-radius: 10px;
   overflow: hidden;
-  flex-shrink: 0;
   background: #10192b;
   border: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
 }
-.best-game-thumb img {
+.bw-card-thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-.best-game-thumb .rank-badge {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 19px;
-  height: 16px;
-  border-radius: 5px;
-  font-size: 9px;
-  background: rgba(3, 5, 8, 0.84);
-  backdrop-filter: blur(4px);
-}
-.best-game-body {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.best-game-top {
+.bw-user-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
 }
-.rank-badge {
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  display: flex;
+.bw-avatar-sq {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  font-size: 8.5px;
+  font-weight: 900;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  font-weight: 800;
   flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-muted);
+  color: #021208;
 }
-.rank-badge.r1 { background: rgba(245, 180, 0, 0.22); color: var(--gold-primary); border: 1px solid rgba(245, 180, 0, 0.45); }
-.rank-badge.r2 { background: rgba(226, 232, 240, 0.2); color: #e2e8f0; }
-.rank-badge.r3 { background: rgba(217, 119, 6, 0.24); color: #fb923c; }
-.best-game-name {
-  font-size: 12.5px;
-  font-weight: 800;
-  color: #fff;
+.bw-user-name {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #cbd5e1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.best-game-meta {
-  font-size: 10px;
-  color: var(--text-muted);
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-}
-.best-game-payout {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: var(--emerald-primary);
-  line-height: 1.15;
-}
-.best-wins-feed {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-top: 2px;
-}
-.best-wins-feed::-webkit-scrollbar { display: none; }
-.win-ticker-card {
-  flex: 0 0 auto;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 6px 10px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11px;
+.bw-payout-val {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--gold-primary);
+  line-height: 1.1;
   white-space: nowrap;
 }
-.win-ticker-thumb {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  overflow: hidden;
-  flex-shrink: 0;
-  background: #10192b;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.win-ticker-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 @keyframes cardStaggerIn {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
@@ -1145,15 +929,16 @@ body, html {
   position: absolute;
   top: 6px;
   left: 6px;
-  background: rgba(3, 5, 8, 0.82);
+  background: rgba(4, 24, 15, 0.88);
   backdrop-filter: blur(8px);
-  color: var(--gold-primary);
-  border: 1px solid rgba(245, 180, 0, 0.45);
+  color: var(--emerald-primary);
+  border: 1px solid rgba(0, 240, 118, 0.48);
   font-size: 8px;
-  font-weight: 800;
+  font-weight: 900;
   padding: 2px 6px;
   border-radius: 5px;
   letter-spacing: 0.05em;
+  z-index: 2;
 }
 .soon-bell-btn {
   position: absolute;
@@ -1162,9 +947,9 @@ body, html {
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background: rgba(7, 17, 26, 0.75);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
+  background: rgba(5, 9, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #cbd5e1;
   font-size: 10px;
   display: flex;
   align-items: center;
@@ -1486,17 +1271,18 @@ body, html {
   position: fixed;
   bottom: calc(68px + var(--safe-bottom));
   left: 10px;
-  width: 68px;
-  height: 68px;
+  width: 72px;
+  height: 72px;
   padding: 0;
   border: none;
-  background: transparent;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.68) 0%, rgba(0, 0, 0, 0.32) 55%, transparent 74%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   z-index: 60;
   cursor: pointer;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.94)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
   transition: transform 0.2s ease;
 }
 .floating-20k-gift-btn:active { transform: scale(0.92); }
@@ -1857,134 +1643,212 @@ body, html {
   box-shadow: 0 12px 28px rgba(245, 158, 11, 0.36);
 }
 .invite-promo-cta:active { filter: brightness(0.95); }
-/* Join Community Channel Modal (Bottom-Sheet Warm Amber & Dark Slate style) */
-.ch-welcome-sheet {
-  width: 100%;
-  max-width: 440px;
-  border-radius: 26px 26px 0 0;
-  padding: 12px 20px calc(22px + var(--safe-bottom));
-  margin: 0 auto;
-  background:
-    radial-gradient(ellipse at 50% -8%, rgba(234, 88, 12, 0.34) 0%, rgba(120, 53, 15, 0.14) 40%, rgba(15, 23, 42, 0.98) 78%),
-    linear-gradient(180deg, #1b1718 0%, #0d121b 100%);
-  border-top: 1px solid rgba(251, 146, 60, 0.32);
-  box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.85);
+/* Startup 30K Users Promo Image Popup (Dark Shadowed Backdrop + X Close + Tap to Community) */
+.promo-popup-stage {
+  position: relative;
+  width: min(88vw, 336px);
+  margin: auto;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  position: relative;
+  align-items: center;
+  justify-content: center;
   animation: sheetRise 0.28s var(--ease-2027) both;
 }
-.ch-sheet-handle {
-  width: 38px;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
-  margin: 0 auto 14px;
+.promo-popup-stage::before {
+  content: '';
+  position: absolute;
+  inset: 5% 2% 2%;
+  border-radius: 36px;
+  background: radial-gradient(circle at 50% 52%, rgba(0, 0, 0, 0.96) 0%, rgba(2, 12, 22, 0.82) 56%, transparent 80%);
+  filter: blur(18px);
+  pointer-events: none;
+  z-index: 0;
 }
-.ch-header-row {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  margin-bottom: 14px;
-  padding-right: 42px;
-}
-.ch-brand-badge {
+.promo-popup-img-btn {
   position: relative;
-  width: 52px;
-  height: 52px;
-  border-radius: 15px;
-  background: linear-gradient(145deg, #1c1f29 0%, #0f131c 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
-}
-.ch-brand-emblem {
-  font-size: 25px;
-  line-height: 1;
-}
-.ch-tg-mini {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  width: 21px;
-  height: 21px;
-  border-radius: 50%;
-  background: #0ea5e9;
-  color: #fff;
-  border: 2px solid #12151f;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-}
-.ch-live-dot {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #f43f5e;
-  border: 2px solid #12151f;
-  box-shadow: 0 0 8px rgba(244, 63, 94, 0.75);
-}
-.ch-close-btn {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f8fafc;
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  z-index: 3;
-}
-.ch-close-btn:active { transform: scale(0.94); }
-.ch-join-cta {
+  z-index: 1;
   width: 100%;
-  min-height: 50px;
+  padding: 0;
   border: none;
-  border-radius: 15px;
-  background: linear-gradient(90deg, #f97316 0%, #ef4444 100%);
-  color: #fff;
-  font-family: 'Outfit', sans-serif;
-  font-size: 15.5px;
-  font-weight: 900;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  cursor: pointer;
-  box-shadow: 0 12px 28px rgba(239, 68, 68, 0.34);
-}
-.ch-join-cta:active { transform: scale(0.985); }
-.ch-already-btn {
-  width: 100%;
-  margin-top: 12px;
-  padding: 8px 10px;
   background: transparent;
+  cursor: pointer;
+  display: block;
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.96)) drop-shadow(0 0 24px rgba(0, 240, 118, 0.24));
+  transition: transform 0.18s var(--ease-2027);
+}
+.promo-popup-img-btn:active { transform: scale(0.96); }
+.promo-popup-img-btn img {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+}
+.promo-popup-close-x {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  background: rgba(8, 13, 24, 0.92);
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 4;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.85);
+}
+.promo-popup-close-x:active { transform: scale(0.92); }
+.promo-popup-hint {
+  position: relative;
+  z-index: 2;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #e2e8f0;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+/* VIP Mystery Box & Period Segment CSS (used elsewhere) */
+.sheet-seg-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+  background: #0e1624;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 12px;
+}
+.sheet-seg-btn {
   border: none;
-  color: #94a3b8;
+  background: transparent;
+  color: var(--text-muted);
   font-size: 11.5px;
   font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.sheet-seg-btn.active {
+  background: var(--emerald-gradient);
+  color: #021208;
+}
+.vip-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  width: 100%;
+  margin-bottom: 10px;
+}
+.vip-tier-btn {
+  background: #0e1624;
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  padding: 9px 6px;
+  color: #fff;
   cursor: pointer;
   text-align: center;
+  transition: border-color 0.2s, transform 0.15s, background 0.2s;
 }
-.ch-already-btn:active { color: #e2e8f0; }
+.vip-tier-btn.active {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.2), rgba(217, 119, 6, 0.12));
+  border-color: var(--gold-primary);
+}
+.vip-box-stage {
+  width: 100%;
+  background: radial-gradient(circle at 50% 35%, rgba(251, 191, 36, 0.18), rgba(14, 22, 36, 0.96) 72%);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 14px;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.vip-box-chest {
+  font-size: 46px;
+  line-height: 1;
+  filter: drop-shadow(0 6px 14px rgba(251, 191, 36, 0.4));
+  transition: transform 0.25s;
+}
+.vip-box-chest.opening {
+  animation: chestShake 0.45s ease-in-out infinite;
+}
+@keyframes chestShake {
+  0%, 100% { transform: rotate(0deg) scale(1.06); }
+  25% { transform: rotate(-10deg) scale(1.1); }
+  75% { transform: rotate(10deg) scale(1.1); }
+}
+.vip-prize-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  width: 100%;
+  margin-bottom: 10px;
+}
+.vip-prize-chip {
+  background: #0e1624;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 5px 4px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.period-segment {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 2px;
+  min-width: 152px;
+}
+.period-segment-4 {
+  grid-template-columns: repeat(4, 1fr);
+  min-width: 244px;
+}
+.period-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / 3);
+  border-radius: var(--radius-pill);
+  background: var(--emerald-gradient);
+  transition: transform 0.28s var(--ease-2027);
+  pointer-events: none;
+}
+.period-segment-4 .period-thumb {
+  width: calc((100% - 4px) / 4);
+}
+.period-btn {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 3px 8px;
+  min-height: 22px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.2s;
+}
+.period-btn.active { color: #021208; }
 .sheet-close-x {
   position: absolute;
   top: 12px;
@@ -2153,19 +2017,16 @@ body.is-tg-app .browser-back-pill { display: none !important; }
       </div>
     </div>
 
-    <!-- COMPACT DAILY TOP GAMES SHOWCASE -->
-    <section class="best-wins-panel" id="bestWinsPanel" aria-label="Daily Top Games">
+    <!-- RECENT BIG WINS LEFT-SLIDING SHOWCASE -->
+    <section class="best-wins-panel" id="bestWinsPanel" aria-label="Recent Big Wins">
       <div class="best-wins-head">
         <div class="best-wins-title">
-          <i class="fa-solid fa-trophy"></i>
-          <span>DAILY TOP GAMES</span>
-          <span id="bwTotalWon" class="tabular" style="font-size:10.5px;font-weight:800;color:var(--emerald-primary);background:rgba(0,240,118,0.12);border:1px solid rgba(0,240,118,0.28);padding:2px 7px;border-radius:7px;white-space:nowrap;">43.5k ETB</span>
+          <span class="rw-dot-square" aria-hidden="true"></span>
+          <span>RECENT BIG WINS</span>
         </div>
-        <div class="period-segment" id="bestWinsPeriodTabs" role="tablist">
-          <div class="period-thumb" id="bestWinsThumb"></div>
-          <button type="button" class="period-btn active" data-period="day" onclick="switchBestWinsPeriod('day')">Day</button>
-          <button type="button" class="period-btn" data-period="week" onclick="switchBestWinsPeriod('week')">Week</button>
-          <button type="button" class="period-btn" data-period="month" onclick="switchBestWinsPeriod('month')">Month</button>
+        <div class="rw-right-meta">
+          <span id="bwTotalWon" class="tabular rw-total">43.5k ETB</span>
+          <span class="rw-period">· TODAY</span>
         </div>
       </div>
 
@@ -2173,10 +2034,6 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         <div class="swipe-snap-row" id="bestGamesCarousel">
           <!-- Populated dynamically from /api/public/best-wins -->
         </div>
-      </div>
-
-      <div class="best-wins-feed" id="bestWinsTicker">
-        <!-- Recent top winning rounds for selected period -->
       </div>
     </section>
 
@@ -2210,7 +2067,7 @@ body.is-tg-app .browser-back-pill { display: none !important; }
           <i class="fa-solid fa-house"></i> Lobby
         </button>
         <button type="button" class="lobby-tab-chip" data-cat="favorites" onclick="filterLobbyCategory('favorites', this)">
-          <i class="fa-regular fa-star"></i> Favorites
+          <i class="fa-regular fa-star"></i> <span>Favorites (<span id="favTabCount">0</span>)</span>
         </button>
         <button type="button" class="lobby-tab-chip" data-cat="hot" onclick="filterLobbyCategory('hot', this)">
           <i class="fa-solid fa-fire"></i> Hot
@@ -2233,9 +2090,6 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         <button type="button" class="lobby-tab-chip" data-cat="arcade" onclick="filterLobbyCategory('arcade', this)">
           <i class="fa-solid fa-gem"></i> Arcade
         </button>
-        <button type="button" class="lobby-tab-chip" data-cat="soon" onclick="filterLobbyCategory('soon', this)">
-          <i class="fa-solid fa-wand-magic-sparkles"></i> Soon (21)
-        </button>
       </div>
       <button type="button" class="lobby-scroll-next" onclick="document.getElementById('lobbyCategoryBar').scrollBy({left:180,behavior:'smooth'})" aria-label="Scroll categories">
         <i class="fa-solid fa-chevron-right"></i>
@@ -2248,45 +2102,40 @@ body.is-tg-app .browser-back-pill { display: none !important; }
       <input type="text" id="gameSearchInput" placeholder="Find a Game">
     </div>
 
-    <!-- All 19 Verified Live Games (3-Column Clean Card Grid) -->
-    <div id="liveGamesBlock">
+    <!-- 1. FAVORITES SECTION (Shown first if user has favorites) -->
+    <section id="favoritesSectionBlock" style="display:none;" aria-label="Favorite Games">
+      <div class="section-header-title">
+        <div class="sec-left">
+          <i class="fa-solid fa-star" style="color:var(--gold-primary);"></i>
+          <span>Favorites</span>
+          <span id="favSectionCount" style="font-size:12px;font-weight:700;color:var(--text-muted);">(0)</span>
+        </div>
+      </div>
+      <div class="live-games-grid" id="favGamesContainer"></div>
+    </section>
+
+    <!-- 2. POPULAR SECTION -->
+    <section id="popularSectionBlock" aria-label="Popular Games">
+      <div class="section-header-title">
+        <div class="sec-left">
+          <i class="fa-solid fa-trophy" style="color:var(--emerald-primary);"></i>
+          <span>Popular</span>
+          <span id="popularSectionCount" style="font-size:12px;font-weight:700;color:var(--text-muted);">(0)</span>
+        </div>
+      </div>
+      <div class="live-games-grid" id="popularGamesContainer"></div>
+    </section>
+
+    <!-- 3. ALL GAMES MIXED (Live + Coming Soon in Brand Colors, no separate bottom shelf) -->
+    <section id="liveGamesBlock" aria-label="All Games">
       <div class="section-header-title">
         <div class="sec-left">
           <i class="fa-solid fa-fire" style="color:var(--gold-primary);"></i>
-          <span id="liveSectionHeading">Popular</span>
-          <span id="liveSectionCount" style="font-size:12px;font-weight:700;color:var(--text-muted);">(19)</span>
-        </div>
-        <div class="section-header-actions">
-          <button type="button" class="icon-circle-btn" onclick="scrollLiveGames(-1)" aria-label="Swipe Live Games Left"><i class="fa-solid fa-chevron-left"></i></button>
-          <button type="button" class="icon-circle-btn" onclick="scrollLiveGames(1)" aria-label="Swipe Live Games Right"><i class="fa-solid fa-chevron-right"></i></button>
-          <button type="button" class="icon-circle-btn active" id="btnToggleLiveLayout" onclick="toggleLiveGamesLayout()" title="Switch Slide / Grid view" aria-label="Toggle Live Games Layout">
-            <i class="fa-solid fa-arrows-left-right"></i>
-          </button>
+          <span id="liveSectionHeading">All Games</span>
+          <span id="liveSectionCount" style="font-size:12px;font-weight:700;color:var(--text-muted);">(40)</span>
         </div>
       </div>
-      <div class="live-games-grid" id="liveGamesContainer">
-        <!-- 19 Verified Live Game App Cards rendered dynamically via JS -->
-      </div>
-    </div>
-
-    <!-- COMING SOON GAMES SHOWCASE (21 GAMES) -->
-    <section class="coming-soon-section" id="comingSoonBlock" aria-label="Coming Soon Games">
-      <div class="section-header-title">
-        <div class="sec-left">
-          <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--gold-primary);"></i>
-          <span>Coming Soon · 21 New Apps</span>
-        </div>
-        <div class="section-header-actions">
-          <button type="button" class="icon-circle-btn" onclick="scrollComingSoon(-1)" aria-label="Swipe Left"><i class="fa-solid fa-chevron-left"></i></button>
-          <button type="button" class="icon-circle-btn" onclick="scrollComingSoon(1)" aria-label="Swipe Right"><i class="fa-solid fa-chevron-right"></i></button>
-          <button type="button" class="icon-circle-btn active" id="btnToggleSoonLayout" onclick="toggleComingSoonLayout()" title="Switch Swipe / Grid view" aria-label="Toggle Grid View">
-            <i class="fa-solid fa-arrows-left-right"></i>
-          </button>
-        </div>
-      </div>
-      <div class="coming-soon-grid" id="comingSoonContainer">
-        <!-- 22 Coming Soon Game App Cards rendered cleanly via JS -->
-      </div>
+      <div class="live-games-grid" id="liveGamesContainer"></div>
     </section>
   </div>
 
@@ -2928,38 +2777,14 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     </div>
   </div>
 
-  <!-- JOIN COMMUNITY CHANNEL MODAL (Bottom-Sheet matching Required Channel Step + X close) -->
-  <div class="modal-overlay" id="modalFirstOpenCards" style="align-items:flex-end;justify-content:center;padding:0;z-index:355;" onclick="dismissFirstOpenCards()">
-    <div class="ch-welcome-sheet" onclick="event.stopPropagation()">
-      <div class="ch-sheet-handle" aria-hidden="true"></div>
-      <button type="button" class="ch-close-btn" id="btnCommunityCloseX" aria-label="Close community modal" onclick="dismissFirstOpenCards()">✕</button>
-      <div class="ch-header-row">
-        <div class="ch-brand-badge">
-          <span class="ch-brand-emblem">🦁</span>
-          <span class="ch-live-dot" aria-hidden="true"></span>
-          <span class="ch-tg-mini" aria-hidden="true"><i class="fa-brands fa-telegram"></i></span>
-        </div>
-        <div style="min-width:0;flex:1;">
-          <div style="font-size:10.5px;font-weight:800;letter-spacing:0.08em;color:#f97316;text-transform:uppercase;">Required Channel Step</div>
-          <div style="font-family:'Outfit';font-size:16.5px;font-weight:900;color:#fff;line-height:1.2;margin-top:2px;">HuluBet Official</div>
-          <div style="font-size:12px;color:#94a3b8;margin-top:1px;">@HuluBetOfficial</div>
-        </div>
-      </div>
-
-      <div style="font-family:'Outfit';font-size:20px;font-weight:900;color:#fff;line-height:1.25;margin-bottom:8px;">
-        Join @HuluBetOfficial to Continue
-      </div>
-      <p style="font-size:13px;color:#cbd5e1;line-height:1.5;margin:0 0 18px;">
-        Please join our official Telegram channel (@HuluBetOfficial) for instant cashout alerts, daily winners &amp; bonus drops before entering.
-      </p>
-
-      <button type="button" class="ch-join-cta" id="btnChJoinChannel" onclick="handleRequiredChannelJoinClick()">
-        <i class="fa-solid fa-paper-plane" style="font-size:16px;"></i>
-        <span>Join @HuluBetOfficial</span>
+  <!-- STARTUP 30K CHANNEL PROMO POPUP (Shadowed Backdrop + X Close + Tap to @HuluBetOfficial) -->
+  <div class="modal-overlay" id="modalFirstOpenCards" style="align-items:center;justify-content:center;padding:20px;background:rgba(2,6,14,0.86);backdrop-filter:blur(12px);z-index:355;" onclick="dismissFirstOpenCards()">
+    <div class="promo-popup-stage" onclick="event.stopPropagation()">
+      <button type="button" class="promo-popup-close-x" id="btnCommunityCloseX" aria-label="Close promo modal" onclick="dismissFirstOpenCards()">✕</button>
+      <button type="button" class="promo-popup-img-btn" id="btnPromoTapToChannel" aria-label="30K Users Join Channel - Tap to open @HuluBetOfficial" onclick="handleRequiredChannelJoinClick()">
+        <img src="/assets/aistudio/20261209_190807_2afabefa.png" alt="30K Users Join Channel - Promocode 2:00 ሰአት ላይ ይለቀቃል">
       </button>
-      <button type="button" class="ch-already-btn" id="btnChAlreadyJoined" onclick="dismissFirstOpenCards()">
-        I HAVE JOINED — ENTER APP
-      </button>
+      <div class="promo-popup-hint">Tap to join @HuluBetOfficial Telegram Channel</div>
     </div>
   </div>
 
@@ -2993,9 +2818,9 @@ body.is-tg-app .browser-back-pill { display: none !important; }
     </div>
   </div>
 
-  <!-- Floating 20K Gift Promo Channel Button (viewport-pinned bottom-left) -->
-  <button type="button" class="floating-20k-gift-btn" id="floating20kGiftBtn" onclick="openCommunityChannelLink()" aria-label="20K Users Get Promocode - Join @HuluBetOfficial">
-    <img src="/assets/aistudio/20261202_151604_9aa69e94.png" alt="20K Users Get Promocode">
+  <!-- Floating 30K Gift Promo Channel Button (viewport-pinned bottom-left) -->
+  <button type="button" class="floating-20k-gift-btn" id="floating20kGiftBtn" onclick="openCommunityChannelLink()" aria-label="30K Users Join Channel - @HuluBetOfficial">
+    <img src="/assets/aistudio/20261209_190807_2afabefa.png" alt="30K Users Join Channel Promocode">
   </button>
 
   <!-- Floating Support Icon (viewport-pinned bottom-right) -->
@@ -4007,10 +3832,12 @@ function handleRequiredChannelJoinClick() {
 }
 
 /* ========================================================
-   BEST WIN GAMES (DAY / WEEK / MONTH) - 1 CACHED CALL
+   RECENT BIG WINS (LEFT-SLIDING CONTINUOUS CAROUSEL)
 ======================================================== */
 let bestWinsData = null;
 let currentBestWinsPeriod = 'day';
+let recentWinsPaused = false;
+let recentWinsRafId = null;
 
 async function loadBestWins(force = false) {
   if (NEEDS_BACKEND_SETUP) return;
@@ -4021,141 +3848,132 @@ async function loadBestWins(force = false) {
   }
 }
 
-function switchBestWinsPeriod(period) {
-  haptic('light');
-  currentBestWinsPeriod = period;
-  const btns = [...document.querySelectorAll('#bestWinsPeriodTabs .period-btn')];
-  const idx = Math.max(0, btns.findIndex(b => b.dataset.period === period));
-  btns.forEach(b => b.classList.toggle('active', b.dataset.period === period));
-  const thumb = document.getElementById('bestWinsThumb');
-  if (thumb) thumb.style.transform = `translateX(${idx * 100}%)`;
-  if (!bestWinsData) loadBestWins();
-  else renderBestWins(period);
-}
-
 function fmtCompactEtb(val) {
   const n = Number(val || 0);
   if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k ETB';
   return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ETB';
 }
 
+function fmtCompactBr(val) {
+  const n = Number(val || 0);
+  if (n >= 1000) return 'Br' + (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+  return 'Br' + Math.round(n).toLocaleString('en-US');
+}
+
+const AVATAR_BG_COLORS = ['#f5b400', '#00f076', '#38bdf8', '#fb7185', '#a78bfa'];
+
 function renderBestWins(period) {
   const data = bestWinsData?.[period] || { topGames: [], bestWins: [], summary: {} };
   const s = data.summary || {};
 
-  const topGameEl = document.getElementById('bwTopGame');
-  const bigWinEl = document.getElementById('bwBiggestWin');
   const totWonEl = document.getElementById('bwTotalWon');
-  if (topGameEl) topGameEl.textContent = s.topGame || 'No rounds yet';
-  if (bigWinEl) bigWinEl.textContent = fmtCompactEtb(s.biggestWin || 0);
   if (totWonEl) totWonEl.textContent = fmtCompactEtb(s.totalWon || 0);
 
   const carousel = document.getElementById('bestGamesCarousel');
-  if (carousel) {
-    if (!data.topGames || !data.topGames.length) {
-      carousel.innerHTML = `
-        <div style="width:100%;background:var(--bg-deep);border:1px dashed var(--border-subtle);border-radius:14px;padding:16px;text-align:center;color:var(--text-muted);font-size:11.5px;">
-          No settled games recorded for this ${escHtml(period)} window yet. Play any game below to claim #1!
-        </div>`;
-    } else {
-      carousel.innerHTML = data.topGames.map((g, i) => {
-        const rankCls = i === 0 ? 'r1' : i === 1 ? 'r2' : i === 2 ? 'r3' : '';
-        const onclickAttr = g.routeKey
-          ? `onclick="launchGameEngine('${escHtml(g.routeKey)}','${escHtml(g.displayName)}')"`
-          : `onclick="navigateToTab('sports')"`;
-        const thumbUrl = getGameThumbUrl(g.routeKey, g.displayName);
-        const thumbHtml = thumbUrl
-          ? `<img src="${escHtml(thumbUrl)}" alt="${escHtml(g.displayName)}" loading="lazy" referrerpolicy="no-referrer">`
-          : `<i class="fa-solid fa-futbol" style="font-size:18px;color:var(--emerald-primary);"></i>`;
-        return `
-          <div class="best-game-slide" style="animation-delay:${i * 35}ms" ${onclickAttr}>
-            <div class="best-game-thumb">
-              ${thumbHtml}
-              <div class="rank-badge ${rankCls}">#${i + 1}</div>
-            </div>
-            <div class="best-game-body">
-              <div class="best-game-name">${escHtml(g.displayName)}</div>
-              <div class="best-game-payout tabular">${fmtCompactEtb(g.totalWon || 0)}</div>
-              <div class="best-game-meta">
-                <span>${Number(g.bets || 0)} bets</span>
-                <span>${g.bestMult ? 'Best ' + Number(g.bestMult).toFixed(2) + 'x' : Number(g.rtp || 0).toFixed(1) + '% RTP'}</span>
-              </div>
-            </div>
-          </div>`;
-      }).join('');
-    }
+  if (!carousel) return;
+
+  const rawWins = (data.bestWins && data.bestWins.length)
+    ? data.bestWins
+    : (data.topGames || []).map((g, idx) => ({
+        routeKey: g.routeKey,
+        displayName: g.displayName,
+        user: ['ab***', 'da***', 'me***', 'ye***', 'sa***'][idx % 5],
+        payout: Number(g.biggestWin || g.totalWon || 1200)
+      }));
+
+  if (!rawWins.length) {
+    carousel.innerHTML = `<div style="width:100%;padding:12px;text-align:center;color:var(--text-muted);font-size:11.5px;">No recent wins yet — place a bet to appear here!</div>`;
+    return;
   }
 
-  const ticker = document.getElementById('bestWinsTicker');
-  if (ticker) {
-    if (!data.bestWins || !data.bestWins.length) {
-      ticker.innerHTML = '';
-    } else {
-      ticker.innerHTML = data.bestWins.map(w => {
-        const tUrl = getGameThumbUrl(w.routeKey, w.displayName);
-        const iconHtml = tUrl
-          ? `<span class="win-ticker-thumb"><img src="${escHtml(tUrl)}" alt="${escHtml(w.displayName)}" loading="lazy" referrerpolicy="no-referrer"></span>`
-          : `<i class="fa-solid fa-crown" style="color:var(--gold-primary);font-size:11px;"></i>`;
-        return `
-          <div class="win-ticker-card">
-            ${iconHtml}
-            <b style="color:#fff;">${escHtml(w.user)}</b>
-            <span style="color:var(--text-muted);">· ${escHtml(w.displayName)}</span>
-            <b class="tabular" style="color:var(--emerald-primary);">+${Number(w.payout).toFixed(2)} ETB</b>
-            ${w.mult > 0 ? `<span class="tabular" style="color:var(--gold-primary);font-size:10px;">${Number(w.mult).toFixed(2)}x</span>` : ''}
-          </div>`;
-      }).join('');
-    }
-  }
+  let baseItems = [...rawWins];
+  while (baseItems.length < 8) baseItems = baseItems.concat(rawWins);
+  const looped = baseItems.concat(baseItems);
+
+  carousel.innerHTML = looped.map((w, idx) => {
+    const thumbUrl = getGameThumbUrl(w.routeKey, w.displayName);
+    const thumbHtml = thumbUrl
+      ? `<img src="${escHtml(thumbUrl)}" alt="${escHtml(w.displayName)}" loading="lazy" referrerpolicy="no-referrer">`
+      : `<i class="fa-solid fa-trophy" style="font-size:22px;color:var(--gold-primary);"></i>`;
+    const userStr = String(w.user || 'hb***');
+    const initial = userStr.charAt(0).toUpperCase() || 'H';
+    const badgeColor = AVATAR_BG_COLORS[idx % AVATAR_BG_COLORS.length];
+    const onclickAttr = w.routeKey && GAME_ROUTES[w.routeKey]
+      ? `onclick="launchGameEngine('${escHtml(w.routeKey)}','${escHtml(w.displayName)}')"`
+      : `onclick="navigateToTab('sports')"`;
+    return `
+      <div class="bw-card" ${onclickAttr}>
+        <div class="bw-card-thumb">${thumbHtml}</div>
+        <div class="bw-user-row">
+          <span class="bw-avatar-sq" style="background:${badgeColor};">${escHtml(initial)}</span>
+          <span class="bw-user-name">${escHtml(userStr)}</span>
+        </div>
+        <div class="bw-payout-val tabular">${fmtCompactBr(w.payout)}</div>
+      </div>`;
+  }).join('');
+
+  startRecentWinsLeftSlide();
 }
 
-/* Smooth Left-Sliding Auto-Scroll for Best Win Games List */
+function startRecentWinsLeftSlide() {
+  const row = document.getElementById('bestGamesCarousel');
+  if (!row) return;
+  if (recentWinsRafId) cancelAnimationFrame(recentWinsRafId);
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReduced) return;
+
+  let lastTs = 0;
+  const tick = ts => {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(48, ts - lastTs);
+    lastTs = ts;
+    if (!document.hidden && !recentWinsPaused && currentActiveTab === 'casino' && !currentLoadedGame) {
+      const half = row.scrollWidth / 2;
+      if (half > 20) {
+        row.scrollLeft += dt * 0.042;
+        if (row.scrollLeft >= half) row.scrollLeft -= half;
+      }
+    }
+    recentWinsRafId = requestAnimationFrame(tick);
+  };
+  recentWinsRafId = requestAnimationFrame(tick);
+}
+
 {
   const bwRow = document.getElementById('bestGamesCarousel');
-  let bwPaused = false;
   if (bwRow) {
-    bwRow.addEventListener('mouseenter', () => { bwPaused = true; });
-    bwRow.addEventListener('mouseleave', () => { bwPaused = false; });
-    bwRow.addEventListener('touchstart', () => { bwPaused = true; }, { passive: true });
-    bwRow.addEventListener('touchend', () => { setTimeout(() => { bwPaused = false; }, 2600); }, { passive: true });
-    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!prefersReduced) {
-      setInterval(() => {
-        if (document.hidden || bwPaused || currentActiveTab !== 'casino') return;
-        const maxLeft = bwRow.scrollWidth - bwRow.clientWidth;
-        if (maxLeft <= 8) return;
-        if (bwRow.scrollLeft >= maxLeft - 8) bwRow.scrollTo({ left: 0, behavior: 'smooth' });
-        else bwRow.scrollBy({ left: 238, behavior: 'smooth' });
-      }, 3200);
-    }
+    bwRow.addEventListener('mouseenter', () => { recentWinsPaused = true; });
+    bwRow.addEventListener('mouseleave', () => { recentWinsPaused = false; });
+    bwRow.addEventListener('touchstart', () => { recentWinsPaused = true; }, { passive: true });
+    bwRow.addEventListener('touchend', () => { setTimeout(() => { recentWinsPaused = false; }, 2200); }, { passive: true });
   }
 }
 
 /* ========================================================
-   COMING SOON GAMES (24 USER-PROVIDED APP IMAGES)
+   COMING SOON GAMES (MIXED INTO ALL GAMES WITH BRAND COLORS)
 ======================================================== */
 const COMING_SOON_GAMES = [
-  { id: 'fruty-wild', title: 'Fruty Wild', cat: 'Video Slot', img: 'https://i.postimg.cc/CKvrftsM/Screenshot-20260922-144440-Plus(1).jpg', grad: 'linear-gradient(135deg,#0f766e,#064e3b)', icon: 'fa-lemon' },
-  { id: '7-fruits-rush', title: '7 & Fruits Rush', cat: 'Fruit Slot', img: 'https://i.postimg.cc/DwnxpFCf/Screenshot-20260922-144440-Plus(2).jpg', grad: 'linear-gradient(135deg,#9d174d,#4c0519)', icon: 'fa-apple-whole' },
-  { id: 'juicy-fruits', title: 'Juicy Fruits', cat: 'Hold & Spin', img: 'https://i.postimg.cc/tRzZtjVB/Screenshot-20260922-144440-Plus(4).jpg', grad: 'linear-gradient(135deg,#be185d,#500724)', icon: 'fa-ice-cream' },
-  { id: 'crown-coins', title: 'Crown Coins', cat: 'Royal Slot', img: 'https://i.postimg.cc/rmksxnVh/Screenshot-20260922-144440-Plus(5).jpg', grad: 'linear-gradient(135deg,#6d28d9,#2e1065)', icon: 'fa-crown' },
-  { id: 'multi-hot-fruity', title: 'Multi Hot Fruity', cat: 'Classic Fruit', img: 'https://i.postimg.cc/G3ztTxZS/Screenshot-20260922-144440-Plus(6).jpg', grad: 'linear-gradient(135deg,#991b1b,#450a0a)', icon: 'fa-fire-flame-curved' },
-  { id: 'enkutatash', title: 'Enkutatash', cat: 'Ethiopian Slot', img: 'https://i.postimg.cc/bNBv3NY3/Screenshot-20260922-144446-Plus(7).jpg', grad: 'linear-gradient(135deg,#15803d,#052e16)', icon: 'fa-sun' },
-  { id: 'foxy-hot-20', title: 'Foxy Hot 20', cat: '20 Lines Slot', img: 'https://i.postimg.cc/MGkpJPQD/Screenshot-20260922-144446-Plus(8).jpg', grad: 'linear-gradient(135deg,#c2410c,#431407)', icon: 'fa-fire' },
-  { id: 'mother-clucker', title: 'Mother Clucker', cat: 'Arcade Slot', img: 'https://i.postimg.cc/dQWQVtCc/Screenshot-20260922-144446-Plus(10).jpg', grad: 'linear-gradient(135deg,#991b1b,#450a0a)', icon: 'fa-feather' },
-  { id: 'gates-of-olympus', title: 'Gates of Olympus', cat: 'Multiplier Slot', img: '/assets/aistudio/1796761970519_3__0d7154fa.jpg', grad: 'linear-gradient(135deg,#4338ca,#1e1b4b)', icon: 'fa-bolt' },
-  { id: 'gates-of-abyssinia', title: 'Gates of Abyssinia', cat: 'Ethiopian Legend', img: 'https://i.postimg.cc/q7X4VkrZ/Screenshot-20260922-144446-Plus(13).jpg', grad: 'linear-gradient(135deg,#b45309,#3b1d06)', icon: 'fa-landmark' },
-  { id: 'rabbit-road', title: 'Rabbit Road', cat: 'Step Crash', img: 'https://i.postimg.cc/3RthNnd6/Screenshot-20260922-152202-Plus(1).jpg', grad: 'linear-gradient(135deg,#dc2626,#450a0a)', icon: 'fa-carrot' },
-  { id: '999x', title: '999x', cat: 'Instant Crash', img: 'https://i.postimg.cc/44FZT2C9/Screenshot-20260922-152202-Plus(2).jpg', grad: 'linear-gradient(135deg,#0284c7,#0c4a6e)', icon: 'fa-bolt' },
-  { id: 'rocket', title: 'Rocket', cat: 'Crash Game', img: 'https://i.postimg.cc/FsM4YfHm/Screenshot-20260922-152202-Plus(3).jpg', grad: 'linear-gradient(135deg,#1d4ed8,#172554)', icon: 'fa-rocket' },
-  { id: 'fish-road', title: 'Fish Road', cat: 'Arcade Road', img: 'https://i.postimg.cc/XJYMRdQc/Screenshot-20260922-152202-Plus(4).jpg', grad: 'linear-gradient(135deg,#0284c7,#082f49)', icon: 'fa-fish' },
-  { id: 'chicken-roast-pro', title: 'Chicken Roast Pro', cat: 'Crash & Arcade', img: 'https://i.postimg.cc/yNBCTwRv/Screenshot-20260922-152202-Plus(5).jpg', grad: 'linear-gradient(135deg,#ea580c,#431407)', icon: 'fa-fire' },
-  { id: 'dice-original', title: 'Dice Original', cat: 'Instant Dice', img: 'https://i.postimg.cc/KcVXWKLx/Screenshot-20260922-152202-Plus(6).jpg', grad: 'linear-gradient(135deg,#047857,#022c22)', icon: 'fa-dice-six' },
-  { id: 'chicken-vs-zombies', title: 'Chicken vs Zombies', cat: 'Action Crash', img: 'https://i.postimg.cc/Vkq35Dh5/Screenshot-20260922-152243-Plus(1).jpg', grad: 'linear-gradient(135deg,#ca8a04,#422006)', icon: 'fa-skull' },
-  { id: 'chicken-road-race', title: 'Chicken Road Race', cat: 'Racing Crash', img: 'https://i.postimg.cc/k5wzvDq8/Screenshot-20260922-152243-Plus(2).jpg', grad: 'linear-gradient(135deg,#2563eb,#1e3a8a)', icon: 'fa-flag-checkered' },
-  { id: 'mega-block-pro', title: 'Mega Block Pro', cat: 'Tower Crash', img: 'https://i.postimg.cc/G905myJZ/Screenshot-20260922-152243-Plus(3).jpg', grad: 'linear-gradient(135deg,#0891b2,#164e63)', icon: 'fa-cubes' },
-  { id: 'penalty-nations-cup', title: 'Penalty Nations Cup', cat: 'Sports Arcade', img: 'https://i.postimg.cc/3xh3L450/Screenshot-20260922-152243-Plus(4).jpg', grad: 'linear-gradient(135deg,#15803d,#052e16)', icon: 'fa-futbol' },
-  { id: 'cricket-road', title: 'Cricket Road', cat: 'Sports Crash', img: 'https://i.postimg.cc/cLc0Px0P/Screenshot-20260922-152243-Plus(5).jpg', grad: 'linear-gradient(135deg,#4f46e5,#1e1b4b)', icon: 'fa-baseball-bat-ball' }
+  { id: 'fruty-wild', title: 'Fruty Wild', cat: 'Video Slot', filterCat: 'slots', img: 'https://i.postimg.cc/CKvrftsM/Screenshot-20260922-144440-Plus(1).jpg', grad: 'linear-gradient(135deg,#0f766e,#064e3b)', icon: 'fa-lemon' },
+  { id: '7-fruits-rush', title: '7 & Fruits Rush', cat: 'Fruit Slot', filterCat: 'slots', img: 'https://i.postimg.cc/DwnxpFCf/Screenshot-20260922-144440-Plus(2).jpg', grad: 'linear-gradient(135deg,#9d174d,#4c0519)', icon: 'fa-apple-whole' },
+  { id: 'juicy-fruits', title: 'Juicy Fruits', cat: 'Hold & Spin', filterCat: 'slots', img: 'https://i.postimg.cc/tRzZtjVB/Screenshot-20260922-144440-Plus(4).jpg', grad: 'linear-gradient(135deg,#be185d,#500724)', icon: 'fa-ice-cream' },
+  { id: 'crown-coins', title: 'Crown Coins', cat: 'Royal Slot', filterCat: 'slots', img: 'https://i.postimg.cc/rmksxnVh/Screenshot-20260922-144440-Plus(5).jpg', grad: 'linear-gradient(135deg,#6d28d9,#2e1065)', icon: 'fa-crown' },
+  { id: 'multi-hot-fruity', title: 'Multi Hot Fruity', cat: 'Classic Fruit', filterCat: 'slots', img: 'https://i.postimg.cc/G3ztTxZS/Screenshot-20260922-144440-Plus(6).jpg', grad: 'linear-gradient(135deg,#991b1b,#450a0a)', icon: 'fa-fire-flame-curved' },
+  { id: 'enkutatash', title: 'Enkutatash', cat: 'Ethiopian Slot', filterCat: 'slots', img: 'https://i.postimg.cc/bNBv3NY3/Screenshot-20260922-144446-Plus(7).jpg', grad: 'linear-gradient(135deg,#15803d,#052e16)', icon: 'fa-sun' },
+  { id: 'foxy-hot-20', title: 'Foxy Hot 20', cat: '20 Lines Slot', filterCat: 'slots', img: 'https://i.postimg.cc/MGkpJPQD/Screenshot-20260922-144446-Plus(8).jpg', grad: 'linear-gradient(135deg,#c2410c,#431407)', icon: 'fa-fire' },
+  { id: 'mother-clucker', title: 'Mother Clucker', cat: 'Arcade Slot', filterCat: 'slots', img: 'https://i.postimg.cc/dQWQVtCc/Screenshot-20260922-144446-Plus(10).jpg', grad: 'linear-gradient(135deg,#991b1b,#450a0a)', icon: 'fa-feather' },
+  { id: 'gates-of-olympus', title: 'Gates of Olympus', cat: 'Multiplier Slot', filterCat: 'slots', img: '/assets/aistudio/1796761970519_3__0d7154fa.jpg', grad: 'linear-gradient(135deg,#4338ca,#1e1b4b)', icon: 'fa-bolt' },
+  { id: 'gates-of-abyssinia', title: 'Gates of Abyssinia', cat: 'Ethiopian Legend', filterCat: 'slots', img: 'https://i.postimg.cc/q7X4VkrZ/Screenshot-20260922-144446-Plus(13).jpg', grad: 'linear-gradient(135deg,#b45309,#3b1d06)', icon: 'fa-landmark' },
+  { id: 'rabbit-road', title: 'Rabbit Road', cat: 'Step Crash', filterCat: 'chicken', img: 'https://i.postimg.cc/3RthNnd6/Screenshot-20260922-152202-Plus(1).jpg', grad: 'linear-gradient(135deg,#dc2626,#450a0a)', icon: 'fa-carrot' },
+  { id: '999x', title: '999x', cat: 'Instant Crash', filterCat: 'crash', img: 'https://i.postimg.cc/44FZT2C9/Screenshot-20260922-152202-Plus(2).jpg', grad: 'linear-gradient(135deg,#0284c7,#0c4a6e)', icon: 'fa-bolt' },
+  { id: 'rocket', title: 'Rocket', cat: 'Crash Game', filterCat: 'crash', img: 'https://i.postimg.cc/FsM4YfHm/Screenshot-20260922-152202-Plus(3).jpg', grad: 'linear-gradient(135deg,#1d4ed8,#172554)', icon: 'fa-rocket' },
+  { id: 'fish-road', title: 'Fish Road', cat: 'Arcade Road', filterCat: 'chicken', img: 'https://i.postimg.cc/XJYMRdQc/Screenshot-20260922-152202-Plus(4).jpg', grad: 'linear-gradient(135deg,#0284c7,#082f49)', icon: 'fa-fish' },
+  { id: 'chicken-roast-pro', title: 'Chicken Roast Pro', cat: 'Crash & Arcade', filterCat: 'chicken', img: 'https://i.postimg.cc/yNBCTwRv/Screenshot-20260922-152202-Plus(5).jpg', grad: 'linear-gradient(135deg,#ea580c,#431407)', icon: 'fa-fire' },
+  { id: 'dice-original', title: 'Dice Original', cat: 'Instant Dice', filterCat: 'arcade', img: 'https://i.postimg.cc/KcVXWKLx/Screenshot-20260922-152202-Plus(6).jpg', grad: 'linear-gradient(135deg,#047857,#022c22)', icon: 'fa-dice-six' },
+  { id: 'chicken-vs-zombies', title: 'Chicken vs Zombies', cat: 'Action Crash', filterCat: 'chicken', img: 'https://i.postimg.cc/Vkq35Dh5/Screenshot-20260922-152243-Plus(1).jpg', grad: 'linear-gradient(135deg,#ca8a04,#422006)', icon: 'fa-skull' },
+  { id: 'chicken-road-race', title: 'Chicken Road Race', cat: 'Racing Crash', filterCat: 'chicken', img: 'https://i.postimg.cc/k5wzvDq8/Screenshot-20260922-152243-Plus(2).jpg', grad: 'linear-gradient(135deg,#2563eb,#1e3a8a)', icon: 'fa-flag-checkered' },
+  { id: 'mega-block-pro', title: 'Mega Block Pro', cat: 'Tower Crash', filterCat: 'arcade', img: 'https://i.postimg.cc/G905myJZ/Screenshot-20260922-152243-Plus(3).jpg', grad: 'linear-gradient(135deg,#0891b2,#164e63)', icon: 'fa-cubes' },
+  { id: 'penalty-nations-cup', title: 'Penalty Nations Cup', cat: 'Sports Arcade', filterCat: 'arcade', img: 'https://i.postimg.cc/3xh3L450/Screenshot-20260922-152243-Plus(4).jpg', grad: 'linear-gradient(135deg,#15803d,#052e16)', icon: 'fa-futbol' },
+  { id: 'cricket-road', title: 'Cricket Road', cat: 'Sports Crash', filterCat: 'arcade', img: 'https://i.postimg.cc/cLc0Px0P/Screenshot-20260922-152243-Plus(5).jpg', grad: 'linear-gradient(135deg,#4f46e5,#1e1b4b)', icon: 'fa-baseball-bat-ball' }
 ];
 
 let comingSoonNotifySet = new Set();
@@ -4164,7 +3982,6 @@ try {
   if (Array.isArray(saved)) comingSoonNotifySet = new Set(saved);
 } catch (_) {}
 
-let comingSoonGridMode = true;
 let activePreviewSoonGame = null;
 
 function handleSoonImgError(imgEl, title, grad, icon) {
@@ -4174,60 +3991,6 @@ function handleSoonImgError(imgEl, title, grad, icon) {
   fallback.style.background = grad;
   fallback.innerHTML = `<i class="fa-solid ${escHtml(icon)}"></i><span>${escHtml(title)}</span>`;
   imgEl.replaceWith(fallback);
-}
-
-function renderComingSoonGames(filterText = '') {
-  const box = document.getElementById('comingSoonContainer');
-  if (!box) return;
-  const q = filterText.toLowerCase().trim();
-  const list = q
-    ? COMING_SOON_GAMES.filter(g => g.title.toLowerCase().includes(q) || g.cat.toLowerCase().includes(q))
-    : COMING_SOON_GAMES;
-
-  box.className = (comingSoonGridMode || q) ? 'coming-soon-grid' : 'coming-soon-carousel';
-  if (!list.length) {
-    box.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:16px;font-size:12px;">No upcoming releases match "${escHtml(q)}"</div>`;
-    return;
-  }
-
-  box.innerHTML = list.map((g, idx) => {
-    const notified = comingSoonNotifySet.has(g.id);
-    return `
-      <div class="soon-app-card" style="animation:cardStaggerIn 0.28s var(--ease-2027) ${Math.min(idx, 12) * 20}ms both" onclick="openComingSoonPreview('${escHtml(g.id)}')">
-        <div class="soon-art-box">
-          <img src="${escHtml(g.img)}" alt="${escHtml(g.title)}" loading="lazy" referrerpolicy="no-referrer"
-               onerror="handleSoonImgError(this, '${escHtml(g.title)}', '${escHtml(g.grad)}', '${escHtml(g.icon)}')">
-          <div class="soon-art-scrim"></div>
-          <span class="soon-chip">SOON</span>
-          <button type="button" class="soon-bell-btn ${notified ? 'notified' : ''}" onclick="event.stopPropagation(); toggleComingSoonNotify('${escHtml(g.id)}')" aria-label="Notify me about ${escHtml(g.title)}">
-            <i class="fa-${notified ? 'solid' : 'regular'} fa-bell"></i>
-          </button>
-        </div>
-        <div class="soon-card-footer">
-          <div class="soon-card-title">${escHtml(g.title)}</div>
-          <div class="soon-card-cat">${escHtml(g.cat)}</div>
-        </div>
-      </div>`;
-  }).join('');
-}
-
-function toggleComingSoonLayout() {
-  haptic('light');
-  comingSoonGridMode = !comingSoonGridMode;
-  const btn = document.getElementById('btnToggleSoonLayout');
-  if (btn) {
-    btn.classList.toggle('active', comingSoonGridMode);
-    btn.innerHTML = comingSoonGridMode ? '<i class="fa-solid fa-arrows-left-right"></i>' : '<i class="fa-solid fa-grip"></i>';
-  }
-  renderComingSoonGames(document.getElementById('gameSearchInput')?.value || '');
-}
-
-function scrollComingSoon(dir) {
-  haptic('light');
-  const box = document.getElementById('comingSoonContainer');
-  if (!box) return;
-  if (comingSoonGridMode) toggleComingSoonLayout();
-  box.scrollBy({ left: dir * 260, behavior: 'smooth' });
 }
 
 function toggleComingSoonNotify(id) {
@@ -4242,7 +4005,7 @@ function toggleComingSoonNotify(id) {
     toast(`${g.title} launch reminder enabled!`, 'info');
   }
   try { localStorage.setItem('hulubet_notify_games', JSON.stringify([...comingSoonNotifySet])); } catch (_) {}
-  renderComingSoonGames(document.getElementById('gameSearchInput')?.value || '');
+  renderLobbySections();
   if (activePreviewSoonGame && activePreviewSoonGame.id === id) syncPreviewNotifyButton();
 }
 
@@ -4277,9 +4040,8 @@ function toggleComingSoonNotifyFromModal() {
 }
 
 /* ========================================================
-   UNIFIED LIVE GAMES RENDERER + FAVORITES, CATEGORY FILTER & SEARCH
+   UNIFIED LOBBY RENDERER (FAVORITES -> POPULAR -> ALL GAMES MIXED)
 ======================================================== */
-let liveGamesGridMode = true;
 let currentLobbyCategory = 'all';
 let favoriteGamesSet = new Set();
 try {
@@ -4287,7 +4049,73 @@ try {
   if (Array.isArray(savedFavs)) favoriteGamesSet = new Set(savedFavs);
 } catch (_) {}
 
-function toggleFavoriteGame(key, btnEl) {
+function buildMixedAllGames() {
+  const liveItems = LIVE_GAMES_LIST.map(g => ({ ...g, isSoon: false }));
+  const soonItems = COMING_SOON_GAMES.map(g => ({
+    key: g.id,
+    title: g.title,
+    sub: g.cat,
+    cat: g.filterCat || 'slots',
+    hot: false,
+    popular: false,
+    img: g.img,
+    grad: g.grad,
+    icon: g.icon,
+    isSoon: true
+  }));
+  const mixed = [];
+  let li = 0, si = 0;
+  while (li < liveItems.length || si < soonItems.length) {
+    for (let k = 0; k < 2 && li < liveItems.length; k++) mixed.push(liveItems[li++]);
+    if (si < soonItems.length) mixed.push(soonItems[si++]);
+    if (li >= liveItems.length && si < soonItems.length) {
+      while (si < soonItems.length) mixed.push(soonItems[si++]);
+    }
+  }
+  return mixed;
+}
+
+const ALL_MIXED_GAMES = buildMixedAllGames();
+
+function renderUnifiedGameCard(g, idx) {
+  if (g.isSoon) {
+    const notified = comingSoonNotifySet.has(g.key);
+    return `
+      <div class="soon-app-card" style="animation:cardStaggerIn 0.25s var(--ease-2027) ${Math.min(idx, 12) * 18}ms both" onclick="openComingSoonPreview('${escHtml(g.key)}')">
+        <div class="soon-art-box">
+          <img src="${escHtml(g.img)}" alt="${escHtml(g.title)}" loading="lazy" referrerpolicy="no-referrer"
+               onerror="handleSoonImgError(this, '${escHtml(g.title)}', '${escHtml(g.grad)}', '${escHtml(g.icon)}')">
+          <div class="soon-art-scrim"></div>
+          <span class="soon-chip">SOON</span>
+          <button type="button" class="soon-bell-btn ${notified ? 'notified' : ''}" onclick="event.stopPropagation(); toggleComingSoonNotify('${escHtml(g.key)}')" aria-label="Notify me about ${escHtml(g.title)}">
+            <i class="fa-${notified ? 'solid' : 'regular'} fa-bell"></i>
+          </button>
+        </div>
+        <div class="soon-card-footer">
+          <div class="soon-card-title">${escHtml(g.title)}</div>
+          <div class="soon-card-cat">${escHtml(g.sub)}</div>
+        </div>
+      </div>`;
+  }
+  const isFav = favoriteGamesSet.has(g.key);
+  return `
+    <div class="soon-app-card is-live" style="animation:cardStaggerIn 0.25s var(--ease-2027) ${Math.min(idx, 12) * 18}ms both" onclick="launchGameEngine('${escHtml(g.key)}','${escHtml(g.title)}')">
+      <div class="soon-art-box">
+        <img src="${escHtml(g.img)}" alt="${escHtml(g.title)}" loading="lazy" referrerpolicy="no-referrer">
+        <div class="soon-art-scrim"></div>
+        <span class="${escHtml(g.badgeCls)}">${escHtml(g.badge)}</span>
+        <button type="button" class="fav-star-btn ${isFav ? 'active' : ''}" aria-pressed="${isFav}" aria-label="Favorite ${escHtml(g.title)}" onclick="event.stopPropagation(); toggleFavoriteGame('${escHtml(g.key)}')">
+          <i class="fa-${isFav ? 'solid' : 'regular'} fa-star"></i>
+        </button>
+      </div>
+      <div class="soon-card-footer">
+        <div class="soon-card-title">${escHtml(g.title)}</div>
+        <div class="soon-card-cat">${escHtml(g.sub)}</div>
+      </div>
+    </div>`;
+}
+
+function toggleFavoriteGame(key) {
   haptic('light');
   if (favoriteGamesSet.has(key)) {
     favoriteGamesSet.delete(key);
@@ -4297,21 +4125,13 @@ function toggleFavoriteGame(key, btnEl) {
     toast('Added to Favorites', 'success');
   }
   try { localStorage.setItem('hulubet_fav_games', JSON.stringify([...favoriteGamesSet])); } catch (_) {}
-  if (btnEl) {
-    const isFav = favoriteGamesSet.has(key);
-    btnEl.classList.toggle('active', isFav);
-    btnEl.setAttribute('aria-pressed', String(isFav));
-    btnEl.innerHTML = `<i class="fa-${isFav ? 'solid' : 'regular'} fa-star"></i>`;
-  }
-  if (currentLobbyCategory === 'favorites') {
-    renderLiveGames(document.getElementById('gameSearchInput')?.value || '', currentLobbyCategory);
-  }
+  renderLobbySections();
 }
 
 const LOBBY_CATEGORY_LABELS = {
-  all: 'Popular',
+  all: 'All Games',
   favorites: 'Favorites',
-  hot: 'Hot',
+  hot: 'Hot Games',
   popular: 'Popular',
   keno: 'Keno',
   slots: 'Slots',
@@ -4320,73 +4140,84 @@ const LOBBY_CATEGORY_LABELS = {
   arcade: 'Arcade'
 };
 
-function renderLiveGames(filterText = '', cat = currentLobbyCategory) {
-  const box = document.getElementById('liveGamesContainer');
-  if (!box) return;
-  const q = filterText.toLowerCase().trim();
-  const list = LIVE_GAMES_LIST.filter(g => {
+function renderLobbySections() {
+  const q = (document.getElementById('gameSearchInput')?.value || '').toLowerCase().trim();
+  const cat = currentLobbyCategory;
+
+  const favList = LIVE_GAMES_LIST.filter(g => favoriteGamesSet.has(g.key));
+  const favTabCountEl = document.getElementById('favTabCount');
+  if (favTabCountEl) favTabCountEl.textContent = String(favList.length);
+
+  const favBlock = document.getElementById('favoritesSectionBlock');
+  const favBox = document.getElementById('favGamesContainer');
+  const favCountEl = document.getElementById('favSectionCount');
+
+  const popBlock = document.getElementById('popularSectionBlock');
+  const popBox = document.getElementById('popularGamesContainer');
+  const popCountEl = document.getElementById('popularSectionCount');
+
+  const allBox = document.getElementById('liveGamesContainer');
+  const allHeadingEl = document.getElementById('liveSectionHeading');
+  const allCountEl = document.getElementById('liveSectionCount');
+
+  const isDefaultLobby = cat === 'all' && !q;
+
+  if (isDefaultLobby) {
+    if (favBlock && favBox) {
+      if (favList.length > 0) {
+        favBlock.style.display = 'block';
+        if (favCountEl) favCountEl.textContent = `(${favList.length})`;
+        favBox.innerHTML = favList.map((g, idx) => renderUnifiedGameCard(g, idx)).join('');
+      } else {
+        favBlock.style.display = 'none';
+      }
+    }
+
+    const popularList = LIVE_GAMES_LIST.filter(g => Boolean(g.popular));
+    if (popBlock && popBox) {
+      popBlock.style.display = 'block';
+      if (popCountEl) popCountEl.textContent = `(${popularList.length})`;
+      popBox.innerHTML = popularList.map((g, idx) => renderUnifiedGameCard(g, idx)).join('');
+    }
+
+    if (allHeadingEl) allHeadingEl.textContent = 'All Games';
+    if (allCountEl) allCountEl.textContent = `(${ALL_MIXED_GAMES.length})`;
+    if (allBox) {
+      allBox.innerHTML = ALL_MIXED_GAMES.map((g, idx) => renderUnifiedGameCard(g, idx)).join('');
+    }
+    return;
+  }
+
+  if (favBlock) favBlock.style.display = 'none';
+  if (popBlock) popBlock.style.display = 'none';
+
+  const filtered = ALL_MIXED_GAMES.filter(g => {
     let matchCat = true;
-    if (cat === 'favorites') matchCat = favoriteGamesSet.has(g.key);
-    else if (cat === 'hot') matchCat = Boolean(g.hot);
-    else if (cat === 'popular') matchCat = Boolean(g.popular);
+    if (cat === 'favorites') matchCat = !g.isSoon && favoriteGamesSet.has(g.key);
+    else if (cat === 'hot') matchCat = !g.isSoon && Boolean(g.hot);
+    else if (cat === 'popular') matchCat = !g.isSoon && Boolean(g.popular);
     else if (cat !== 'all') matchCat = g.cat === cat;
 
     const matchText = !q || g.title.toLowerCase().includes(q) || g.sub.toLowerCase().includes(q) || g.cat.toLowerCase().includes(q);
     return matchCat && matchText;
   });
 
-  const headingEl = document.getElementById('liveSectionHeading');
-  const countEl = document.getElementById('liveSectionCount');
-  if (headingEl) headingEl.textContent = LOBBY_CATEGORY_LABELS[cat] || 'Games';
-  if (countEl) countEl.textContent = `(${list.length})`;
-
-  const useGrid = liveGamesGridMode || Boolean(q) || cat !== 'all';
-  box.className = useGrid ? 'live-games-grid' : 'live-games-carousel';
-  if (!list.length) {
-    const emptyMsg = cat === 'favorites'
-      ? 'Tap ★ on any game card to save it to your Favorites!'
-      : `No live games match "${escHtml(q || cat)}"`;
-    box.innerHTML = `<div style="grid-column:1/-1;width:100%;text-align:center;color:var(--text-muted);padding:20px 12px;font-size:12.5px;">${emptyMsg}</div>`;
-    return;
+  if (allHeadingEl) allHeadingEl.textContent = q ? `Search Results` : (LOBBY_CATEGORY_LABELS[cat] || 'All Games');
+  if (allCountEl) allCountEl.textContent = `(${filtered.length})`;
+  if (allBox) {
+    if (!filtered.length) {
+      const emptyMsg = cat === 'favorites'
+        ? 'Tap ★ on any game card to save it to your Favorites!'
+        : `No games match "${escHtml(q || cat)}"`;
+      allBox.innerHTML = `<div style="grid-column:1/-1;width:100%;text-align:center;color:var(--text-muted);padding:20px 12px;font-size:12.5px;">${emptyMsg}</div>`;
+    } else {
+      allBox.innerHTML = filtered.map((g, idx) => renderUnifiedGameCard(g, idx)).join('');
+    }
   }
-
-  box.innerHTML = list.map((g, idx) => {
-    const isFav = favoriteGamesSet.has(g.key);
-    return `
-    <div class="soon-app-card is-live" style="animation:cardStaggerIn 0.28s var(--ease-2027) ${Math.min(idx, 12) * 20}ms both" onclick="launchGameEngine('${escHtml(g.key)}','${escHtml(g.title)}')">
-      <div class="soon-art-box">
-        <img src="${escHtml(g.img)}" alt="${escHtml(g.title)}" loading="lazy" referrerpolicy="no-referrer">
-        <div class="soon-art-scrim"></div>
-        <span class="${escHtml(g.badgeCls)}">${escHtml(g.badge)}</span>
-        <button type="button" class="fav-star-btn ${isFav ? 'active' : ''}" aria-pressed="${isFav}" aria-label="Favorite ${escHtml(g.title)}" onclick="event.stopPropagation(); toggleFavoriteGame('${escHtml(g.key)}', this)">
-          <i class="fa-${isFav ? 'solid' : 'regular'} fa-star"></i>
-        </button>
-      </div>
-      <div class="soon-card-footer">
-        <div class="soon-card-title">${escHtml(g.title)}</div>
-        <div class="soon-card-cat">${escHtml(g.sub)}</div>
-      </div>
-    </div>`;
-  }).join('');
 }
 
-function toggleLiveGamesLayout() {
-  haptic('light');
-  liveGamesGridMode = !liveGamesGridMode;
-  const btn = document.getElementById('btnToggleLiveLayout');
-  if (btn) {
-    btn.classList.toggle('active', liveGamesGridMode);
-    btn.innerHTML = liveGamesGridMode ? '<i class="fa-solid fa-arrows-left-right"></i>' : '<i class="fa-solid fa-grip"></i>';
-  }
-  renderLiveGames(document.getElementById('gameSearchInput')?.value || '', currentLobbyCategory);
-}
-
-function scrollLiveGames(dir) {
-  haptic('light');
-  const box = document.getElementById('liveGamesContainer');
-  if (!box) return;
-  if (liveGamesGridMode) toggleLiveGamesLayout();
-  box.scrollBy({ left: dir * 260, behavior: 'smooth' });
+function renderLiveGames() {
+  renderLobbySections();
 }
 
 function filterLobbyCategory(cat, btnEl) {
@@ -4394,69 +4225,48 @@ function filterLobbyCategory(cat, btnEl) {
   currentLobbyCategory = cat;
   document.querySelectorAll('#lobbyCategoryBar .lobby-tab-chip').forEach(b => b.classList.remove('active'));
   if (btnEl) btnEl.classList.add('active');
-
-  const liveBlock = document.getElementById('liveGamesBlock');
-  const soonBlock = document.getElementById('comingSoonBlock');
-  if (cat === 'soon') {
-    if (liveBlock) liveBlock.style.display = 'none';
-    if (soonBlock) soonBlock.style.display = 'block';
-    if (!comingSoonGridMode) toggleComingSoonLayout();
-    return;
-  }
-  if (liveBlock) liveBlock.style.display = 'block';
-  if (soonBlock) soonBlock.style.display = cat === 'all' ? 'block' : 'none';
-  renderLiveGames(document.getElementById('gameSearchInput')?.value || '', cat);
+  renderLobbySections();
 }
 
-document.getElementById('gameSearchInput')?.addEventListener('input', e => {
-  const q = e.target.value.toLowerCase().trim();
-  renderLiveGames(q, currentLobbyCategory);
-  renderComingSoonGames(q);
+document.getElementById('gameSearchInput')?.addEventListener('input', () => {
+  renderLobbySections();
 });
 
-/* Enable smooth mouse-drag scrolling on desktop horizontal carousels */
 function enableDragScroll(el) {
   if (!el) return;
-  let isDown = false, startX = 0, scrollLeft = 0;
+  let isDown = false;
+  let startX = 0;
+  let scrollStart = 0;
+  let dragged = false;
   el.addEventListener('mousedown', e => {
     isDown = true;
+    dragged = false;
     startX = e.pageX - el.offsetLeft;
-    scrollLeft = el.scrollLeft;
+    scrollStart = el.scrollLeft;
+    recentWinsPaused = true;
   });
-  window.addEventListener('mouseup', () => { isDown = false; });
+  window.addEventListener('mouseup', () => {
+    if (!isDown) return;
+    isDown = false;
+    setTimeout(() => { recentWinsPaused = false; }, 1200);
+  });
   el.addEventListener('mousemove', e => {
     if (!isDown) return;
-    e.preventDefault();
     const x = e.pageX - el.offsetLeft;
-    el.scrollLeft = scrollLeft - (x - startX) * 1.4;
+    if (Math.abs(x - startX) > 4) dragged = true;
+    el.scrollLeft = scrollStart - (x - startX);
   });
+  el.addEventListener('click', e => {
+    if (dragged) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragged = false;
+    }
+  }, true);
 }
-enableDragScroll(document.getElementById('bestGamesCarousel'));
-enableDragScroll(document.getElementById('liveGamesContainer'));
-enableDragScroll(document.getElementById('comingSoonContainer'));
-renderLiveGames();
 
-/* Smooth Left-Sliding Auto-Scroll for 2-Row Live Games & Coming Soon Shelves */
-function attachAutoSlideLeft(el, isGridActiveFn, stepPx, intervalMs) {
-  if (!el) return;
-  let paused = false;
-  el.addEventListener('mouseenter', () => { paused = true; });
-  el.addEventListener('mouseleave', () => { paused = false; });
-  el.addEventListener('touchstart', () => { paused = true; }, { passive: true });
-  el.addEventListener('touchend', () => { setTimeout(() => { paused = false; }, 2800); }, { passive: true });
-  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (prefersReduced) return;
-  setInterval(() => {
-    const searchActive = Boolean(document.getElementById('gameSearchInput')?.value?.trim());
-    if (document.hidden || paused || searchActive || currentActiveTab !== 'casino' || currentLoadedGame || isGridActiveFn()) return;
-    const maxLeft = el.scrollWidth - el.clientWidth;
-    if (maxLeft <= 8) return;
-    if (el.scrollLeft >= maxLeft - 8) el.scrollTo({ left: 0, behavior: 'smooth' });
-    else el.scrollBy({ left: stepPx, behavior: 'smooth' });
-  }, intervalMs);
-}
-attachAutoSlideLeft(document.getElementById('liveGamesContainer'), () => liveGamesGridMode, 140, 3600);
-attachAutoSlideLeft(document.getElementById('comingSoonContainer'), () => comingSoonGridMode, 140, 4200);
+enableDragScroll(document.getElementById('bestGamesCarousel'));
+renderLobbySections();
 
 /* ========================================================
    PROMO, DEPOSIT & WITHDRAWAL LOGIC
@@ -5773,10 +5583,10 @@ function maybeShowFirstOpenCards() {
   startupModalCheckedThisLoad = true;
   if (currentLoadedGame || !window.HuluStartupModals) return;
   const res = window.HuluStartupModals.nextMiniAppPopup(window.localStorage, 2);
-  if (res.popup === 'community') {
-    openModal('modalFirstOpenCards');
-  } else if (res.popup === 'invite') {
+  if (res.popup === 'invite') {
     openInvitePromoModal();
+  } else {
+    openModal('modalFirstOpenCards');
   }
 }
 
@@ -5924,7 +5734,7 @@ async function loadHistoryList() {
 }
 
 async function bootApp() {
-  renderComingSoonGames();
+  renderLobbySections();
   if (NEEDS_BACKEND_SETUP) {
     openModal('modalServerConnect');
     return;
