@@ -83,7 +83,8 @@ function createSharedHelpers(ctx) {
       }
       if (ctx.kenoLimiter && typeof ctx.kenoLimiter.checkAndTrackRoundQuota === 'function') {
         const quotaRound = hasRoundId ? kenoState.roundId : `instant_${kenoState.roundId}`;
-        const qRes = ctx.kenoLimiter.checkAndTrackRoundQuota(gameName, quotaRound, uid, wager);
+        const quotaOpts = hasRoundId ? { maxTickets: 6, maxStakePerRound: 300 } : {};
+        const qRes = ctx.kenoLimiter.checkAndTrackRoundQuota(gameName, quotaRound, uid, wager, quotaOpts);
         if (!qRes.allowed) throw new Biz(qRes.reason || 'Round bet limit reached', 400);
       }
     }
@@ -111,23 +112,19 @@ function createSharedHelpers(ctx) {
         let payout = Math.min(r2(g.payout), CONFIG.MAX_PAYOUT);
         if (isKeno && ctx.kenoLimiter) {
           const playerNetProfit = r2(num(user.total_won) - num(user.total_wagered));
+          const limParams = {
+            gameName,
+            wager,
+            basePayout: payout,
+            playerBalance: bal,
+            playerNetProfit,
+            targetRtp: CONFIG.KENO_RTP,
+            userId: uid,
+            roundId: kenoState ? kenoState.roundId : null
+          };
           const limRes = typeof ctx.kenoLimiter.applyAndReserve === 'function'
-            ? ctx.kenoLimiter.applyAndReserve({
-                gameName,
-                wager,
-                basePayout: payout,
-                playerBalance: bal,
-                playerNetProfit,
-                targetRtp: CONFIG.KENO_RTP
-              })
-            : ctx.kenoLimiter.apply({
-                gameName,
-                wager,
-                basePayout: payout,
-                playerBalance: bal,
-                playerNetProfit,
-                targetRtp: CONFIG.KENO_RTP
-              });
+            ? ctx.kenoLimiter.applyAndReserve(limParams)
+            : ctx.kenoLimiter.apply(limParams);
           if (limRes.reservationId) reservationId = limRes.reservationId;
           payout = Math.min(r2(limRes.payout), CONFIG.MAX_PAYOUT);
           if (limRes.adjusted && visual && typeof visual === 'object') {

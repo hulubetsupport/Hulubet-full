@@ -463,7 +463,9 @@ async function ensureSchema() {
 }
 async function hydrateKenoLimiterStats(resetIso) {
   try {
-    const cutoff = resetIso && !Number.isNaN(Date.parse(resetIso)) ? new Date(resetIso) : new Date(0);
+    const rolling24h = new Date(Date.now() - 24 * 3600 * 1000);
+    const parsedReset = resetIso && !Number.isNaN(Date.parse(resetIso)) ? new Date(resetIso) : null;
+    const cutoff = parsedReset && parsedReset > rolling24h ? parsedReset : rolling24h;
     const [uRes, rRes] = await Promise.all([
       pool.query(
         `SELECT game_name,COUNT(*) bets,COALESCE(SUM(bet_amount),0) wagered,COALESCE(SUM(payout),0) paid

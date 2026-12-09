@@ -2042,11 +2042,12 @@ const V = {
   Bets() {
     const lbl = D.rangeSummary?.label || 'Selected Range';
     const ks = D.kenoStats;
+    const effKenoTarget = ks ? (ks.effectiveTargetRtpPct ?? Math.min(70, ks.targetRtpPct || 70)) : 70;
     const kenoCard = ks ? `<div class="c">
       <div class="toolbar">
         <div>
-          <h2 style="margin:0">🎯 Live Keno RTP Limiter (${ks.enabled ? 'ACTIVE' : 'DISABLED'} · Target ${ks.targetRtpPct}%)</h2>
-          <p class="k" style="margin:3px 0 0">Automatically suppresses payouts smoothly whenever Combined Live Keno RTP rises above ${ks.targetRtpPct}%.</p>
+          <h2 style="margin:0">🎯 Live Keno RTP Limiter (${ks.enabled ? 'ACTIVE' : 'DISABLED'} · Cap ${effKenoTarget}%${ks.targetRtpPct > 70 ? ` (Admin ${ks.targetRtpPct}% clamped ≤70%)` : ''})</h2>
+          <p class="k" style="margin:3px 0 0">Paytable unchanged · Hard ≤70% RTP ceiling · Max ${etb(ks.maxSinglePayout || 450)} single win · &gt;${ks.highBalanceThreshold || 150} ETB low win &amp; anti-ticket-spam active.</p>
         </div>
         <div class="row">
           ${badge(ks.combined?.overTarget ? 'Dampening Active' : 'Below/At Target', ks.combined?.overTarget ? 'wa' : 'ok')}
@@ -2054,10 +2055,10 @@ const V = {
           ${btn('Adjust RTP %', 'navGo', { page: 'Settings' }, 'g2')}
         </div>
       </div>
-      ${tbl(['Game', 'Bets', 'Wagered', 'Paid Out', 'Live RTP %', 'Target RTP %'], [
-        ['Fast Keno', ks.games?.KenoFast?.bets || 0, etb(ks.games?.KenoFast?.wagered || 0), etb(ks.games?.KenoFast?.paid || 0), badge((ks.games?.KenoFast?.rtpPct ?? 0) + '%', (ks.games?.KenoFast?.rtpPct ?? 0) > ks.targetRtpPct ? 'wa' : 'ok'), ks.targetRtpPct + '%'],
-        ['Classic Keno', ks.games?.ClassicKeno?.bets || 0, etb(ks.games?.ClassicKeno?.wagered || 0), etb(ks.games?.ClassicKeno?.paid || 0), badge((ks.games?.ClassicKeno?.rtpPct ?? 0) + '%', (ks.games?.ClassicKeno?.rtpPct ?? 0) > ks.targetRtpPct ? 'wa' : 'ok'), ks.targetRtpPct + '%'],
-        ['<b>Combined Keno</b>', ks.combined?.bets || 0, `<b>${etb(ks.combined?.wagered || 0)}</b>`, `<b>${etb(ks.combined?.paid || 0)}</b>`, badge((ks.combined?.rtpPct ?? 0) + '%', ks.combined?.overTarget ? 'no' : 'ok'), `<b>${ks.targetRtpPct}%</b>`]
+      ${tbl(['Game', 'Bets', 'Wagered', 'Paid Out', 'Live RTP %', 'Effective Cap'], [
+        ['Fast Keno', ks.games?.KenoFast?.bets || 0, etb(ks.games?.KenoFast?.wagered || 0), etb(ks.games?.KenoFast?.paid || 0), badge((ks.games?.KenoFast?.rtpPct ?? 0) + '%', (ks.games?.KenoFast?.rtpPct ?? 0) > effKenoTarget ? 'wa' : 'ok'), effKenoTarget + '%'],
+        ['Classic Keno', ks.games?.ClassicKeno?.bets || 0, etb(ks.games?.ClassicKeno?.wagered || 0), etb(ks.games?.ClassicKeno?.paid || 0), badge((ks.games?.ClassicKeno?.rtpPct ?? 0) + '%', (ks.games?.ClassicKeno?.rtpPct ?? 0) > effKenoTarget ? 'wa' : 'ok'), effKenoTarget + '%'],
+        ['<b>Combined Keno</b>', ks.combined?.bets || 0, `<b>${etb(ks.combined?.wagered || 0)}</b>`, `<b>${etb(ks.combined?.paid || 0)}</b>`, badge((ks.combined?.rtpPct ?? 0) + '%', ks.combined?.overTarget ? 'no' : 'ok'), `<b>${effKenoTarget}%</b>`]
       ])}
     </div>` : '';
     return `${kenoCard}<div class="c"><h2>Game Performance (${esc(lbl)})</h2>${tbl(['Game', 'Bets', 'Wagered', 'Paid Out', 'House Profit', 'Actual / Target RTP'], D.gameStats.map(g => {
@@ -2137,10 +2138,10 @@ const V = {
     return `<div class="g2cols">
       <div class="c"><h2>RTP, Keno Limiter, Chat &amp; Withdrawal Limits</h2>
         <label class="k">Target RTP % (Crash, Slots, Plinko, Roulette, Chicken — 50–99%)</label><input id="s_rtp" type="number" step="0.5" value="${s.targetRtp}">
-        <label class="k">Keno RTP % (Fast Keno &amp; Classic Keno — 20–100%)</label><input id="s_krtp" type="number" min="20" max="100" step="1" value="${s.kenoRtp ?? 70}">
+        <label class="k">Keno RTP % (Fast Keno &amp; Classic Keno — Recommended 20–70%, hard capped ≤70%)</label><input id="s_krtp" type="number" min="20" max="100" step="1" value="${s.kenoRtp ?? 70}">
         <label class="k">Keno Live RTP Limiter Switch</label>
         <select id="s_klen">
-          <option value="ON" ${kEnabled ? 'selected' : ''}>ON — Auto-Pull Excess Live RTP Down to Target</option>
+          <option value="ON" ${kEnabled ? 'selected' : ''}>ON — ≤70% Cap + Anti-Whale (&gt;150 ETB) + Anti-Spam</option>
           <option value="OFF" ${!kEnabled ? 'selected' : ''}>OFF — Bypass Keno RTP Limiter</option>
         </select>
         ${ks ? `<div class="li"><span>Live Keno: <b>${ks.combined?.rtpPct ?? 0}%</b> (FK ${ks.games?.KenoFast?.rtpPct ?? 0}% · CK ${ks.games?.ClassicKeno?.rtpPct ?? 0}%) · ${etb(ks.combined?.paid || 0)} / ${etb(ks.combined?.wagered || 0)}</span>${btn('Reset Window', 'resetKenoStats', {}, 'm')}</div>` : ''}
