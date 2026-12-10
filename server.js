@@ -474,7 +474,7 @@ async function hydrateKenoLimiterStats(resetIso) {
       ).catch(() => ({ rows: [] })),
       pool.query(
         `SELECT game_name,COALESCE(SUM(total_bets),0) bets,COALESCE(SUM(total_wagered),0) wagered,COALESCE(SUM(total_payout),0) paid
-         FROM game_12h_reports WHERE game_name IN ('KenoFast','ClassicKeno') AND COALESCE(period_end,created_at)>=$1 GROUP BY game_name`,
+         FROM game_12h_reports WHERE game_name IN ('KenoFast','ClassicKeno') AND COALESCE(period_start,period_end,created_at)>=$1 GROUP BY game_name`,
         [cutoff]
       ).catch(() => ({ rows: [] }))
     ]);

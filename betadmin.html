@@ -834,6 +834,7 @@ const ACT = {
     if (r?.success) { CHAT_MSGS = []; R(); }
   }),
   resetKenoStats: () => sure('Reset Keno RTP Tracking Window?', 'Resets the live KenoFast + ClassicKeno wagered/payout counter to 0 from now onward.', () => act('/api/admin/keno-limiter/reset', {})),
+  enableKenoGuard: () => act('/api/admin/update-settings', { kenoLimiterEnabled: true }),
   setAgentPin: () => ask('Set Withdrawal Agent PIN', [
     { k: 'pin', label: 'New Withdrawal Agent PIN (4+ chars, must differ from Master PIN)', type: 'password' },
     { k: 'confirm', label: 'Confirm Agent PIN', type: 'password' }
@@ -1775,6 +1776,24 @@ const V = {
     const rtp = rs.wagered ? (rs.paid / rs.wagered) * 100 : (rs.rtp || 0);
     const pw = D.pendingWithdrawals.reduce((a, t) => a + Number(t.amount), 0);
     const filteredUsers = filterPlayers(D.users || [], userListQ);
+    const ks = D.kenoStats;
+    const effKenoTarget = ks ? (ks.effectiveTargetRtpPct ?? Math.min(70, ks.targetRtpPct || 70)) : Math.min(70, D.settings.kenoRtp || 70);
+    const kGuardOn = ks ? ks.enabled !== false : D.settings.kenoLimiterEnabled !== false;
+    const kGuardBar = ks ? `<div class="li" style="margin-top:10px;padding:10px 12px;border:1px solid ${kGuardOn ? (ks.combined?.overTarget ? 'rgba(245,158,11,.35)' : 'rgba(16,185,129,.3)') : 'rgba(239,68,68,.5)'};border-radius:10px;background:${kGuardOn ? 'rgba(16,185,129,.06)' : 'rgba(239,68,68,.1)'};flex-wrap:wrap;gap:8px">
+      <div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <b>Keno Guard v2</b>
+          ${badge(kGuardOn ? `ACTIVE · Cap ${effKenoTarget}%` : 'OFF — UNPROTECTED', kGuardOn ? 'ok' : 'no')}
+          ${kGuardOn && ks.combined?.overTarget ? badge(`Live ${ks.combined.rtpPct}% (Throttling)`, 'wa') : ''}
+        </div>
+        <div class="k" style="margin-top:3px">Max ${etb(ks.maxSinglePayout || 450)}/win · &gt;${ks.highBalanceThreshold || 150} ETB suppressed · Live Keno: ${etb(ks.combined?.paid || 0)} / ${etb(ks.combined?.wagered || 0)} (${ks.combined?.rtpPct ?? 0}%)</div>
+      </div>
+      <div class="row">
+        ${!kGuardOn ? btn('Turn ON Now', 'enableKenoGuard', {}, 'g2') : ''}
+        ${btn('Reset Keno Window', 'resetKenoStats', {}, 'm')}
+        ${btn('Keno Tab', 'navGo', { page: 'Bets' }, 'm')}
+      </div>
+    </div>` : '';
     return `<div class="range-bar">
       <div class="range-pills" role="group" aria-label="Timeframe filter">
         ${ADMIN_TIMEFRAMES.map(([k, lbl]) => `<button type="button" class="range-chip ${adminRange === k ? 'on' : ''}" data-act="setRange" data-r="${k}">${lbl}</button>`).join('')}
@@ -1803,7 +1822,7 @@ const V = {
       <div class="c kpi"><div class="k">Casino Vault</div><div class="v">${etb(v.vault_balance)}</div><div class="sub">All-time Wagered: ${etb(v.total_wagered)}</div></div>
     </div>
     <div class="g2cols">
-      <div class="c"><h2>RTP &amp; Volume by Game (${esc(rs.label)})</h2>${renderRtpSvgChart(gs, D.settings.targetRtp)}</div>
+      <div class="c"><h2>RTP &amp; Volume by Game (${esc(rs.label)})</h2>${renderRtpSvgChart(gs, D.settings.targetRtp)}${kGuardBar}</div>
       <div class="c">
         <h2>Cashflow Snapshot (${esc(rs.label)})</h2>
         ${renderCashflowSvg(rs.ggr, rs.ngr, pw)}
