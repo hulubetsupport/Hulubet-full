@@ -33,7 +33,7 @@ const { mountAllGames, CRASH_GAMES } = require('./games');
 const { registerSportsbook } = require('./Sportserver');
 const { createSmsVerifyService, parsers: smsParsers } = require('./lib/sms-verify-server');
 const { normalizePeriod, periodCutoffMs, parseAdminRange, buildBestWinsPeriods, applyBestWinsShowcaseBaseline, buildUserHistorySummary } = require('./lib/stats-engine');
-const { registerBroadcastRoutes } = require('./lib/broadcast');
+const { registerBroadcastRoutes, runRateLimitedPool } = require('./lib/broadcast');
 const { extractPaymentRef } = require('./lib/payment-ref');
 const { FIRST_DEPOSIT_REQUIRED_MSG, ADMIN_NO_FIRST_DEP_MSG, attachFirstDepositInfo, checkUserFirstDeposit } = require('./lib/withdrawal-guard');
 const { createKenoRtpLimiter, normalizeKenoRtp } = require('./lib/keno-rtp-limiter');
@@ -3297,19 +3297,51 @@ async function runCashback(pct, cutoff, actor, label, { respectVip = true } = {}
     return { n, total, items };
   });
 }
-async function notifyCashback(items, percent) {   // not inside the transaction; paced to stay under Telegram's rate limit
-  for (const it of items.slice(0, 5000)) {
-    await notify(it.uid, `Cashback: ${fmt(it.cb)} ETB (${percent}% of your net loss of ${fmt(it.loss)} ETB) was added to your bonus credit. ${CONFIG.WAGER_REQ_MULT}x wagering applies.`);
-    await new Promise(r => setTimeout(r, 60));
+async function notifyCashback(items, percent, { notifyAll = false } = {}) {   // not inside the transaction; concurrent ~26 msg/sec paced to stay under Telegram's rate limit
+  if (!HAS_BOT_TOKEN) return;
+  const itemMap = new Map();
+  for (const it of (items || [])) {
+    const uid = String(it.uid || '').trim();
+    if (/^\d+$/.test(uid)) itemMap.set(uid, it);
   }
+  const queue = [];
+  if (notifyAll) {
+    try {
+      const allRes = await pool.query(`SELECT user_id FROM users WHERE LOWER(COALESCE(status,'active'))='active' ORDER BY last_active_at DESC NULLS LAST, user_id DESC`);
+      for (const row of allRes.rows) {
+        const uid = String(row.user_id || '').trim();
+        if (!/^\d+$/.test(uid)) continue;
+        const it = itemMap.get(uid);
+        if (it) {
+          queue.push({ uid, text: `Cashback: ${fmt(it.cb)} ETB (${percent}% of your net loss of ${fmt(it.loss)} ETB) was added to your bonus credit. ${CONFIG.WAGER_REQ_MULT}x wagering applies.` });
+        } else {
+          queue.push({ uid, text: `Daily Cashback (${percent}%): 0.00 ETB credited today (new net loss was below ${fmt(CASHBACK.minLoss)} ETB). Keep playing to unlock tomorrow's cashback!` });
+        }
+      }
+    } catch (e) {
+      console.warn('[Cashback] notifyAll load failed:', e.message);
+    }
+  }
+  if (!queue.length) {
+    for (const [uid, it] of itemMap.entries()) {
+      queue.push({ uid, text: `Cashback: ${fmt(it.cb)} ETB (${percent}% of your net loss of ${fmt(it.loss)} ETB) was added to your bonus credit. ${CONFIG.WAGER_REQ_MULT}x wagering applies.` });
+    }
+  }
+  if (!queue.length) return;
+  await runRateLimitedPool(
+    queue,
+    async entry => { await notify(entry.uid, entry.text); },
+    { concurrency: 12, ratePerSec: 26 }
+  );
 }
 app.post('/api/admin/distribute-cashback', admin, h(async (req, res) => {
   const pct = Number(req.body.percentage) / 100, cutoff = Number(req.body.minLoss || 100);
   if (!(pct > 0 && pct <= 0.5)) throw new Biz('Percentage must be between 1 and 50');
+  const notifyAll = Boolean(req.body.notifyAll) || ENV.CASHBACK_NOTIFY_ALL === '1';
   const out = await runCashback(pct, cutoff, req.actor, `${req.body.percentage}% cashback (${CONFIG.WAGER_REQ_MULT}x wager)`);
   cacheInvalidate('admin:dashboard');
-  alog(req, 'cashback', `${req.body.percentage}% -> ${out.n} players, ${out.total.toFixed(2)} ETB`);
-  notifyCashback(out.items, req.body.percentage);
+  alog(req, 'cashback', `${req.body.percentage}% -> ${out.n} players, ${out.total.toFixed(2)} ETB${notifyAll ? ' (notifyAll)' : ''}`);
+  notifyCashback(out.items, req.body.percentage, { notifyAll }).catch(() => {});
   res.json({ success: true, message: `Distributed ${out.total.toFixed(2)} ETB cashback to ${out.n} players (${CONFIG.WAGER_REQ_MULT}x wagering applies)` });
 }));
 
@@ -3336,7 +3368,7 @@ async function cashbackTick() {
     cashbackDoneDate = key;
     console.log(`Auto cashback ${key}: ${out.total.toFixed(2)} ETB to ${out.n} players`);
     notifyAdmins(`Daily cashback paid: ${fmt(out.total)} ETB to ${out.n} players (${CASHBACK.percent}%)`);
-    notifyCashback(out.items, CASHBACK.percent);
+    notifyCashback(out.items, CASHBACK.percent, { notifyAll: ENV.CASHBACK_NOTIFY_ALL === '1' }).catch(() => {});
   } catch (e) {
     cashbackFailedAt = Date.now(); console.error('auto cashback failed:', e.message);
     await pool.query(`UPDATE system_settings SET value='' WHERE key='cashback_last_run' AND value=$1`, [key]).catch(() => {});

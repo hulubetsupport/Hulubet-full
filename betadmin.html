@@ -734,8 +734,12 @@ const ACT = {
     });
     if (r?.success) await loadRains(true);
   }, 'Launch Rain'),
-  cashback: () => ask('Distribute cashback', [{ k: 'pct', label: 'Percent of NEW net loss (1-50)', type: 'number', value: String(D?.settings?.cashbackPercent || 10) }, { k: 'min', label: 'Minimum new net loss (ETB)', type: 'number', value: String(D?.settings?.cashbackMinLoss || 100) }],
-    v => sure('Pay ' + v.pct + '% cashback?', `Credits Bonus Balance to eligible players (${D?.settings?.wagerReqMult || 50}x wagering applies).`, () => act('/api/admin/distribute-cashback', { percentage: v.pct, minLoss: v.min })), 'Next'),
+  cashback: () => ask('Distribute cashback', [
+    { k: 'pct', label: 'Percent of NEW net loss (1-50)', type: 'number', value: String(D?.settings?.cashbackPercent || 10) },
+    { k: 'min', label: 'Minimum new net loss (ETB)', type: 'number', value: String(D?.settings?.cashbackMinLoss || 100) },
+    { k: 'notifyMode', label: 'Telegram Notification Scope', type: 'select', options: ['CREDITED_ONLY', 'ALL_ACTIVE'] }
+  ],
+    v => sure('Pay ' + v.pct + '% cashback?', `Credits Bonus Balance to eligible players (${D?.settings?.wagerReqMult || 50}x wagering applies). Notification: ${v.notifyMode === 'ALL_ACTIVE' ? 'All active users (0.00 ETB if ineligible)' : 'Credited players only'}.`, () => act('/api/admin/distribute-cashback', { percentage: v.pct, minLoss: v.min, notifyAll: v.notifyMode === 'ALL_ACTIVE' })), 'Next'),
   reward: () => ask('Batch reward players', [{ k: 'ids', label: 'Player IDs (comma separated)', long: 1 }, { k: 'amt', label: 'Bonus Credit each (ETB, max 1000)', type: 'number' }],
     v => act('/api/admin/reward-users', { userIds: v.ids.split(/[\s,]+/).filter(Boolean), rewardAmount: v.amt }), 'Send'),
   sportNew: () => ask('Add Live Match', [

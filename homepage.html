@@ -3476,7 +3476,8 @@ async function syncDatabaseBalance(force = false) {
   }
   syncInFlight = (async () => {
     const urlParams = new URLSearchParams(window.location.search);
-    const ref = tg?.initDataUnsafe?.start_param || urlParams.get('refId') || urlParams.get('startapp') || '';
+    const rawStart = tg?.initDataUnsafe?.start_param || urlParams.get('startapp') || urlParams.get('tgWebAppStartParam') || '';
+    const ref = urlParams.get('refId') || (/^(game_|deposit$|sports$)/i.test(rawStart) ? '' : rawStart);
     const d = await api('/api/user/init' + (ref ? '?refId=' + encodeURIComponent(ref) : ''));
     if (d.success) {
       lastSyncSuccessAt = Date.now();
@@ -3523,6 +3524,47 @@ const GAME_ROUTES = {
 };
 const LIVE_GAMES_LIST = Object.values(GAME_ROUTES);
 const getGameUrl = key => GAME_ORIGIN + (GAME_ROUTES[key] || GAME_ROUTES.keno).path;
+
+const DEEP_LINK_ALIASES = {
+  aviator: 'aviator', aveiter: 'aviator',
+  keno: 'keno', kenofast: 'keno', fastkeno: 'keno',
+  classickeno: 'classickeno', classic: 'classickeno',
+  jetx: 'jetx',
+  road: 'road', chickenroad: 'road', chickenroad2: 'road', cheknroad: 'road',
+  weyalaroad: 'weyalaroad', weyala: 'weyalaroad',
+  mines: 'mines', abyssiniamines: 'mines',
+  safarisimba: 'safarisimba', simba: 'safarisimba',
+  buffalo: 'buffalo', youngbuffalo: 'buffalo', buffalogoldcanyon: 'buffalo',
+  avia: 'avia', aviamasters: 'avia', aviamaster: 'avia',
+  luckychicken: 'luckychicken',
+  slot: 'slot', slot777: 'slot',
+  plinko: 'plinko', plinkok: 'plinko',
+  roulette: 'roulette',
+  hitcoins: 'hitcoins', hitcoins2: 'hitcoins',
+  winningclover5: 'winningclover5', clover5: 'winningclover5',
+  multihotmegawin: 'multihotmegawin', multihot: 'multihotmegawin', multihotstrike: 'multihotmegawin',
+  roastedchicken: 'roastedchicken', rostedcheken: 'roastedchicken',
+  megablock: 'megablock'
+};
+
+function resolveStartupDeepLink() {
+  const qs = new URLSearchParams(window.location.search);
+  const raw = String(
+    tg?.initDataUnsafe?.start_param ||
+    qs.get('game') ||
+    qs.get('startapp') ||
+    qs.get('tgWebAppStartParam') ||
+    ''
+  ).trim();
+  if (!raw) return null;
+  const cleaned = raw.replace(/^game_/i, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!cleaned) return null;
+  if (cleaned === 'deposit' || cleaned === 'cashier') return { type: 'deposit', key: 'deposit' };
+  if (cleaned === 'sports' || cleaned === 'sportsbook') return { type: 'sports', key: 'sports' };
+  const resolvedKey = GAME_ROUTES[cleaned] ? cleaned : (DEEP_LINK_ALIASES[cleaned] || '');
+  if (resolvedKey && GAME_ROUTES[resolvedKey]) return { type: 'game', key: resolvedKey };
+  return null;
+}
 
 function getGameThumbUrl(routeKey, displayName) {
   if (routeKey && GAME_ROUTES[routeKey]) return GAME_ROUTES[routeKey].img;
@@ -5795,11 +5837,24 @@ async function bootApp() {
       }
     }
   });
+  const deepTarget = resolveStartupDeepLink();
   await syncDatabaseBalance();
   refreshBonusStatus();
   loadBestWins();
   initRealtimeSocket();
-  maybeShowFirstOpenCards();
+  if (deepTarget?.type === 'game') {
+    startupModalCheckedThisLoad = true;
+    const gInfo = GAME_ROUTES[deepTarget.key];
+    launchGameEngine(deepTarget.key, gInfo ? gInfo.title : '');
+  } else if (deepTarget?.type === 'deposit') {
+    startupModalCheckedThisLoad = true;
+    openDepositScreen();
+  } else if (deepTarget?.type === 'sports') {
+    startupModalCheckedThisLoad = true;
+    navigateToTab('sports');
+  } else {
+    maybeShowFirstOpenCards();
+  }
 }
 
 function saveRemoteServerUrl() {

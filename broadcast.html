@@ -11,14 +11,14 @@
     }
     *{box-sizing:border-box}
     body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 'Inter',system-ui,-apple-system,sans-serif;padding:14px}
-    .wrap{max-width:1020px;margin:0 auto;display:grid;gap:14px}
+    .wrap{max-width:1080px;margin:0 auto;display:grid;gap:14px}
     .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px}
     h2{margin:0 0 10px;font-size:15.5px;font-weight:800}
     label.k{display:block;color:var(--mu);font-size:12px;font-weight:700;margin:8px 0 4px}
     input,select,textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd2);border-radius:10px;padding:9px 11px;font:inherit;font-size:13.5px;outline:none}
     input:focus,select:focus,textarea:focus{border-color:var(--ac)}
-    .grid2{display:grid;gap:12px;grid-template-columns:1fr}
-    @media(min-width:760px){.grid2{grid-template-columns:1fr 1fr}}
+    .grid2{display:grid;gap:14px;grid-template-columns:1fr}
+    @media(min-width:780px){.grid2{grid-template-columns:1fr 1fr}}
     .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     button.btn{border:0;border-radius:9px;padding:9px 14px;cursor:pointer;font-weight:700;font-size:13px;color:#fff;background:var(--bl);display:inline-flex;align-items:center;gap:6px}
     button.btn.ok{background:var(--ac)}
@@ -29,6 +29,7 @@
     .badge.ok{background:rgba(16,185,129,.18);color:var(--ac)}
     .badge.wa{background:rgba(245,158,11,.18);color:var(--am)}
     .badge.no{background:rgba(239,68,68,.18);color:var(--rd)}
+    .badge.bl{background:rgba(59,130,246,.18);color:#60a5fa}
     .user-box{border:1px solid var(--bd);border-radius:10px;max-height:210px;overflow:auto;background:var(--bg);padding:6px;margin-top:6px}
     .user-row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-bottom:1px solid #162030;font-size:12.5px;cursor:pointer}
     .user-row:last-child{border-bottom:0}
@@ -39,6 +40,19 @@
     th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--bd);font-size:12px}
     th{color:var(--mu);font-size:11px;text-transform:uppercase}
     .img-prev{max-width:220px;max-height:140px;border-radius:10px;border:1px solid var(--bd2);margin-top:6px;display:none}
+    .sub-box{background:var(--bg2);border:1px solid var(--bd);border-radius:11px;padding:10px;margin-top:8px}
+    .tg-prev-wrap{background:#0b141e;border:1px solid var(--bd2);border-radius:14px;padding:10px;margin-top:10px}
+    .tg-bubble{background:#182533;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.06);max-width:380px}
+    .tg-bubble img{width:100%;max-height:190px;object-fit:cover;display:none}
+    .tg-bubble-body{padding:10px 12px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:#edf2f7}
+    .tg-bubble-body blockquote{margin:6px 0;padding:6px 10px;background:rgba(59,130,246,.14);border-left:3px solid #60a5fa;border-radius:6px;color:#e2e8f0}
+    .tg-emoji-chip{display:inline-flex;align-items:center;gap:2px;background:rgba(245,158,11,.14);border:1px dashed rgba(245,158,11,.45);border-radius:5px;padding:0 4px;font-size:12px}
+    .tg-kb{display:grid;gap:5px;margin-top:6px;max-width:380px}
+    .tg-kb-btn{width:100%;border:0;border-radius:9px;padding:9px 12px;font-weight:700;font-size:13px;color:#fff;background:#263547;text-align:center}
+    .tg-kb-btn.success{background:#34a853}
+    .tg-kb-btn.primary{background:#2481cc}
+    .tg-kb-btn.danger{background:#dc2626}
+    .hint{font-size:11.5px;color:var(--mu);margin-top:4px}
   </style>
 </head>
 <body>
@@ -57,6 +71,8 @@
       <h2 style="margin:0">📢 Telegram Broadcast Composer</h2>
       <div class="row">
         <span class="badge" id="botStateBadge">Checking bot…</span>
+        <span class="badge" id="broadcasterBadge">Broadcaster: —</span>
+        <span class="badge bl">⚡ ~26 msg/s Fast Pool</span>
         <span class="badge ok" id="activeUsersBadge">0 Active Users</span>
         <button type="button" class="btn mu" id="btnReloadAll">⟳ Refresh</button>
       </div>
@@ -83,19 +99,49 @@
         <div class="row" style="justify-content:space-between;margin:8px 0 4px">
           <label class="k" style="margin:0">Message / Caption Text</label>
           <div class="row" style="gap:4px">
-            <button type="button" class="btn mu" id="btnFmtBold" style="padding:3px 9px;font-size:12px" title="Bold (&lt;b&gt;)"><b>B</b> Bold</button>
-            <button type="button" class="btn mu" id="btnFmtItalic" style="padding:3px 9px;font-size:12px" title="Italic (&lt;i&gt;)"><i>I</i> Italic</button>
+            <button type="button" class="btn mu" id="btnFmtBold" style="padding:3px 8px;font-size:11.5px" title="Bold (&lt;b&gt;)"><b>B</b></button>
+            <button type="button" class="btn mu" id="btnFmtItalic" style="padding:3px 8px;font-size:11.5px" title="Italic (&lt;i&gt;)"><i>I</i></button>
+            <button type="button" class="btn mu" id="btnFmtQuote" style="padding:3px 8px;font-size:11.5px" title="Quote Box (&lt;blockquote&gt;)">❝ Quote</button>
+            <button type="button" class="btn mu" id="btnFmtEmojiToggle" style="padding:3px 8px;font-size:11.5px" title="Insert Animated Custom Emoji">✨ Emoji</button>
           </div>
         </div>
-        <textarea id="msgText" rows="5" placeholder="Write your announcement, promo, or bonus alert… Supports &lt;b&gt;Bold&lt;/b&gt; and &lt;i&gt;Italic&lt;/i&gt;"></textarea>
 
-        <label class="k">Schedule Option</label>
+        <div id="emojiHelperBox" class="sub-box" style="display:none;margin-bottom:6px">
+          <div class="hint" style="margin-top:0;margin-bottom:5px">Insert Telegram Premium <code>&lt;tg-emoji emoji-id="..."&gt;</code> (falls back cleanly if unsupported):</div>
+          <div class="row">
+            <input id="tgEmojiIdInp" placeholder="Custom Emoji ID (e.g. 5368324170671202286)" style="flex:2;min-width:170px">
+            <input id="tgEmojiFallbackInp" value="🔥" maxlength="4" style="max-width:65px;text-align:center" title="Fallback regular emoji">
+            <button type="button" class="btn ok" id="btnInsertTgEmoji" style="padding:7px 10px;font-size:12px">Insert</button>
+          </div>
+        </div>
+
+        <textarea id="msgText" rows="5" placeholder="Write your announcement… Supports &lt;b&gt;Bold&lt;/b&gt;, &lt;i&gt;Italic&lt;/i&gt;, &lt;blockquote&gt;Quote&lt;/blockquote&gt;, and &lt;tg-emoji emoji-id=&quot;...&quot;&gt;🔥&lt;/tg-emoji&gt;"></textarea>
+
+        <div class="sub-box">
+          <label class="k" style="margin-top:0">Optional: Forward/Copy Post From Broadcaster ID (Premium Emojis)</label>
+          <div class="row">
+            <input id="copyMsgIdInp" type="number" min="1" placeholder="Message ID (e.g. 42)" style="flex:1">
+            <input id="copyFromChatInp" placeholder="Source Chat/Channel ID (uses BROADCASTER_ID)" style="flex:1.4">
+          </div>
+          <div class="hint">Post with your Telegram Premium emojis in your Broadcaster channel/chat, enter its Message ID here, and attach colored game buttons on the right.</div>
+        </div>
+
+        <label class="k">Schedule Option (Schedule multiple future posts)</label>
         <div class="row">
           <select id="scheduleMode" style="max-width:200px">
             <option value="now">Send Immediately</option>
             <option value="later">Schedule Date &amp; Time</option>
           </select>
           <input id="scheduleAtInp" type="datetime-local" style="display:none;max-width:240px">
+        </div>
+
+        <div class="tg-prev-wrap">
+          <div class="k" style="margin:0 0 6px;color:#94a3b8;font-size:11px;font-weight:800;text-transform:uppercase">Live Telegram Preview</div>
+          <div class="tg-bubble">
+            <img id="tgPrevImg" alt="Preview banner">
+            <div class="tg-bubble-body" id="tgPrevText">Your message preview appears here…</div>
+          </div>
+          <div class="tg-kb" id="tgPrevButtons"></div>
         </div>
       </div>
 
@@ -110,32 +156,57 @@
         </div>
         <img id="imgPreview" class="img-prev" alt="Broadcast preview">
 
-        <label class="k">Optional Inline Button 1 Label</label>
-        <input id="btnLabelInp" maxlength="64" placeholder="e.g. Play Aviator Now">
-
-        <label class="k">Optional Inline Button 1 Link &amp; Type</label>
-        <div class="row">
-          <input id="btnUrlInp" placeholder="https://t.me/Hulubetethbot/hulubet" style="flex:1">
-          <select id="btnTypeSel" style="max-width:155px">
-            <option value="url">Open Link (URL)</option>
-            <option value="webapp">Mini App (WebApp)</option>
-          </select>
+        <div class="sub-box">
+          <label class="k" style="margin-top:0">Inline Button 1 · Direct Game Link, Color &amp; Emoji</label>
+          <div class="row" style="margin-bottom:6px">
+            <select id="btnGamePreset" style="flex:1">
+              <option value="">-- Direct Game / Destination Preset --</option>
+            </select>
+            <select id="btnStyleSel" style="max-width:130px">
+              <option value="">Default</option>
+              <option value="success">🟢 Green</option>
+              <option value="primary">🔵 Blue</option>
+              <option value="danger">🔴 Red</option>
+            </select>
+          </div>
+          <input id="btnLabelInp" maxlength="64" placeholder="Button 1 Label (e.g. 🔥 Fast Keno ይጫወቱ)">
+          <div class="row" style="margin-top:6px">
+            <input id="btnUrlInp" placeholder="https://t.me/Hulubetethbot/hulubet?startapp=game_keno" style="flex:1">
+            <select id="btnTypeSel" style="max-width:155px">
+              <option value="url">Open Link (URL)</option>
+              <option value="webapp">Mini App (WebApp)</option>
+            </select>
+          </div>
+          <input id="btnIconEmojiInp" placeholder="Optional Button 1 Custom Emoji ID (e.g. 5368324170671202286)" style="margin-top:6px">
         </div>
 
-        <label class="k">Optional Inline Button 2 Label</label>
-        <input id="btn2LabelInp" maxlength="64" placeholder="e.g. Join Channel (Optional)">
-
-        <label class="k">Optional Inline Button 2 Link &amp; Type</label>
-        <div class="row">
-          <input id="btn2UrlInp" placeholder="https://t.me/..." style="flex:1">
-          <select id="btn2TypeSel" style="max-width:155px">
-            <option value="url">Open Link (URL)</option>
-            <option value="webapp">Mini App (WebApp)</option>
-          </select>
+        <div class="sub-box">
+          <label class="k" style="margin-top:0">Inline Button 2 (Optional) · Direct Game Link, Color &amp; Emoji</label>
+          <div class="row" style="margin-bottom:6px">
+            <select id="btn2GamePreset" style="flex:1">
+              <option value="">-- Direct Game / Destination Preset --</option>
+            </select>
+            <select id="btn2StyleSel" style="max-width:130px">
+              <option value="">Default</option>
+              <option value="success">🟢 Green</option>
+              <option value="primary">🔵 Blue</option>
+              <option value="danger">🔴 Red</option>
+            </select>
+          </div>
+          <input id="btn2LabelInp" maxlength="64" placeholder="Button 2 Label (e.g. 📢 Join Channel)">
+          <div class="row" style="margin-top:6px">
+            <input id="btn2UrlInp" placeholder="https://t.me/HuluBetOfficial" style="flex:1">
+            <select id="btn2TypeSel" style="max-width:155px">
+              <option value="url">Open Link (URL)</option>
+              <option value="webapp">Mini App (WebApp)</option>
+            </select>
+          </div>
+          <input id="btn2IconEmojiInp" placeholder="Optional Button 2 Custom Emoji ID" style="margin-top:6px">
         </div>
 
         <div class="row" style="margin-top:14px">
           <button type="button" class="btn ok" id="btnSendBroadcast">🚀 Send Broadcast</button>
+          <button type="button" class="btn mu" id="btnTestBroadcaster" style="display:none">🧪 Test to Broadcaster ID</button>
         </div>
       </div>
     </div>
@@ -146,6 +217,7 @@
       <h2 style="margin:0">📡 Live Delivery Progress</h2>
       <div class="row">
         <span class="badge wa" id="progressStatusBadge">SENDING</span>
+        <span class="badge bl" id="progressSpeedBadge">0 msg/s</span>
         <button type="button" class="btn mu" id="btnPauseBroadcast" style="display:none;padding:5px 10px;font-size:12px">⏸ Pause</button>
         <button type="button" class="btn ok" id="btnResumeBroadcast" style="display:none;padding:5px 10px;font-size:12px">▶ Resume</button>
         <button type="button" class="btn rd" id="btnStopBroadcast" style="display:none;padding:5px 10px;font-size:12px">⏹ Stop</button>
@@ -182,9 +254,133 @@ let PIN = '', ACTOR = 'Admin';
 let uploadedDataUrl = '';
 const selectedIds = new Set();
 let cachedUsers = [];
+let serverMeta = {
+  botUsername: 'Hulubetethbot',
+  broadcasterId: '',
+  webAppUrl: '',
+  hasDedicatedBot: false
+};
+
+const GAME_LINK_PRESETS = [
+  { key: 'keno', label: '⚡ Fast Keno', defBtn: '⚡ Fast Keno ይጫወቱ' },
+  { key: 'classickeno', label: '🎯 Classic Keno', defBtn: '🎯 Classic Keno ይጫወቱ' },
+  { key: 'aviator', label: '✈️ Aviator', defBtn: '✈️ Aviator ይጫወቱ' },
+  { key: 'jetx', label: '🚀 Jet-X', defBtn: '🚀 Jet-X ይጫወቱ' },
+  { key: 'road', label: '🐔 Chicken Road 2', defBtn: '🐔 Chicken Road 2 ይጫወቱ' },
+  { key: 'weyalaroad', label: '🚌 Weyala Road', defBtn: '🚌 Weyala Road ይጫወቱ' },
+  { key: 'mines', label: '💎 Abyssinia Mines', defBtn: '💎 Abyssinia Mines ይጫወቱ' },
+  { key: 'safarisimba', label: '🦁 Safari Simba', defBtn: '🦁 Safari Simba ይጫወቱ' },
+  { key: 'buffalo', label: '🐃 Buffalo Gold Canyon', defBtn: '🐃 Buffalo Gold ይጫወቱ' },
+  { key: 'avia', label: '🛩️ Avia Masters', defBtn: '🛩️ Avia Masters ይጫወቱ' },
+  { key: 'luckychicken', label: '🍗 Lucky Chicken', defBtn: '🍗 Lucky Chicken ይጫወቱ' },
+  { key: 'slot', label: '🎰 777 Slot', defBtn: '🎰 777 Slot ይጫወቱ' },
+  { key: 'plinko', label: '🟡 Plinko', defBtn: '🟡 Plinko ይጫወቱ' },
+  { key: 'roulette', label: '🎡 Roulette', defBtn: '🎡 Roulette ይጫወቱ' },
+  { key: 'hitcoins', label: '🪙 Hit Coins 2', defBtn: '🪙 Hit Coins 2 ይጫወቱ' },
+  { key: 'winningclover5', label: '🍀 Winning Clover 5', defBtn: '🍀 Winning Clover 5 ይጫወቱ' },
+  { key: 'multihotmegawin', label: '🔥 Multi Hot Megawin', defBtn: '🔥 Multi Hot ይጫወቱ' },
+  { key: 'roastedchicken', label: '🍖 Roasted Chicken', defBtn: '🍖 Roasted Chicken ይጫወቱ' },
+  { key: 'megablock', label: '🧱 Mega Block', defBtn: '🧱 Mega Block ይጫወቱ' },
+  { key: 'deposit', label: '💰 Deposit Cashier', defBtn: '💰 Deposit Now' },
+  { key: 'sports', label: '⚽ Live Sportsbook', defBtn: '⚽ Sportsbook ይጫወቱ' },
+  { key: 'lobby', label: '🏠 Main Lobby', defBtn: '🎮 Open HuluBet' }
+];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function populateGamePresetSelects() {
+  const opts = ['<option value="">-- Direct Game / Destination Preset --</option>']
+    .concat(GAME_LINK_PRESETS.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`))
+    .join('');
+  if ($('btnGamePreset')) $('btnGamePreset').innerHTML = opts;
+  if ($('btn2GamePreset')) $('btn2GamePreset').innerHTML = opts;
+}
+populateGamePresetSelects();
+
+function buildDirectDeepLink(presetKey, linkType) {
+  if (!presetKey) return '';
+  const bot = (serverMeta.botUsername || 'Hulubetethbot').replace(/^@/, '');
+  const webBase = (serverMeta.webAppUrl || window.location.origin).replace(/\/+$/, '');
+  if (linkType === 'webapp') {
+    if (presetKey === 'lobby') return webBase + '/';
+    return `${webBase}/?game=${encodeURIComponent(presetKey)}`;
+  }
+  if (presetKey === 'lobby') return `https://t.me/${bot}/hulubet`;
+  const startParam = (presetKey === 'deposit' || presetKey === 'sports') ? presetKey : `game_${presetKey}`;
+  return `https://t.me/${bot}/hulubet?startapp=${encodeURIComponent(startParam)}`;
+}
+
+function applyGamePreset(which) {
+  const is2 = which === 2;
+  const presetKey = $(is2 ? 'btn2GamePreset' : 'btnGamePreset').value;
+  if (!presetKey) { renderLivePreview(); return; }
+  const typeSel = $(is2 ? 'btn2TypeSel' : 'btnTypeSel');
+  const urlInp = $(is2 ? 'btn2UrlInp' : 'btnUrlInp');
+  const lblInp = $(is2 ? 'btn2LabelInp' : 'btnLabelInp');
+  const item = GAME_LINK_PRESETS.find(p => p.key === presetKey);
+  urlInp.value = buildDirectDeepLink(presetKey, typeSel.value);
+  if (!lblInp.value.trim() && item) lblInp.value = item.defBtn;
+  renderLivePreview();
+}
+$('btnGamePreset').onchange = () => applyGamePreset(1);
+$('btn2GamePreset').onchange = () => applyGamePreset(2);
+$('btnTypeSel').onchange = () => { if ($('btnGamePreset').value) applyGamePreset(1); else renderLivePreview(); };
+$('btn2TypeSel').onchange = () => { if ($('btn2GamePreset').value) applyGamePreset(2); else renderLivePreview(); };
+
+function renderPreviewHtmlSafe(raw) {
+  const tokens = [];
+  const pushTok = html => {
+    const idx = tokens.length;
+    tokens.push(html);
+    return `\u0000P${idx}\u0000`;
+  };
+  let s = String(raw || '').replace(
+    /<tg-emoji\b[^>]*\bemoji-id=(["']?)(\d{5,32})\1[^>]*>([\s\S]*?)<\/tg-emoji>/gi,
+    (_m, _q, eid, inner) => pushTok(`<span class="tg-emoji-chip" title="Custom Emoji ID ${esc(eid)}">${esc(inner || '✨')}</span>`)
+  );
+  s = s.replace(/<(\/?)(b|strong|i|em|u|s|code|blockquote)\b[^>]*>/gi, (_m, slash, tag) => {
+    const low = String(tag || '').toLowerCase();
+    return pushTok(slash ? `</${low}>` : `<${low}>`);
+  });
+  s = esc(s);
+  return s
+    .replace(/\u0000P(\d+)\u0000/g, (_, idx) => tokens[Number(idx)] || '')
+    .replace(/\n*(<\/?blockquote>)\n*/g, '$1');
+}
+
+function renderLivePreview() {
+  const prevImg = $('tgPrevImg');
+  const imgSrc = uploadedDataUrl || ($('imgUrlInp').value || '').trim();
+  if (imgSrc && (imgSrc.startsWith('data:image/') || /^https?:\/\//i.test(imgSrc))) {
+    prevImg.src = imgSrc;
+    prevImg.style.display = 'block';
+  } else {
+    prevImg.style.display = 'none';
+  }
+
+  const copyId = ($('copyMsgIdInp').value || '').trim();
+  const txt = ($('msgText').value || '').trim();
+  const bodyEl = $('tgPrevText');
+  if (copyId) {
+    bodyEl.innerHTML = `<i>📨 Forwarding/Copying Post #${esc(copyId)} from Broadcaster (${esc(($('copyFromChatInp').value || serverMeta.broadcasterId || 'BROADCASTER_ID'))}) with your Premium emojis preserved.</i>`;
+  } else if (txt) {
+    bodyEl.innerHTML = renderPreviewHtmlSafe(txt);
+  } else {
+    bodyEl.innerHTML = '<span style="color:#64748b">Your message preview appears here…</span>';
+  }
+
+  const kbEl = $('tgPrevButtons');
+  const btns = [
+    { label: $('btnLabelInp').value.trim(), style: $('btnStyleSel').value, icon: $('btnIconEmojiInp').value.trim() },
+    { label: $('btn2LabelInp').value.trim(), style: $('btn2StyleSel').value, icon: $('btn2IconEmojiInp').value.trim() }
+  ].filter(b => b.label);
+  kbEl.innerHTML = btns.map(b => {
+    const cls = ['success', 'primary', 'danger'].includes(b.style) ? b.style : '';
+    const badge = b.icon ? '✨ ' : '';
+    return `<div class="tg-kb-btn ${cls}">${badge}${esc(b.label)}</div>`;
+  }).join('');
+}
 
 function toast(msg, err) {
   const el = $('toastEl');
@@ -278,6 +474,7 @@ $('imgUrlInp').oninput = () => {
   } else if (!u && !uploadedDataUrl) {
     $('imgPreview').style.display = 'none';
   }
+  renderLivePreview();
 };
 
 $('imgFileInp').onchange = e => {
@@ -293,6 +490,7 @@ $('imgFileInp').onchange = e => {
     uploadedDataUrl = String(reader.result || '');
     $('imgPreview').src = uploadedDataUrl;
     $('imgPreview').style.display = 'block';
+    renderLivePreview();
   };
   reader.readAsDataURL(f);
 };
@@ -302,7 +500,17 @@ $('btnClearImg').onclick = () => {
   $('imgFileInp').value = '';
   $('imgUrlInp').value = '';
   $('imgPreview').style.display = 'none';
+  renderLivePreview();
 };
+
+['msgText', 'copyMsgIdInp', 'copyFromChatInp', 'btnLabelInp', 'btnUrlInp', 'btnStyleSel', 'btnIconEmojiInp', 'btn2LabelInp', 'btn2UrlInp', 'btn2StyleSel', 'btn2IconEmojiInp']
+  .forEach(id => {
+    const el = $(id);
+    if (el) {
+      el.addEventListener('input', renderLivePreview);
+      el.addEventListener('change', renderLivePreview);
+    }
+  });
 
 let searchTimer = null;
 $('userSearchInp').oninput = () => {
@@ -311,7 +519,7 @@ $('userSearchInp').oninput = () => {
 };
 
 function updateSelCount() {
-  const manual = ($('manualIdsInp').value || '').split(/[\s,]+/).filter(x => /^\d+$/.test(x));
+  const manual = ($('manualIdsInp').value || '').split(/[\s,]+/).filter(x => /^-?\d+$/.test(x));
   const merged = new Set([...selectedIds, ...manual]);
   $('selCount').textContent = String(merged.size);
 }
@@ -352,19 +560,39 @@ async function loadUsers(q = '') {
   }
 }
 
-function wrapMsgSelection(tag) {
+function wrapMsgSelection(tag, placeholder = 'text') {
   const ta = $('msgText');
   if (!ta) return;
   const start = ta.selectionStart || 0, end = ta.selectionEnd || 0;
   const val = ta.value || '';
-  const sel = val.slice(start, end) || 'text';
+  const sel = val.slice(start, end) || placeholder;
   const wrapped = `<${tag}>${sel}</${tag}>`;
   ta.value = val.slice(0, start) + wrapped + val.slice(end);
   ta.focus();
   ta.setSelectionRange(start + tag.length + 2, start + tag.length + 2 + sel.length);
+  renderLivePreview();
 }
 $('btnFmtBold').onclick = () => wrapMsgSelection('b');
 $('btnFmtItalic').onclick = () => wrapMsgSelection('i');
+$('btnFmtQuote').onclick = () => wrapMsgSelection('blockquote', 'Highlight quote text');
+$('btnFmtEmojiToggle').onclick = () => {
+  const box = $('emojiHelperBox');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+};
+$('btnInsertTgEmoji').onclick = () => {
+  const eid = ($('tgEmojiIdInp').value || '').trim();
+  const fb = ($('tgEmojiFallbackInp').value || '🔥').trim() || '🔥';
+  if (!/^\d{5,32}$/.test(eid)) {
+    toast('Enter a valid numeric Telegram Custom Emoji ID', true);
+    return;
+  }
+  const ta = $('msgText');
+  const start = ta.selectionStart || 0, end = ta.selectionEnd || 0;
+  const snip = `<tg-emoji emoji-id="${eid}">${fb}</tg-emoji>`;
+  ta.value = ta.value.slice(0, start) + snip + ta.value.slice(end);
+  ta.focus();
+  renderLivePreview();
+};
 
 let currentRunningJobId = '';
 async function controlActiveBroadcast(action) {
@@ -393,6 +621,9 @@ function renderProgress(p) {
   $('progressJobId').textContent = p.jobId || '—';
   $('progressStatusBadge').textContent = p.status || 'SENDING';
   $('progressStatusBadge').className = 'badge ' + (p.status === 'COMPLETED' ? 'ok' : (p.status === 'FAILED' || p.status === 'STOPPED') ? 'no' : 'wa');
+  const speedTxt = p.msgsPerSec ? `${p.msgsPerSec} msg/s` : 'Starting…';
+  const etaTxt = p.etaSec > 0 ? ` · ETA ${p.etaSec}s` : '';
+  $('progressSpeedBadge').textContent = speedTxt + etaTxt;
   $('btnPauseBroadcast').style.display = p.status === 'SENDING' ? 'inline-flex' : 'none';
   $('btnResumeBroadcast').style.display = p.status === 'PAUSED' ? 'inline-flex' : 'none';
   $('btnStopBroadcast').style.display = (p.status === 'SENDING' || p.status === 'PAUSED') ? 'inline-flex' : 'none';
@@ -416,8 +647,27 @@ async function loadList() {
     toast(d.message || 'Failed to load broadcast status', true);
     return;
   }
-  $('botStateBadge').textContent = d.botConfigured ? 'Bot Connected' : 'No BOT_TOKEN (Cannot Send)';
+  serverMeta.botUsername = d.botUsername || serverMeta.botUsername;
+  serverMeta.broadcasterId = d.broadcasterId || '';
+  serverMeta.webAppUrl = d.webAppUrl || '';
+  serverMeta.hasDedicatedBot = Boolean(d.hasDedicatedBot);
+
+  $('botStateBadge').textContent = d.botConfigured
+    ? (d.hasDedicatedBot ? 'Dedicated Broadcast Bot' : 'Bot Connected')
+    : 'No BOT_TOKEN (Cannot Send)';
   $('botStateBadge').className = 'badge ' + (d.botConfigured ? 'ok' : 'no');
+
+  const bcBadge = $('broadcasterBadge');
+  if (d.broadcasterId) {
+    bcBadge.textContent = `Broadcaster ID: ${d.broadcasterId}`;
+    bcBadge.className = 'badge ok';
+    if (!$('copyFromChatInp').value.trim()) $('copyFromChatInp').placeholder = `Default: ${d.broadcasterId}`;
+    $('btnTestBroadcaster').style.display = /^-?\d+$/.test(d.broadcasterId) ? 'inline-flex' : 'none';
+  } else {
+    bcBadge.textContent = 'BROADCASTER_ID: unset';
+    bcBadge.className = 'badge';
+    $('btnTestBroadcaster').style.display = 'none';
+  }
 
   renderProgress(d.activeProgress || null);
   clearTimeout(progressPollTimer);
@@ -453,7 +703,7 @@ async function loadList() {
     ${hist.map(h => `<tr>
       <td><code>${esc(h.id)}</code></td>
       <td>${h.targetMode === 'selected' ? `Selected (${h.targetCount})` : `All (${h.targetCount})`}</td>
-      <td><span class="badge ok">${h.sent} sent</span> ${h.failed ? `<span class="badge no">${h.failed} failed</span>` : ''}${h.lastError ? `<div style="color:var(--rd);font-size:11px;margin-top:3px">${esc(h.lastError)}</div>` : ''}</td>
+      <td><span class="badge ok">${h.sent} sent</span> ${h.failed ? `<span class="badge no">${h.failed} failed</span>` : ''}${h.msgsPerSec ? ` <span class="badge bl">${h.msgsPerSec}/s</span>` : ''}${h.lastError ? `<div style="color:var(--rd);font-size:11px;margin-top:3px">${esc(h.lastError)}</div>` : ''}</td>
       <td>${h.hasImage ? '🖼️ ' : ''}${esc(h.textPreview || '(Image)')}</td>
       <td>${h.buttonText ? esc(h.buttonText) : '—'}</td>
       <td>${new Date(h.completedAt).toLocaleString()}</td>
@@ -471,37 +721,62 @@ async function loadAll() {
 
 $('btnReloadAll').onclick = loadAll;
 
-$('btnSendBroadcast').onclick = async () => {
-  const targetMode = $('targetMode').value;
-  const manual = ($('manualIdsInp').value || '').split(/[\s,]+/).filter(x => /^\d+$/.test(x));
-  const userIds = [...new Set([...selectedIds, ...manual])];
-  const scheduleAt = $('scheduleMode').value === 'later' ? $('scheduleAtInp').value : '';
-  const payload = {
+function buildComposerPayload(overrideTarget) {
+  const targetMode = overrideTarget ? 'selected' : $('targetMode').value;
+  const manual = ($('manualIdsInp').value || '').split(/[\s,]+/).filter(x => /^-?\d+$/.test(x));
+  const userIds = overrideTarget ? overrideTarget : [...new Set([...selectedIds, ...manual])];
+  const scheduleAt = (!overrideTarget && $('scheduleMode').value === 'later') ? $('scheduleAtInp').value : '';
+  return {
     targetMode,
     userIds,
     text: $('msgText').value.trim(),
     imageUrl: $('imgUrlInp').value.trim(),
     imageDataUrl: uploadedDataUrl,
+    copyMessageId: ($('copyMsgIdInp').value || '').trim(),
+    copyFromChatId: ($('copyFromChatInp').value || '').trim(),
     buttonText: $('btnLabelInp').value.trim(),
     buttonUrl: $('btnUrlInp').value.trim(),
     buttonType: $('btnTypeSel').value,
+    buttonStyle: $('btnStyleSel').value,
+    buttonIconEmojiId: $('btnIconEmojiInp').value.trim(),
     button2Text: $('btn2LabelInp').value.trim(),
     button2Url: $('btn2UrlInp').value.trim(),
     button2Type: $('btn2TypeSel').value,
+    button2Style: $('btn2StyleSel').value,
+    button2IconEmojiId: $('btn2IconEmojiInp').value.trim(),
     scheduleAt
   };
+}
 
+async function submitBroadcast(overrideTarget) {
+  const payload = buildComposerPayload(overrideTarget);
   $('btnSendBroadcast').disabled = true;
+  $('btnTestBroadcaster').disabled = true;
   const r = await api('/api/admin/broadcast/send', 'POST', payload);
   $('btnSendBroadcast').disabled = false;
+  $('btnTestBroadcaster').disabled = false;
   toast(r.message || (r.success ? 'Broadcast queued' : 'Failed'), !r.success);
   if (r.success) {
-    $('msgText').value = '';
-    $('btnClearImg').click();
+    if (!overrideTarget) {
+      $('msgText').value = '';
+      $('copyMsgIdInp').value = '';
+      $('btnClearImg').click();
+    }
+    renderLivePreview();
     loadList();
   }
+}
+
+$('btnSendBroadcast').onclick = () => submitBroadcast(null);
+$('btnTestBroadcaster').onclick = () => {
+  if (!serverMeta.broadcasterId || !/^-?\d+$/.test(serverMeta.broadcasterId)) {
+    toast('BROADCASTER_ID must be a numeric Telegram ID to run a test send', true);
+    return;
+  }
+  submitBroadcast([serverMeta.broadcasterId]);
 };
 
+renderLivePreview();
 loadAll();
 </script>
 </body>
