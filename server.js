@@ -1572,6 +1572,9 @@ async function expireDeposits() {
   if (r.rowCount) console.log(`Expired ${r.rowCount} stale deposit requests`);
 }
 async function closeLegacyRounds() {
+  if (gameShared && typeof gameShared.settleDueKenoRounds === 'function') {
+    await gameShared.settleDueKenoRounds().catch(() => {});
+  }
   const r = await pool.query(`UPDATE universal_bets SET status='LOST',house_profit=bet_amount WHERE status='IN_FLIGHT' AND flight_start IS NULL`);
   if (r.rowCount) console.log(`Closed ${r.rowCount} legacy stuck rounds`);
 }
@@ -3547,6 +3550,9 @@ function startBackgroundWorkers() {
   backgroundLoopsStarted = true;
   smsVerifier.startCbeBackgroundResolver();
   setInterval(() => processAutoPaidWithdrawals().catch(() => {}), AUTO_WITHDRAWAL_POLL_MS).unref();
+  if (gameShared && typeof gameShared.settleDueKenoRounds === 'function') {
+    setInterval(() => gameShared.settleDueKenoRounds().catch(() => {}), 1500).unref();
+  }
   if (RAIN.auto) setTimeout(() => rainAutoTick().catch(() => {}), 5000).unref();
 }
 

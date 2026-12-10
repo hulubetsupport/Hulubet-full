@@ -245,6 +245,16 @@ function createMockPool() {
         .map(u => ({ user_id: u.user_id, balance: u.balance, net_loss: u.total_wagered - u.total_won, settled: u.cashback_settled_loss || 0 }));
       return { rows, rowCount: rows.length };
     }
+    if (low.startsWith('select user_id,balance,total_won,total_wagered from users where user_id=any($1')) {
+      const ids = new Set((params[0] || []).map(String));
+      const rows = [...db.users.values()].filter(u => ids.has(u.user_id)).map(u => ({
+        user_id: u.user_id,
+        balance: u.balance,
+        total_won: u.total_won || 0,
+        total_wagered: u.total_wagered || 0
+      }));
+      return { rows, rowCount: rows.length };
+    }
     if (low.startsWith('select user_id,balance from users where user_id=any($1')) {
       const ids = new Set((params[0] || []).map(String));
       const rows = [...db.users.values()].filter(u => ids.has(u.user_id)).map(u => ({ user_id: u.user_id, balance: u.balance }));
@@ -467,7 +477,10 @@ function createMockPool() {
       const isInFlight = low.includes("'in_flight'");
       if (isInFlight) {
         let bet_id, game_name, user_id, username, bet_amount, tier_applied, game_data, flight_start;
-        if (params.length >= 8) {
+        if (low.includes("'in_flight',now()")) {
+          [bet_id, game_name, user_id, username, bet_amount, tier_applied, game_data] = params;
+          flight_start = new Date();
+        } else if (params.length >= 8) {
           [bet_id, game_name, user_id, username, bet_amount, tier_applied, game_data, flight_start] = params;
         } else {
           [bet_id, game_name, user_id, username, bet_amount, game_data, flight_start] = params;
@@ -560,6 +573,32 @@ function createMockPool() {
         return { rows, rowCount: rows.length };
       }
       return { rows: [], rowCount: 0 };
+    }
+    if (low.startsWith("select bet_id,user_id,username,bet_amount,game_data from universal_bets where game_name=$1 and status='in_flight'")) {
+      const rows = db.universal_bets
+        .filter(x => x.game_name === params[0] && x.status === 'IN_FLIGHT')
+        .map(x => ({ bet_id: x.bet_id, user_id: x.user_id, username: x.username, bet_amount: x.bet_amount, game_data: x.game_data }));
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith("select game_data from universal_bets where game_name=$1 and status='in_flight'")) {
+      const rows = db.universal_bets
+        .filter(x => x.game_name === params[0] && x.status === 'IN_FLIGHT')
+        .slice(0, 100)
+        .map(x => ({ game_data: x.game_data }));
+      return { rows, rowCount: rows.length };
+    }
+    if (low.startsWith('update universal_bets set status=$1,rng_roll=$2,tier_applied=$3,multiplier=$4,payout=$5,house_profit=$6,game_data=$7 where bet_id=$8')) {
+      const b = db.universal_bets.find(x => x.bet_id === params[7]);
+      if (b) {
+        b.status = params[0];
+        b.rng_roll = params[1];
+        b.tier_applied = params[2];
+        b.multiplier = Number(params[3]);
+        b.payout = Number(params[4]);
+        b.house_profit = Number(params[5]);
+        b.game_data = params[6];
+      }
+      return { rows: [], rowCount: b ? 1 : 0 };
     }
     if (low.startsWith('update universal_bets set status=$1,multiplier=$2,payout=$3,house_profit=$4 where bet_id=$5')) {
       const b = db.universal_bets.find(x => x.bet_id === params[4]);

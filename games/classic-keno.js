@@ -13,7 +13,7 @@ module.exports = function createClassicKenoModule(ctx, shared) {
     res.json({ success: true, game: GAME_NAME, paytable: t });
   };
 
-  const roundCurrentHandler = (_req, res) => {
+  const roundCurrentHandler = ctx.h(async (_req, res) => {
     const st = math.kenoCycleState(Date.now());
     const payload = {
       success: true,
@@ -25,13 +25,18 @@ module.exports = function createClassicKenoModule(ctx, shared) {
       elapsedDrawSec: st.elapsedDrawSec
     };
     if (st.isDrawing) {
-      payload.drawnNumbers = math.kenoDrawForRound(kenoSecret(), GAME_NAME, st.roundId);
+      payload.drawnNumbers = typeof shared.settleKenoRound === 'function'
+        ? await shared.settleKenoRound(GAME_NAME, st.roundId)
+        : math.kenoDrawForRound(kenoSecret(), GAME_NAME, st.roundId);
     }
     res.json(payload);
-  };
+  });
 
   const resultsHandler = ctx.h(async (req, res) => {
     const lim = Math.min(50, Math.max(1, parseInt(req.query.limit || '20', 10) || 20));
+    if (typeof shared.settleDueKenoRounds === 'function') {
+      await shared.settleDueKenoRounds();
+    }
     const cur = math.kenoCycleState(Date.now());
     const load = async () => {
       const r = await ctx.pool.query(

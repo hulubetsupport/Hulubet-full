@@ -1180,7 +1180,9 @@ async function settleRoundLive(roundId, drawn) {
     myActiveTickets.forEach(t => {
       const picksArr = safePicks(t.picks);
       const hits = picksArr.filter(p => drawn.includes(p)).length;
-      const win = Number(t.payout || 0);
+      const tableP = paytable[String(picksArr.length)] || {};
+      const mult = Number(tableP[hits] || 0);
+      const win = Math.min(MAX_PAYOUT, Math.round(Number(t.amount || 0) * mult * 100) / 100);
 
       t.hits = hits;
       t.payout = win;
@@ -1189,6 +1191,7 @@ async function settleRoundLive(roundId, drawn) {
       totalWin += win;
 
       fullHistory.unshift({
+        betId: t.id,
         roundId: roundId,
         game: 'KenoFast',
         picks: picksArr,
@@ -1203,12 +1206,12 @@ async function settleRoundLive(roundId, drawn) {
 
     renderActiveUserTickets();
 
-    shownBalance = serverBalance;
+    shownBalance = Math.round((serverBalance + totalWin) * 100) / 100;
     renderBalanceDisplay();
     api('/api/user/init').then(userRes => {
       if (userRes && userRes.success) {
-        serverBalance = userRes.balance;
-        shownBalance = userRes.balance;
+        serverBalance = Number(userRes.balance || 0);
+        shownBalance = serverBalance;
         renderBalanceDisplay();
       }
     }).catch(() => {});

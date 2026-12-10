@@ -81,12 +81,75 @@ function createSharedHelpers(ctx) {
           throw new Biz('Betting closed for this round. Please bet on the next round.', 400);
         }
       }
+      // Validate picks before tracking quota
+      const p = clientData?.picks;
+      if (!Array.isArray(p) || p.length < 1 || p.length > 10) throw new Biz('Pick 1 to 10 numbers', 400);
+      const pn = p.map(Number), ps = new Set(pn);
+      if (ps.size !== pn.length || pn.some(x => !Number.isInteger(x) || x < 1 || x > 80)) throw new Biz('Invalid number picks', 400);
+
       if (ctx.kenoLimiter && typeof ctx.kenoLimiter.checkAndTrackRoundQuota === 'function') {
         const quotaRound = hasRoundId ? kenoState.roundId : `instant_${kenoState.roundId}`;
         const quotaOpts = hasRoundId ? { maxTickets: 6, maxStakePerRound: 300 } : {};
         const qRes = ctx.kenoLimiter.checkAndTrackRoundQuota(gameName, quotaRound, uid, wager, quotaOpts);
         if (!qRes.allowed) throw new Biz(qRes.reason || 'Round bet limit reached', 400);
       }
+    }
+
+    // Live shared Keno round (Fast Keno / Classic Keno): hold ticket IN_FLIGHT during BETTING (0..59s)
+    // and settle atomically at DRAWING start (60s) against ONE official RTP-controlled 20-ball draw.
+    if (isKeno && hasRoundId) {
+      const picks = clientData.picks.map(Number).sort((a, b) => a - b);
+      const roundId = kenoState.roundId;
+      const pendingVisual = { roundId, picks, pending: true };
+      const out = await tx(async c => {
+        const user = await lockUser(c, uid);
+        const bal = num(user.balance);
+        if (bal < wager) throw new Biz('Insufficient balance');
+
+        const newBal = r2(bal - wager);
+        const betId = newId('BET');
+        const prog = computeBetProgress({
+          bonusBalance: user.bonus_balance,
+          wagerRequirementLeft: user.wager_requirement_left,
+          totalDeposited: user.total_deposited,
+          firstDepositCompleted: user.first_deposit_completed,
+          depositOddsLeft: user.deposit_odds_left,
+          wager,
+          oddDelta: 1
+        });
+        await c.query(
+          `UPDATE users SET balance=$1,total_wagered=total_wagered+$2,total_won=total_won+$3,
+           bonus_balance=$4,wager_requirement_left=$5,deposit_odds_left=$6,last_active_at=NOW() WHERE user_id=$7`,
+          [newBal, wager, 0, prog.newBonusBalance, prog.newWagerRequirementLeft, prog.newDepositOddsLeft, uid]
+        );
+        const gdStr = JSON.stringify({ roundId, picks, pending: true, preBetBalance: bal });
+        await c.query(
+          `INSERT INTO universal_bets (bet_id,game_name,user_id,username,bet_amount,tier_applied,game_data,status,flight_start)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,'IN_FLIGHT',NOW())`,
+          [betId, gameName, uid, user.telegram_username, wager, `${gameName} ${picks.length} spots (pending)`, gdStr]
+        );
+        await audit(c, uid, 'BET', wager, bal, newBal, betId);
+        return { betId, newBal, uname: user.telegram_username };
+      });
+
+      vaultAdd({ bal: wager, wagered: wager, payouts: 0, profit: wager });
+      if (ctx.onBetActivity) {
+        Promise.resolve(ctx.onBetActivity({ userId: uid, username: out.uname, gameName, wager, betsCount: 1 })).catch(() => {});
+      }
+      if (cacheInvalidate) cacheInvalidate(`userhist:${uid}:`);
+
+      const responsePayload = {
+        success: true,
+        betId: out.betId,
+        pending: true,
+        multiplier: 0,
+        payout: 0,
+        isWin: false,
+        newBalance: out.newBal,
+        visualOutcome: pendingVisual
+      };
+      if (cleanIdemp) recentIdemp.set(`${uid}:${cleanIdemp}`, { ts: Date.now(), res: responsePayload });
+      return responsePayload;
     }
 
     let g;
@@ -192,11 +255,6 @@ function createSharedHelpers(ctx) {
     }
     if (out.payout >= 500) io.emit('live_win', { user: mask(out.uname), game: gameName, win: out.payout });
 
-    // Never leak drawnNumbers for an open BETTING round before the draw window starts
-    const publicVisual = (isKeno && hasRoundId && kenoState && !kenoState.isDrawing)
-      ? { roundId: kenoState.roundId, picks: out.visual.picks, pending: true }
-      : out.visual;
-
     const responsePayload = {
       success: true,
       betId: out.betId,
@@ -204,7 +262,7 @@ function createSharedHelpers(ctx) {
       payout: out.payout,
       isWin: out.isWin,
       newBalance: out.newBal,
-      visualOutcome: publicVisual
+      visualOutcome: out.visual
     };
     if (cleanIdemp) recentIdemp.set(`${uid}:${cleanIdemp}`, { ts: Date.now(), res: responsePayload });
     return responsePayload;
@@ -435,11 +493,185 @@ function createSharedHelpers(ctx) {
     return router;
   }
 
+  const settledKenoDraws = new Map(); // `${gameName}:${roundId}` -> number[]
+  const settlingKenoLocks = new Map(); // `${gameName}:${roundId}` -> Promise<number[]>
+
+  function rememberKenoDraw(key, draw) {
+    settledKenoDraws.set(key, draw);
+    if (settledKenoDraws.size > 60) {
+      const oldestKey = settledKenoDraws.keys().next().value;
+      settledKenoDraws.delete(oldestKey);
+    }
+  }
+
+  async function settleKenoRound(gameName, roundId) {
+    const g = gameName === 'ClassicKeno' ? 'ClassicKeno' : 'KenoFast';
+    const rid = Number(roundId);
+    const key = `${g}:${rid}`;
+    if (settlingKenoLocks.has(key)) return settlingKenoLocks.get(key);
+
+    const kenoSecret = CONFIG.KENO_SECRET || process.env.ADMIN_PIN || 'hulu-keno-secret';
+    const p = (async () => {
+      const postCommit = [];
+      const drawnNumbers = await tx(async c => {
+        const inflightRes = await c.query(
+          `SELECT bet_id,user_id,username,bet_amount,game_data FROM universal_bets WHERE game_name=$1 AND status='IN_FLIGHT' FOR UPDATE`,
+          [g]
+        );
+        const pendingRows = (inflightRes.rows || []).filter(row => {
+          const gd = parseJson(row.game_data);
+          return Number(gd.roundId) === rid;
+        });
+
+        let chosenDraw = settledKenoDraws.get(key) || null;
+        if (!chosenDraw) {
+          const settledRes = await c.query(
+            `SELECT game_data FROM universal_bets WHERE game_name=$1 AND status IN ('WON','LOST') ORDER BY created_at DESC LIMIT 60`,
+            [g]
+          );
+          for (const sr of (settledRes.rows || [])) {
+            const sgd = parseJson(sr.game_data);
+            if (Number(sgd.roundId) === rid && Array.isArray(sgd.drawnNumbers) && sgd.drawnNumbers.length === 20) {
+              chosenDraw = sgd.drawnNumbers.map(Number);
+              break;
+            }
+          }
+        }
+
+        if (!chosenDraw && pendingRows.length > 0) {
+          const userIds = Array.from(new Set(pendingRows.map(r => String(r.user_id))));
+          const uRes = await c.query(
+            `SELECT user_id,balance,total_won,total_wagered FROM users WHERE user_id=ANY($1::text[])`,
+            [userIds]
+          );
+          const uMap = new Map((uRes.rows || []).map(u => [String(u.user_id), u]));
+
+          const tickets = pendingRows.map(row => {
+            const gd = parseJson(row.game_data);
+            const u = uMap.get(String(row.user_id));
+            const curBal = u ? num(u.balance) : 0;
+            const wager = num(row.bet_amount);
+            const preBal = Number.isFinite(Number(gd.preBetBalance)) ? Number(gd.preBetBalance) : r2(curBal + wager);
+            const netProfit = u ? r2(num(u.total_won) - num(u.total_wagered)) : null;
+            return {
+              userId: String(row.user_id),
+              wager,
+              picks: Array.isArray(gd.picks) ? gd.picks.map(Number) : [],
+              playerBalance: preBal,
+              playerNetProfit: netProfit
+            };
+          });
+
+          if (ctx.kenoLimiter && typeof ctx.kenoLimiter.selectSmartRoundDraw === 'function') {
+            const sel = ctx.kenoLimiter.selectSmartRoundDraw({
+              gameName: g,
+              roundId: rid,
+              tickets,
+              targetRtp: CONFIG.KENO_RTP,
+              kenoSecret
+            });
+            chosenDraw = sel.drawnNumbers;
+          } else {
+            chosenDraw = math.kenoDrawForRound(kenoSecret, g, rid);
+          }
+        }
+
+        if (!chosenDraw) {
+          chosenDraw = math.kenoDrawForRound(kenoSecret, g, rid);
+        }
+        rememberKenoDraw(key, chosenDraw);
+
+        if (!pendingRows.length) return chosenDraw;
+
+        const drawnSet = new Set(chosenDraw);
+        for (const row of pendingRows) {
+          const gd = parseJson(row.game_data);
+          const picks = Array.isArray(gd.picks) ? gd.picks.map(Number) : [];
+          const hits = picks.filter(n => drawnSet.has(n)).length;
+          const mult = (math.KENO_PAYTABLE[picks.length] && math.KENO_PAYTABLE[picks.length][hits]) || 0;
+          const wager = num(row.bet_amount);
+          const payout = Math.min(r2(wager * mult), CONFIG.MAX_PAYOUT);
+          const finalMult = wager > 0 ? r2(payout / wager) : 0;
+          const isWin = payout > 0;
+          const profit = r2(wager - payout);
+          const tier = `${g} ${picks.length} spots, ${hits} hits`;
+          const nextGd = JSON.stringify({ roundId: rid, picks, drawnNumbers: chosenDraw, hits, pending: false });
+
+          await c.query(
+            `UPDATE universal_bets SET status=$1,rng_roll=$2,tier_applied=$3,multiplier=$4,payout=$5,house_profit=$6,game_data=$7 WHERE bet_id=$8`,
+            [isWin ? 'WON' : 'LOST', hits, tier, finalMult, payout, profit, nextGd, row.bet_id]
+          );
+
+          if (payout > 0) {
+            const uRow = await lockUser(c, row.user_id);
+            const before = num(uRow.balance);
+            const after = r2(before + payout);
+            await c.query('UPDATE users SET balance=$1,total_won=total_won+$2 WHERE user_id=$3', [after, payout, row.user_id]);
+            await audit(c, row.user_id, 'WIN', payout, before, after, row.bet_id);
+          }
+
+          postCommit.push({ uid: String(row.user_id), uname: row.username, wager, payout });
+        }
+        return chosenDraw;
+      });
+
+      for (const pc of postCommit) {
+        if (pc.payout > 0) {
+          vaultAdd({ bal: -pc.payout, wagered: 0, payouts: pc.payout, profit: -pc.payout });
+        }
+        if (ctx.kenoLimiter) {
+          ctx.kenoLimiter.recordRound(g, pc.wager, pc.payout, { userId: pc.uid, roundId: rid });
+        }
+        if (cacheInvalidate) {
+          cacheInvalidate(`userhist:${pc.uid}:`);
+          if (pc.payout >= 100) cacheInvalidate('feed:');
+        }
+        if (pc.payout >= 500) io.emit('live_win', { user: mask(pc.uname), game: g, win: pc.payout });
+      }
+      if (postCommit.length && cacheInvalidate) {
+        if (g === 'KenoFast') cacheInvalidate('keno_results:');
+        if (g === 'ClassicKeno') cacheInvalidate('classic_keno_results:');
+      }
+      return drawnNumbers;
+    })().finally(() => {
+      settlingKenoLocks.delete(key);
+    });
+
+    settlingKenoLocks.set(key, p);
+    return p;
+  }
+
+  async function settleDueKenoRounds() {
+    const cur = math.kenoCycleState(Date.now());
+    for (const g of ['KenoFast', 'ClassicKeno']) {
+      try {
+        const res = await pool.query(
+          `SELECT game_data FROM universal_bets WHERE game_name=$1 AND status='IN_FLIGHT' ORDER BY created_at DESC LIMIT 100`,
+          [g]
+        );
+        const dueIds = new Set();
+        for (const row of (res.rows || [])) {
+          const gd = parseJson(row.game_data);
+          const rid = Number(gd.roundId);
+          if (!Number.isInteger(rid)) continue;
+          if (rid < cur.roundId || (rid === cur.roundId && cur.isDrawing)) {
+            dueIds.add(rid);
+          }
+        }
+        for (const rid of dueIds) {
+          await settleKenoRound(g, rid);
+        }
+      } catch (_) {}
+    }
+  }
+
   return {
     gameRtp,
     creditWin,
     balanceOf,
     processInstantBet,
+    settleKenoRound,
+    settleDueKenoRounds,
     placeCrashBets,
     resolveCrash,
     settleCrashRoute,

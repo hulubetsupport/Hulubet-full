@@ -2123,14 +2123,25 @@
       let totalWin = 0;
 
       if (hadBets) {
+        const dSet = new Set(Array.isArray(drawn) ? drawn.map(Number) : []);
         myRoundTickets.forEach(t => {
+          const picksArr = Array.isArray(t.picks) ? t.picks.map(Number) : [];
+          const hits = picksArr.filter(n => dSet.has(n)).length;
+          const mult = Number(((paytableData || {})[String(picksArr.length)] || [])[hits] || 0);
+          const stakeAmt = Number(t.amount || 0);
+          const win = Math.min(20000, Math.round(stakeAmt * mult * 100) / 100);
+          t.hits = hits;
+          t.payout = win;
+          t.isWin = win > 0;
+          t.multiplier = stakeAmt > 0 ? Math.round((win / stakeAmt) * 100) / 100 : 0;
           t.settled = true;
           t.drawnNumbers = drawn;
-          totalWin += Number(t.payout || 0);
+          totalWin += win;
           historyTickets.unshift({ ...t });
         });
         renderMyBetTickets();
         renderHistory();
+        refreshBalance();
 
         if (totalWin > 0) {
           showToast(`YOU WIN +${totalWin.toFixed(2)} ETB`, 'win');

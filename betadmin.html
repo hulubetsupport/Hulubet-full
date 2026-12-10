@@ -835,6 +835,7 @@ const ACT = {
   }),
   resetKenoStats: () => sure('Reset Keno RTP Tracking Window?', 'Resets the live KenoFast + ClassicKeno wagered/payout counter to 0 from now onward.', () => act('/api/admin/keno-limiter/reset', {})),
   enableKenoGuard: () => act('/api/admin/update-settings', { kenoLimiterEnabled: true }),
+  disableKenoGuard: () => act('/api/admin/update-settings', { kenoLimiterEnabled: false }),
   setAgentPin: () => ask('Set Withdrawal Agent PIN', [
     { k: 'pin', label: 'New Withdrawal Agent PIN (4+ chars, must differ from Master PIN)', type: 'password' },
     { k: 'confirm', label: 'Confirm Agent PIN', type: 'password' }
@@ -2066,10 +2067,11 @@ const V = {
       <div class="toolbar">
         <div>
           <h2 style="margin:0">🎯 Live Keno RTP Limiter (${ks.enabled ? 'ACTIVE' : 'DISABLED'} · Cap ${effKenoTarget}%${ks.targetRtpPct > 70 ? ` (Admin ${ks.targetRtpPct}% clamped ≤70%)` : ''})</h2>
-          <p class="k" style="margin:3px 0 0">Paytable unchanged · Hard ≤70% RTP ceiling · Max ${etb(ks.maxSinglePayout || 450)} single win · &gt;${ks.highBalanceThreshold || 150} ETB low win &amp; anti-ticket-spam active.</p>
+          <p class="k" style="margin:3px 0 0">Paytable unchanged · Shared 20-ball draw matches ticket payouts 100% (0 mismatch) · Hard ≤70% ceiling · Max ${etb(ks.maxSinglePayout || 450)} win · &gt;${ks.highBalanceThreshold || 150} ETB suppressed.</p>
         </div>
         <div class="row">
           ${badge(ks.combined?.overTarget ? 'Dampening Active' : 'Below/At Target', ks.combined?.overTarget ? 'wa' : 'ok')}
+          ${!ks.enabled ? btn('Turn ON Guard', 'enableKenoGuard', {}, 'g2') : btn('Turn OFF', 'disableKenoGuard', {}, 'm')}
           ${btn('Reset Keno Window', 'resetKenoStats', {}, 'm')}
           ${btn('Adjust RTP %', 'navGo', { page: 'Settings' }, 'g2')}
         </div>
@@ -2163,7 +2165,7 @@ const V = {
           <option value="ON" ${kEnabled ? 'selected' : ''}>ON — ≤70% Cap + Anti-Whale (&gt;150 ETB) + Anti-Spam</option>
           <option value="OFF" ${!kEnabled ? 'selected' : ''}>OFF — Bypass Keno RTP Limiter</option>
         </select>
-        ${ks ? `<div class="li"><span>Live Keno: <b>${ks.combined?.rtpPct ?? 0}%</b> (FK ${ks.games?.KenoFast?.rtpPct ?? 0}% · CK ${ks.games?.ClassicKeno?.rtpPct ?? 0}%) · ${etb(ks.combined?.paid || 0)} / ${etb(ks.combined?.wagered || 0)}</span>${btn('Reset Window', 'resetKenoStats', {}, 'm')}</div>` : ''}
+        ${ks ? `<div class="li"><span>Live Keno: <b>${ks.combined?.rtpPct ?? 0}%</b> (FK ${ks.games?.KenoFast?.rtpPct ?? 0}% · CK ${ks.games?.ClassicKeno?.rtpPct ?? 0}%) · ${etb(ks.combined?.paid || 0)} / ${etb(ks.combined?.wagered || 0)}</span><span class="row">${!kEnabled ? btn('Turn ON Now', 'enableKenoGuard', {}, 'g2') : btn('Turn OFF', 'disableKenoGuard', {}, 'm')}${btn('Reset Window', 'resetKenoStats', {}, 'm')}</span></div>` : ''}
         <label class="k">Young Buffalo RTP % (50–99%)</label><input id="s_brtp" type="number" step="0.5" value="${s.buffaloRtp ?? 70}">
         <label class="k">VIP Mystery Box RTP % (50–85%)</label><input id="s_vboxrtp" type="number" min="50" max="85" step="1" value="${s.vipBoxRtp ?? 70}">
         <hr style="border:0;border-top:1px solid var(--ln);margin:12px 0">
