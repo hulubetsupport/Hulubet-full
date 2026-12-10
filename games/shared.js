@@ -89,7 +89,7 @@ function createSharedHelpers(ctx) {
 
       if (ctx.kenoLimiter && typeof ctx.kenoLimiter.checkAndTrackRoundQuota === 'function') {
         const quotaRound = hasRoundId ? kenoState.roundId : `instant_${kenoState.roundId}`;
-        const quotaOpts = hasRoundId ? { maxTickets: 6, maxStakePerRound: 300 } : {};
+        const quotaOpts = hasRoundId ? { maxTickets: 20, maxStakePerRound: 2000 } : {};
         const qRes = ctx.kenoLimiter.checkAndTrackRoundQuota(gameName, quotaRound, uid, wager, quotaOpts);
         if (!qRes.allowed) throw new Biz(qRes.reason || 'Round bet limit reached', 400);
       }

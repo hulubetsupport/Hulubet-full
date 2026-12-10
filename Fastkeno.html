@@ -585,7 +585,7 @@ setInterval(() => { if (!document.hidden) syncServerClock(); }, 60000);
 const BET_WINDOW = 60;   
 const DRAW_WINDOW = 20;  
 const TOTAL_CYCLE = 80;  
-const MIN_BET = 2, MAX_BET = 1000, MAX_PICKS = 10;
+const MIN_BET = 2, MAX_BET = 1000, MAX_PICKS = 10, MAX_TICKETS_PER_ROUND = 20;
 const MAX_PAYOUT = 20000;
 const ROUND_ID_BASE = 893718000;
 
@@ -852,6 +852,7 @@ function setMaxBet() { if (isDrawingPhase) return; setBet(Math.min(MAX_BET, Math
 // ---------------- 8. Bet Placement (Strict MIN_BET = 2) ----------------
 async function placeKenoTicket() {
   if (isDrawingPhase || isRequestInFlight) return;
+  if (myActiveTickets.length >= MAX_TICKETS_PER_ROUND) return showToast(`Maximum ${MAX_TICKETS_PER_ROUND} tickets per round reached`, 'error');
   if (selectedNumbers.size === 0) return showToast('Choose at least 1 number', 'error');
 
   const stake = Math.max(MIN_BET, currentBetAmount);
