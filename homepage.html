@@ -2254,6 +2254,20 @@ body.is-tg-app .browser-back-pill { display: none !important; }
         <div style="background:var(--bg-card);border:1px solid var(--border-subtle);padding:10px;border-radius:8px;text-align:center;cursor:pointer;font-weight:800;" onclick="setDepPreset(1000)">1000</div>
       </div>
 
+      <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <label for="depositPromoInput" style="font-size:11px;font-weight:800;color:var(--gold-primary);margin:0;">
+            <i class="fa-solid fa-ticket"></i> Promo Code (Optional · +30% Deposit Bonus)
+          </label>
+          <button type="button" id="btnClearDepPromo" onclick="clearDepositPromo()" style="display:none;background:none;border:0;color:var(--text-muted);font-size:11px;font-weight:700;cursor:pointer;padding:2px 4px;">Clear</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" id="depositPromoInput" placeholder="Enter Promo Code" maxlength="40" oninput="onDepositPromoInput()" style="flex:1;min-width:0;background:rgba(15,23,42,0.65);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;color:#fff;font-size:13px;font-weight:800;text-transform:uppercase;outline:none;">
+          <button type="button" id="btnCheckDepPromo" onclick="applyDepositPromoCode()" style="background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.45);color:#34d399;border-radius:10px;padding:10px 14px;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;">Apply</button>
+        </div>
+        <div id="depPromoStatusTxt" style="font-size:11px;font-weight:700;line-height:1.35;color:var(--text-muted);display:none;"></div>
+      </div>
+
       <button type="button" class="btn-emerald-huge" id="depBtn" style="margin-top:8px;" onclick="goToPaymentDetailsStep()">Continue to Payment</button>
     </div>
   </div>
@@ -2306,6 +2320,10 @@ body.is-tg-app .browser-back-pill { display: none !important; }
               <img id="checkoutMethodLogo" src="/assets/aistudio/images__11__b9b443b2.jpeg" alt="Bank Logo" style="width:22px;height:22px;border-radius:6px;background:#fff;padding:2px;object-fit:contain;">
               <b id="checkoutMethodName">Telebirr</b>
             </div>
+          </div>
+          <div id="checkoutPromoRow" style="display:none;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--border-subtle);">
+            <span style="color:var(--text-muted);">Promo Bonus</span>
+            <b id="checkoutPromoText" style="color:var(--gold-primary);">—</b>
           </div>
         </div>
       </div>
@@ -3360,6 +3378,93 @@ function toast(msg, type = '', opts = null) {
   setTimeout(() => dismissToastEl(t), durationMs);
 }
 
+let appliedDepositPromo = null;
+
+function normDepPromoCode(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 40);
+}
+
+function setDepPromoStatus(msg, color = 'var(--text-muted)') {
+  const el = document.getElementById('depPromoStatusTxt');
+  if (!el) return;
+  if (!msg) {
+    el.style.display = 'none';
+    el.textContent = '';
+    return;
+  }
+  el.style.display = 'block';
+  el.style.color = color;
+  el.textContent = msg;
+}
+
+function onDepositPromoInput() {
+  const inp = document.getElementById('depositPromoInput');
+  const clearBtn = document.getElementById('btnClearDepPromo');
+  const val = normDepPromoCode(inp?.value || '');
+  if (clearBtn) clearBtn.style.display = val ? 'inline-block' : 'none';
+  if (appliedDepositPromo && appliedDepositPromo.code !== val) {
+    appliedDepositPromo = null;
+    setDepPromoStatus('');
+  } else if (!val) {
+    appliedDepositPromo = null;
+    setDepPromoStatus('');
+  }
+  updateDepositBonusPreview();
+}
+
+function clearDepositPromo() {
+  const inp = document.getElementById('depositPromoInput');
+  const clearBtn = document.getElementById('btnClearDepPromo');
+  if (inp) inp.value = '';
+  if (clearBtn) clearBtn.style.display = 'none';
+  appliedDepositPromo = null;
+  setDepPromoStatus('');
+  updateDepositBonusPreview();
+}
+
+async function applyDepositPromoCode(silent = false) {
+  const inp = document.getElementById('depositPromoInput');
+  const clearBtn = document.getElementById('btnClearDepPromo');
+  const btn = document.getElementById('btnCheckDepPromo');
+  const code = normDepPromoCode(inp?.value || '');
+  if (!code) {
+    clearDepositPromo();
+    if (!silent) toast('Enter a promo code', 'warning');
+    return null;
+  }
+  const amt = Number(document.getElementById('depositAmountInput')?.value || 0);
+  if (btn) { btn.disabled = true; btn.innerText = '...'; }
+  const d = await api('/api/promo/check', {
+    method: 'POST',
+    body: JSON.stringify({ code, amount: amt })
+  });
+  if (btn) { btn.disabled = false; btn.innerText = 'Apply'; }
+  if (!d || !d.success) {
+    appliedDepositPromo = null;
+    if (clearBtn) clearBtn.style.display = code ? 'inline-block' : 'none';
+    const errMsg = d?.message || 'Invalid promo code';
+    setDepPromoStatus(errMsg, '#f87171');
+    updateDepositBonusPreview();
+    if (!silent) toast(errMsg, 'error');
+    return null;
+  }
+  appliedDepositPromo = {
+    code: d.code,
+    bonusType: d.bonusType || 'DEPOSIT_PCT',
+    bonusPercent: Number(d.bonusPercent || 0),
+    bonusAmount: Number(d.bonusAmount || 0)
+  };
+  if (inp) inp.value = d.code;
+  if (clearBtn) clearBtn.style.display = 'inline-block';
+  setDepPromoStatus(d.message || `Promo ${d.code} applied!`, '#34d399');
+  updateDepositBonusPreview();
+  if (!silent) {
+    haptic('success');
+    toast(d.message || `Promo ${d.code} applied!`, 'success');
+  }
+  return appliedDepositPromo;
+}
+
 function updateDepositBonusPreview() {
   const banner = document.getElementById('firstDepositBonusBanner');
   const title = document.getElementById('firstDepBannerTitle');
@@ -3370,6 +3475,26 @@ function updateDepositBonusPreview() {
   if (desc) desc.innerHTML = `Deposit <b>${firstDepBonusMin}+ ETB</b> on your 1st deposit &amp; get <b>+${firstDepBonusPct}% bonus credit</b> (${wagerReqMult}x wager, playable only).`;
   if (!prev) return;
   const amt = Number(document.getElementById('depositAmountInput')?.value || 0);
+  const fdbAmt = (!firstDepCompleted && firstDepBonusPct > 0 && amt >= firstDepBonusMin)
+    ? +(amt * (firstDepBonusPct / 100)).toFixed(2)
+    : 0;
+
+  if (appliedDepositPromo) {
+    if (appliedDepositPromo.bonusType === 'DEPOSIT_PCT' && amt > 0) {
+      const pBonus = +(amt * (appliedDepositPromo.bonusPercent / 100)).toFixed(2);
+      const best = Math.max(pBonus, fdbAmt);
+      prev.style.color = '#34d399';
+      prev.innerText = `Promo ${appliedDepositPromo.code} (+${appliedDepositPromo.bonusPercent}%): +${best.toFixed(2)} ETB bonus credit (${(best * wagerReqMult).toFixed(0)} ETB ${wagerReqMult}x wager)`;
+      return;
+    }
+    if (appliedDepositPromo.bonusType === 'FIXED') {
+      const total = +(appliedDepositPromo.bonusAmount + fdbAmt).toFixed(2);
+      prev.style.color = '#34d399';
+      prev.innerText = `Promo ${appliedDepositPromo.code}: +${total.toFixed(2)} ETB bonus credit (${(total * wagerReqMult).toFixed(0)} ETB ${wagerReqMult}x wager)`;
+      return;
+    }
+  }
+
   if (!firstDepCompleted && firstDepBonusPct > 0) {
     if (amt >= firstDepBonusMin) {
       const b = amt * (firstDepBonusPct / 100);
@@ -4333,7 +4458,7 @@ renderLobbySections();
 ======================================================== */
 async function redeemPromoCode() {
   const inp = document.getElementById('promoCodeInput');
-  const code = (inp?.value || '').trim().toUpperCase();
+  const code = normDepPromoCode(inp?.value || '');
   if (!code) return toast("Enter a promo code", 'warning');
   const btn = document.getElementById('btnRedeemPromo');
   if (btn) { btn.disabled = true; btn.innerText = 'Redeeming...'; }
@@ -4343,6 +4468,24 @@ async function redeemPromoCode() {
   });
   if (btn) { btn.disabled = false; btn.innerText = 'Redeem Code'; }
   if (!d.success) return toast(d.message || "Promo redemption failed", 'error');
+  if (d.requiresDeposit) {
+    closeModal('modalPromo');
+    const depInp = document.getElementById('depositPromoInput');
+    const clearBtn = document.getElementById('btnClearDepPromo');
+    appliedDepositPromo = {
+      code: d.code || code,
+      bonusType: d.bonusType || 'DEPOSIT_PCT',
+      bonusPercent: Number(d.bonusPercent || 30),
+      bonusAmount: 0
+    };
+    if (depInp) depInp.value = appliedDepositPromo.code;
+    if (clearBtn) clearBtn.style.display = 'inline-block';
+    setDepPromoStatus(d.message || `Promo ${appliedDepositPromo.code} ready (+${appliedDepositPromo.bonusPercent}% on deposit)`, '#34d399');
+    openDepositScreen();
+    haptic('success');
+    toast(d.message || `Apply ${appliedDepositPromo.code} to deposit for +${appliedDepositPromo.bonusPercent}% bonus!`, 'info');
+    return;
+  }
   haptic('success');
   if (d.newBalance != null) currentBalance = Number(d.newBalance);
   updateBalanceDisplay();
@@ -4361,9 +4504,18 @@ function setDepPreset(val) {
   updateDepositBonusPreview();
 }
 
-function goToPaymentDetailsStep() {
+async function goToPaymentDetailsStep() {
   const amt = Number(document.getElementById('depositAmountInput').value);
   if (!amt || amt < 100) return toast("Minimum deposit is 100 ETB", 'warning');
+  const rawPromo = normDepPromoCode(document.getElementById('depositPromoInput')?.value || '');
+  if (rawPromo && (!appliedDepositPromo || appliedDepositPromo.code !== rawPromo)) {
+    const chk = await applyDepositPromoCode(true);
+    if (!chk) {
+      toast(document.getElementById('depPromoStatusTxt')?.textContent || 'Invalid promo code', 'error');
+      document.getElementById('depositPromoInput')?.focus();
+      return;
+    }
+  }
   const prov = document.getElementById('depMethod').value;
   const acc = getSelectedDepositAccount(prov);
   if (acc?.id != null) selectedDepositAccountId = acc.id;
@@ -4372,6 +4524,22 @@ function goToPaymentDetailsStep() {
   document.getElementById('checkoutAccNum').innerText = acc.num;
   document.getElementById('checkoutAccName').innerText = acc.name;
   document.getElementById('checkoutMethodName').innerText = acc.label || prov;
+  const checkoutPromoRow = document.getElementById('checkoutPromoRow');
+  const checkoutPromoText = document.getElementById('checkoutPromoText');
+  if (checkoutPromoRow && checkoutPromoText) {
+    if (appliedDepositPromo) {
+      const pBonus = appliedDepositPromo.bonusType === 'DEPOSIT_PCT'
+        ? +(amt * (appliedDepositPromo.bonusPercent / 100)).toFixed(2)
+        : Number(appliedDepositPromo.bonusAmount || 0);
+      checkoutPromoRow.style.display = 'flex';
+      checkoutPromoText.textContent = appliedDepositPromo.bonusType === 'DEPOSIT_PCT'
+        ? `${appliedDepositPromo.code} (+${appliedDepositPromo.bonusPercent}% · +${pBonus.toFixed(2)} ETB)`
+        : `${appliedDepositPromo.code} (+${pBonus.toFixed(2)} ETB)`;
+    } else {
+      checkoutPromoRow.style.display = 'none';
+      checkoutPromoText.textContent = '—';
+    }
+  }
   const logoEl = document.getElementById('checkoutMethodLogo');
   if (logoEl) {
     logoEl.src = acc.logo || (prov === 'CBE' ? BANK_LOGOS.CBE : BANK_LOGOS.Telebirr);
@@ -4536,13 +4704,15 @@ async function verifyAndSubmitPayment() {
         ? `<i class="fa-solid fa-spinner fa-spin"></i> Verifying ${escHtml(extracted.ref)}...`
         : `<i class="fa-solid fa-spinner fa-spin"></i> Resolving / Pending (${attempt}/${MAX_PENDING_RETRIES})...`;
 
+      const promoCode = appliedDepositPromo?.code || normDepPromoCode(document.getElementById('depositPromoInput')?.value || '');
       const vd = await api('/api/cashier/verify-deposit', {
         method: 'POST',
         body: JSON.stringify({
           amount: amt,
           method: prov,
           ref: extracted.ref,
-          accountId: acc?.id || selectedDepositAccountId || null
+          accountId: acc?.id || selectedDepositAccountId || null,
+          promoCode: promoCode || undefined
         })
       });
 
@@ -4560,6 +4730,7 @@ async function verifyAndSubmitPayment() {
           bonusBal += Number(vd.bonusAwarded);
           wagerLeft += Number(vd.bonusWagerReq || 0);
         }
+        if (vd.promoApplied) clearDepositPromo();
         firstDepCompleted = true;
         updateBalanceDisplay();
         syncDatabaseBalance(true);
@@ -4572,6 +4743,7 @@ async function verifyAndSubmitPayment() {
       }
 
       if (vd.success && vd.pending) {
+        if (vd.promoCode) clearDepositPromo();
         toast(vd.message || "Payment verified and queued for cashier approval.", 'info');
         navigateToTab('casino');
         return;

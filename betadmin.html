@@ -308,7 +308,7 @@ const urlMode = new URLSearchParams(location.search).get('mode');
 let LOGIN_MODE = (pathLow.includes('/agent') || urlMode === 'agent') ? 'agent' : 'admin';
 
 let PIN = '', ACTOR = 'Admin', ROLE = 'admin';
-let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null, RAINS = [], DB_MIG = null, dbMigPollTimer = null;
+let D = null, AG = null, U = null, SQ = '', AL = [], BOT = null, SM = null, FR = null, RAINS = [], PROMO_CLAIMS = null, DB_MIG = null, dbMigPollTimer = null;
 let CHAT_MSGS = [], CHAT_PRESETS = ['HuluBet Official', 'VIP Host', 'Support', 'Abebe B.', 'Dawit K.'];
 let chatSenderName = 'HuluBet Official', chatMsgDraft = '';
 let page = 'Overview', prev = { d: 0, w: 0 };
@@ -456,6 +456,7 @@ async function load(silent) {
   if (D && (d.pendingDeposits.length > prev.d || d.pendingWithdrawals.length > prev.w)) { beep(); toast('New request received'); }
   prev = { d: d.pendingDeposits.length, w: d.pendingWithdrawals.length };
   D = d;
+  if (Array.isArray(d.recentPromoClaims)) PROMO_CLAIMS = d.recentPromoClaims;
   if (SQ) await search(SQ, true);
   $('#upd').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   if (!modalOpen()) R();
@@ -472,6 +473,37 @@ async function loadFinance(silent) {
     toast(d.message, true);
   }
   return d;
+}
+
+async function loadPromoClaims(silent) {
+  if (ROLE !== 'admin') return null;
+  const d = await call('/api/admin/promo-claims');
+  if (d && d.success) {
+    PROMO_CLAIMS = Array.isArray(d.claims) ? d.claims : [];
+    if (D) D.recentPromoClaims = PROMO_CLAIMS;
+    if (!modalOpen()) R();
+  } else if (!silent && d?.message) {
+    toast(d.message, true);
+  }
+  return d;
+}
+
+function getActivePromoClaims() {
+  const src = Array.isArray(PROMO_CLAIMS) ? PROMO_CLAIMS : (Array.isArray(D?.recentPromoClaims) ? D.recentPromoClaims : []);
+  const now = Date.now();
+  return src
+    .map(c => {
+      const expMs = new Date(c.expiresAt || 0).getTime();
+      const secLeft = Number.isFinite(expMs) && expMs > 0 ? Math.max(0, Math.ceil((expMs - now) / 1000)) : 0;
+      return { ...c, secLeft };
+    })
+    .filter(c => c.secLeft > 0);
+}
+
+function fmtPromoCountdown(sec) {
+  const s = Math.max(0, Math.floor(Number(sec || 0)));
+  const m = Math.floor(s / 60), r = s % 60;
+  return `${m}m ${String(r).padStart(2, '0')}s left`;
 }
 
 async function loadRains(silent) {
@@ -717,8 +749,51 @@ const ACT = {
   quickTopup: () => ask('Manual Player Top-up', [{ k: 'userId', label: 'Telegram User ID' }, { k: 'amount', label: 'Amount (ETB)', type: 'number' }, { k: 'ref', label: 'Bank reference (optional)' }], v => act('/api/admin/topup', { userId: v.userId, amount: v.amount, txnId: v.ref }), 'Credit Player'),
   adj: d => ask('Adjust balance: ' + d.name, [{ k: 'action', label: 'Action', type: 'select', options: ['ADD', 'DEDUCT'] }, { k: 'amount', label: 'Amount (ETB)', type: 'number' }, { k: 'reason', label: 'Reason (required)' }],
     v => v.reason ? act('/api/admin/adjust-balance', { userId: d.id, amount: v.amount, action: v.action, reason: v.reason }) : toast('Reason is required', true), 'Apply'),
-  promoNew: () => ask('New promo code', [{ k: 'code', label: 'Code' }, { k: 'amt', label: 'Bonus Credit (ETB, 50x wager)', type: 'number' }, { k: 'max', label: 'Max uses', type: 'number', value: '100' }], v => act('/api/admin/create-promo', { code: v.code, bonusAmount: v.amt, maxUses: v.max }), 'Create'),
+  promoNew: () => {
+    $('#mb').innerHTML = `<h2>New Promo Code</h2>
+      <label class="k">Promo Code</label>
+      <input id="pn_code" placeholder="e.g. HULU30" style="text-transform:uppercase" maxlength="40">
+      <label class="k">Bonus Type</label>
+      <select id="pn_type">
+        <option value="DEPOSIT_PCT" selected>+30% Deposit Bonus (% on Deposit · 50x wager)</option>
+        <option value="FIXED">Fixed Instant Credit (ETB · 50x wager)</option>
+      </select>
+      <div id="pn_pct_wrap">
+        <label class="k">Deposit Bonus Percent (%)</label>
+        <input id="pn_pct" type="number" min="1" max="200" step="1" value="30">
+      </div>
+      <div id="pn_amt_wrap" style="display:none">
+        <label class="k">Fixed Bonus Credit (ETB, 50x wager)</label>
+        <input id="pn_amt" type="number" min="1" max="10000" step="1" value="50">
+      </div>
+      <label class="k">Max Uses</label>
+      <input id="pn_max" type="number" min="1" step="1" value="100">
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="a g2" id="pn_ok">Create Promo</button>
+        <button type="button" class="a m" onclick="closeM()">Cancel</button>
+      </div>`;
+    $('#md').style.display = 'flex';
+    const syncType = () => {
+      const isPct = $('#pn_type').value === 'DEPOSIT_PCT';
+      $('#pn_pct_wrap').style.display = isPct ? 'block' : 'none';
+      $('#pn_amt_wrap').style.display = isPct ? 'none' : 'block';
+    };
+    $('#pn_type').onchange = syncType;
+    $('#pn_ok').onclick = () => {
+      const code = $('#pn_code').value.trim().toUpperCase();
+      const bonusType = $('#pn_type').value;
+      const bonusPercent = Number($('#pn_pct').value || 30);
+      const bonusAmount = Number($('#pn_amt').value || 0);
+      const maxUses = parseInt($('#pn_max').value || '100', 10);
+      if (!code) return toast('Promo code is required', true);
+      closeM();
+      act('/api/admin/create-promo', bonusType === 'DEPOSIT_PCT'
+        ? { code, bonusType: 'DEPOSIT_PCT', bonusPercent, maxUses }
+        : { code, bonusType: 'FIXED', bonusAmount, maxUses });
+    };
+  },
   promoToggle: d => act('/api/admin/toggle-promo', { code: d.code }),
+  promoClaimsRefresh: () => loadPromoClaims(),
   rainRefresh: () => loadRains(),
   rainLaunch: () => ask('Launch Live Chat Rain Drop', [
     { k: 'amountPerWinner', label: 'Free Bet Amount Per Winner (ETB)', type: 'number', value: '10' },
@@ -2111,13 +2186,36 @@ const V = {
   },
   Promo() {
     const wrx = D.settings.wagerReqMult ?? 50, fdp = D.settings.firstDepBonusPct ?? 20, fdm = D.settings.firstDepBonusMin ?? 300;
+    const activeClaims = getActivePromoClaims();
     return `<div class="c">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0">🔥 Promo Claimers (Last 10 Minutes · ${activeClaims.length})</h2>
+          <p class="k" style="margin:3px 0 0">Players who used a promo code (instant or +30% deposit bonus) remain visible here for 10 minutes, then auto-remove.</p>
+        </div>
+        <div class="row">
+          ${btn('⟳ Refresh', 'promoClaimsRefresh', {}, 'm')}
+        </div>
+      </div>
+      ${activeClaims.length ? tbl(['Player', 'Promo Code', 'Type', 'Deposit', 'Bonus Awarded', 'Claimed', 'Time Left'], activeClaims.map(c => [
+        `<b>${esc(c.playerName || c.userId)}</b><br><span class="k">${c.username ? '@' + esc(c.username) + ' · ' : ''}ID ${esc(c.userId)}</span>`,
+        `<code>${esc(c.code)}</code>`,
+        badge(c.bonusType === 'DEPOSIT_PCT' ? `+${c.bonusPercent}% Deposit` : 'Fixed Promo', c.bonusType === 'DEPOSIT_PCT' ? 'pu' : 'in'),
+        c.depositAmount > 0 ? etb(c.depositAmount) : '—',
+        `<b style="color:var(--ac)">+${etb(c.amountAwarded)}</b>`,
+        fmtTime(c.claimedAt),
+        `<span class="b ${c.secLeft <= 60 ? 'wa' : 'ok'}" data-promo-exp="${esc(c.expiresAt)}">${esc(fmtPromoCountdown(c.secLeft))}</span>`
+      ])) : empty('No promo code claims in the last 10 minutes.')}
+    </div>
+    <div class="c">
       <h2>Active Bonus Rules &amp; VIP Cashback</h2>
       <div class="li"><span>First Deposit Bonus (${fdm}+ ETB)</span>${badge(`+${fdp}% Credit · ${wrx}x Wager`, 'pu')}</div>
+      <div class="li"><span>Deposit Promo Code Bonus (Default)</span>${badge(`+30% Deposit Credit · ${wrx}x Wager`, 'ok')}</div>
       <div class="li"><span>VIP Rank Progression (Bronze → Silver → Gold → VIP)</span>${badge('10% / 12% / 14% / 16% Cashback + Rank Bonuses', 'ok')}</div>
       <div class="li"><span>Bonus Credit Withdrawal Policy</span>${badge(`Playable Only · No Direct Cashout Until ${wrx}x Cleared`, 'wa')}</div>
       <div class="li"><span>Welcome Bonus / Referral Bonus</span><span><b>${etb(D.settings.welcomeBonus)}</b> / <b>${etb(D.settings.referralBonus)}</b></span></div>
     </div>
+    <div class="c"><h2>Promo Codes</h2>${D.promos.length ? D.promos.map(p => `<div class="li"><span><b>${esc(p.c)}</b> ${badge(p.bonusType === 'DEPOSIT_PCT' ? `+${p.bonusPercent || 30}% Deposit` : 'Fixed ETB', p.bonusType === 'DEPOSIT_PCT' ? 'pu' : 'in')}<br><span class="k">${esc(p.d)}</span></span><span class="row">${badge(p.on ? 'active' : 'off', p.on ? 'ok' : 'no')}${btn(p.on ? 'Disable' : 'Enable', 'promoToggle', { code: p.c }, p.on ? 'm' : 'g2')}</span></div>`).join('') : empty('No promo codes')}<div style="margin-top:10px">${btn('+ New promo', 'promoNew', {}, 'g2')}</div></div>
     <div class="c">
       <div class="toolbar">
         <div>
@@ -2139,7 +2237,6 @@ const V = {
         r.expiresAt ? fmtTime(r.expiresAt) : '—'
       ])) : empty('No Rain drops yet — click "+ Launch Chat Rain" to drop a Free Bet in Live Chat.')}
     </div>
-    <div class="c"><h2>Promo Codes</h2>${D.promos.length ? D.promos.map(p => `<div class="li"><span><b>${esc(p.c)}</b><br><span class="k">${esc(p.d)}</span></span><span class="row">${badge(p.on ? 'active' : 'off', p.on ? 'ok' : 'no')}${btn(p.on ? 'Disable' : 'Enable', 'promoToggle', { code: p.c }, p.on ? 'm' : 'g2')}</span></div>`).join('') : empty('No promo codes')}<div style="margin-top:10px">${btn('+ New promo', 'promoNew', {}, 'g2')}</div></div>
     <div class="c"><h2>Cashback &amp; Batch Rewards</h2><p class="k">All bonus payouts credit the player's Bonus Balance with ${wrx}x wagering (cannot be withdrawn directly until wager requirement clears).</p>${btn('Distribute Cashback', 'cashback', {}, 'g2')}${btn('Batch Reward Players', 'reward', {}, 'm')}</div>`;
   },
   Settings() {
@@ -2346,9 +2443,10 @@ function R() {
   if (ROLE === 'agent' && !AG) return;
   if (ROLE === 'admin' && !D) return;
 
+  const promoClaimCnt = ROLE === 'admin' ? getActivePromoClaims().length : 0;
   const cnt = ROLE === 'agent'
     ? { AgentQueue: AG.pendingWithdrawals.length }
-    : { Deposits: D.pendingDeposits.length, Withdrawals: D.pendingWithdrawals.length };
+    : { Deposits: D.pendingDeposits.length, Withdrawals: D.pendingWithdrawals.length, Promo: promoClaimCnt };
 
   $('#nav').innerHTML = navItems.map(([k, i, lbl]) =>
     `<button type="button" class="${k === page ? 'on' : ''}" onclick="go('${k}')"><span>${i}</span>${esc(lbl || k)}${cnt[k] ? `<i>${cnt[k]}</i>` : ''}</button>`
@@ -2371,7 +2469,7 @@ async function go(p) {
   if (p === 'Audit') { const d = await call('/api/admin/audit'); AL = d.success ? d.log : []; R(); }
   if (p === 'Sports') { const d = await call('/api/admin/sports'); SM = d.success ? d.matches : []; R(); }
   if (p === 'Accounts & SMS') { await loadFinance(); }
-  if (p === 'Promo') { await loadRains(); }
+  if (p === 'Promo') { await Promise.all([loadRains(), loadPromoClaims()]); }
   if (p === 'Settings') { await Promise.all([loadAdminChat(), loadDbMigration()]); }
   if (p === '12h Audit') {
     const [r12, botRes] = await Promise.all([
@@ -2389,10 +2487,29 @@ setInterval(() => {
   if (ROLE === 'agent') { load(true); return; }
   if (['Overview', 'Deposits', 'Withdrawals', 'Bets'].includes(page)) load(true);
   if (page === 'Accounts & SMS') loadFinance(true);
-  if (page === 'Promo') { loadRains(true); }
+  if (page === 'Promo') { loadRains(true); loadPromoClaims(true); }
   if (page === 'Settings') { loadAdminChat(true); loadDbMigration(true); }
   if (page === 'Sports') call('/api/admin/sports').then(d => { if (d.success) { SM = d.matches; R(); } });
 }, 15000);
+
+setInterval(() => {
+  if (ROLE !== 'admin' || page !== 'Promo' || document.hidden || modalOpen()) return;
+  const badges = document.querySelectorAll('[data-promo-exp]');
+  if (!badges.length) return;
+  let expiredAny = false;
+  const now = Date.now();
+  badges.forEach(el => {
+    const expMs = new Date(el.getAttribute('data-promo-exp') || 0).getTime();
+    const sec = Number.isFinite(expMs) && expMs > 0 ? Math.max(0, Math.ceil((expMs - now) / 1000)) : 0;
+    if (sec <= 0) {
+      expiredAny = true;
+    } else {
+      el.textContent = fmtPromoCountdown(sec);
+      el.className = 'b ' + (sec <= 60 ? 'wa' : 'ok');
+    }
+  });
+  if (expiredAny) R();
+}, 1000);
 </script>
 </body>
 </html>

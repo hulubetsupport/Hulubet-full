@@ -17,7 +17,7 @@ function createMockPool() {
     daily_mission_progress: [],
     system_settings: new Map(),
     promo_codes: new Map([
-      ['HULU50', { code: 'HULU50', bonus_amount: 50, max_uses: 100, times_used: 0, is_active: true }]
+      ['HULU50', { code: 'HULU50', bonus_amount: 50, bonus_type: 'FIXED', bonus_percent: 0, max_uses: 100, times_used: 0, is_active: true }]
     ]),
     promo_redemptions: [],
     agents: [
@@ -1104,22 +1104,24 @@ function createMockPool() {
     if (low.startsWith('insert into transactions')) {
       let t;
       if (low.includes("'deposit'") && low.includes("'pending'")) {
-        const [txn_id, user_id, username, method, amount, agent_assigned, bank_txn_id, target_account_id, target_account_name, target_account_number] = params;
+        const [txn_id, user_id, username, method, amount, agent_assigned, bank_txn_id, target_account_id, target_account_name, target_account_number, promo_code] = params;
         if (bank_txn_id && db.transactions.some(x => x.bank_txn_id === bank_txn_id)) throw dupErr();
         t = {
           txn_id, user_id: String(user_id), username, type: 'DEPOSIT', method, amount: Number(amount), net_amount: Number(amount),
           agent_assigned, bank_txn_id: bank_txn_id || null,
           target_account_id: target_account_id || null, target_account_name: target_account_name || '', target_account_number: target_account_number || '',
+          promo_code: String(promo_code || ''),
           payout_ref: '', payout_verified: false,
           status: 'PENDING', remarks: 'Pending cashier verification', created_at: new Date(), updated_at: new Date()
         };
       } else if (low.includes("'verifying'")) {
-        const [txn_id, user_id, username, method, amount, agent_assigned, bank_txn_id, target_account_id, target_account_name, target_account_number] = params;
+        const [txn_id, user_id, username, method, amount, agent_assigned, bank_txn_id, target_account_id, target_account_name, target_account_number, promo_code] = params;
         if (bank_txn_id && db.transactions.some(x => x.bank_txn_id === bank_txn_id)) throw dupErr();
         t = {
           txn_id, user_id: String(user_id), username, type: 'DEPOSIT', method, amount: Number(amount), net_amount: Number(amount),
           agent_assigned: agent_assigned || 'Owner', bank_txn_id: bank_txn_id || null,
           target_account_id: target_account_id || null, target_account_name: target_account_name || '', target_account_number: target_account_number || '',
+          promo_code: String(promo_code || ''),
           payout_ref: '', payout_verified: false,
           status: 'VERIFYING', remarks: 'Checking payment', processed_by: 'AUTO', created_at: new Date(), updated_at: new Date()
         };
@@ -1143,13 +1145,15 @@ function createMockPool() {
         const [txn_id, user_id, amount, remarks, processed_by] = params;
         const method = low.includes("'luckyspin'")
           ? 'LuckySpin'
-          : low.includes("'firstdepositbonus'")
-            ? 'FirstDepositBonus'
-            : low.includes("'vipreward'")
-              ? 'VIPReward'
-              : low.includes("'chatrain'")
-                ? 'ChatRain'
-                : 'Cashback';
+          : low.includes("'promodepositbonus'")
+            ? 'PromoDepositBonus'
+            : low.includes("'firstdepositbonus'")
+              ? 'FirstDepositBonus'
+              : low.includes("'vipreward'")
+                ? 'VIPReward'
+                : low.includes("'chatrain'")
+                  ? 'ChatRain'
+                  : 'Cashback';
         t = { txn_id, user_id: String(user_id), type: 'BONUS', method, amount: Number(amount), net_amount: Number(amount), status: 'APPROVED', remarks, processed_by, created_at: new Date(), updated_at: new Date() };
       }
       if (t) db.transactions.unshift(t);
@@ -1324,6 +1328,7 @@ function createMockPool() {
         if (!t) return { rows: [], rowCount: 0 };
         t.status = 'VERIFYING'; t.amount = Number(params[0]); t.net_amount = Number(params[0]); t.method = params[1];
         if (params[3] !== undefined) t.agent_assigned = params[3];
+        if (params[4] !== undefined && String(params[4] || '').trim()) t.promo_code = String(params[4]).trim().toUpperCase();
         t.updated_at = new Date();
         return { rows: [], rowCount: 1 };
       }
@@ -1475,21 +1480,36 @@ function createMockPool() {
     }
     if (low.startsWith('insert into promo_codes')) {
       const m = sql.match(/values\s*\(\s*'([^']+)'\s*,\s*([0-9.]+)\s*,\s*([0-9]+)\s*\)/i);
-      const code = String(m ? m[1] : params[0]).trim().toUpperCase();
-      const bonus_amount = m ? Number(m[2]) : Number(params[1]);
-      const max_uses = m ? Number(m[3]) : Number(params[2]);
+      let code, bonus_amount, bonus_type = 'FIXED', bonus_percent = 0, max_uses;
+      if (m) {
+        code = String(m[1]).trim().toUpperCase();
+        bonus_amount = Number(m[2]);
+        max_uses = Number(m[3]);
+      } else if (low.includes('bonus_type') && params.length >= 5) {
+        code = String(params[0]).trim().toUpperCase();
+        bonus_amount = Number(params[1] || 0);
+        bonus_type = String(params[2] || 'FIXED').trim().toUpperCase();
+        bonus_percent = Number(params[3] || 0);
+        max_uses = Number(params[4] || 100);
+      } else {
+        code = String(params[0]).trim().toUpperCase();
+        bonus_amount = Number(params[1] || 0);
+        max_uses = Number(params[2] || 100);
+      }
       if (db.promo_codes.has(code)) {
         if (low.includes('do nothing')) return { rows: [], rowCount: 0 };
         if (low.includes('do update')) {
           const prev = db.promo_codes.get(code);
           prev.bonus_amount = bonus_amount;
+          prev.bonus_type = bonus_type;
+          prev.bonus_percent = bonus_percent;
           prev.max_uses = max_uses;
           prev.is_active = true;
           return { rows: [], rowCount: 1 };
         }
         throw dupErr();
       }
-      db.promo_codes.set(code, { code, bonus_amount, max_uses, times_used: 0, is_active: true });
+      db.promo_codes.set(code, { code, bonus_amount, bonus_type, bonus_percent, max_uses, times_used: 0, is_active: true });
       return { rows: [], rowCount: 1 };
     }
     if (low.startsWith('update promo_codes set times_used=')) {
@@ -1505,14 +1525,56 @@ function createMockPool() {
       p.is_active = !Boolean(p.is_active);
       return { rows: [{ code: p.code, is_active: p.is_active }], rowCount: 1 };
     }
+    if (low.includes('from promo_redemptions pr') && low.includes("interval '10 minutes'")) {
+      const cutoff = Date.now() - 10 * 60 * 1000;
+      const rows = db.promo_redemptions
+        .filter(pr => new Date(pr.created_at || 0).getTime() >= cutoff)
+        .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+        .slice(0, 150)
+        .map(pr => {
+          const u = db.users.get(String(pr.user_id)) || {};
+          const pc = [...db.promo_codes.values()].find(x => String(x.code || '').trim().toUpperCase() === String(pr.code || '').trim().toUpperCase()) || {};
+          return {
+            id: pr.id || 0,
+            user_id: String(pr.user_id),
+            code: String(pr.code || '').trim().toUpperCase(),
+            amount_awarded: Number(pr.amount_awarded || 0),
+            source: String(pr.source || 'REDEEM'),
+            deposit_amount: Number(pr.deposit_amount || 0),
+            txn_id: String(pr.txn_id || ''),
+            created_at: pr.created_at || new Date(),
+            telegram_username: u.telegram_username || '',
+            full_name: u.full_name || u.telegram_username || String(pr.user_id),
+            bonus_type: pc.bonus_type || 'FIXED',
+            bonus_percent: Number(pc.bonus_percent || 0)
+          };
+        });
+      return { rows, rowCount: rows.length };
+    }
     if (low.startsWith('select 1 from promo_redemptions')) {
       const target = String(params[1] || '').trim().toUpperCase();
       const found = db.promo_redemptions.some(r => r.user_id === String(params[0]) && String(r.code || '').trim().toUpperCase() === target);
       return found ? { rows: [{ '?column?': 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     if (low.startsWith('insert into promo_redemptions')) {
-      const [user_id, code, amount_awarded] = params;
-      db.promo_redemptions.push({ user_id: String(user_id), code: String(code || '').trim().toUpperCase(), amount_awarded });
+      const isLiteralDeposit = low.includes("'deposit'");
+      const isLiteralRedeem = low.includes("'redeem'");
+      const user_id = params[0];
+      const code = params[1];
+      const amount_awarded = params[2];
+      const source = isLiteralDeposit ? 'DEPOSIT' : isLiteralRedeem ? 'REDEEM' : (params[3] || 'REDEEM');
+      const deposit_amount = isLiteralDeposit ? params[3] : isLiteralRedeem ? 0 : params[4];
+      const txn_id = isLiteralDeposit ? params[4] : isLiteralRedeem ? '' : params[5];
+      db.promo_redemptions.push({
+        id: db.seq++,
+        user_id: String(user_id),
+        code: String(code || '').trim().toUpperCase(),
+        amount_awarded: Number(amount_awarded || 0),
+        source: String(source || 'REDEEM'),
+        deposit_amount: Number(deposit_amount || 0),
+        txn_id: String(txn_id || ''),
+        created_at: new Date()
+      });
       return { rows: [], rowCount: 1 };
     }
 

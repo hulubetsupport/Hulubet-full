@@ -26,7 +26,12 @@ require('dotenv').config();
 const { createMockPool } = require('./mock-db');
 const { r2, num, cashbackDue, kenoCycleState } = require('./lib/game-math');
 const { createTtlCache, createRateTracker, createChatBuffer } = require('./lib/cache');
-const { SPIN_SLICES, DEFAULT_DEPOSIT_ODD_REQ, DEFAULT_DEPOSIT_WAGER_MULT, rollSpinPrize, getSpinAvailability, computeClaimableCashback, computeFirstDepositBonus, computeWithdrawableBalance, computeBetProgress, evaluateWithdrawalEligibility } = require('./lib/bonus-engine');
+const {
+  SPIN_SLICES, DEFAULT_DEPOSIT_ODD_REQ, DEFAULT_DEPOSIT_WAGER_MULT, DEFAULT_PROMO_DEPOSIT_PCT, PROMO_CLAIM_WINDOW_MS,
+  rollSpinPrize, getSpinAvailability, computeClaimableCashback, computeFirstDepositBonus,
+  computeDepositPromoBonus, filterRecentPromoClaims, normalizePromoCode,
+  computeWithdrawableBalance, computeBetProgress, evaluateWithdrawalEligibility
+} = require('./lib/bonus-engine');
 const { runTwelveHourAuditAndPrune, getRetentionStats, getReports12h } = require('./lib/audit-rollup');
 const { registerTelegramBot } = require('./lib/telegram-bot');
 const { mountAllGames, CRASH_GAMES } = require('./games');
@@ -383,10 +388,10 @@ async function ensureSchema() {
     `CREATE TABLE IF NOT EXISTS chat_rain_claims (id BIGSERIAL PRIMARY KEY,rain_id VARCHAR(64) NOT NULL,user_id VARCHAR(64) NOT NULL,amount NUMERIC(14,2) NOT NULL,created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_rain_claim_user ON chat_rain_claims (rain_id, user_id)`,
     `CREATE TABLE IF NOT EXISTS game_12h_reports (id BIGSERIAL PRIMARY KEY,period_start TIMESTAMPTZ,period_end TIMESTAMPTZ,game_name VARCHAR(64),total_bets INTEGER,won_bets INTEGER,lost_bets INTEGER,total_wagered NUMERIC(14,2),total_payout NUMERIC(14,2),net_profit NUMERIC(14,2),actual_rtp NUMERIC(6,2),unique_players INTEGER,audit_entries_purged INTEGER DEFAULT 0,created_at TIMESTAMPTZ DEFAULT NOW())`,
-    `CREATE TABLE IF NOT EXISTS promo_codes (code VARCHAR(64) PRIMARY KEY,bonus_amount NUMERIC(14,2) NOT NULL,max_uses INTEGER DEFAULT 100,times_used INTEGER DEFAULT 0,is_active BOOLEAN DEFAULT TRUE,created_at TIMESTAMPTZ DEFAULT NOW())`,
-    `ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS bonus_amount NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS max_uses INTEGER DEFAULT 100, ADD COLUMN IF NOT EXISTS times_used INTEGER DEFAULT 0, ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE`,
-    `CREATE TABLE IF NOT EXISTS promo_redemptions (id BIGSERIAL PRIMARY KEY,user_id VARCHAR(64) NOT NULL,code VARCHAR(64) NOT NULL,amount_awarded NUMERIC(14,2) DEFAULT 0,created_at TIMESTAMPTZ DEFAULT NOW())`,
-    `ALTER TABLE promo_redemptions ADD COLUMN IF NOT EXISTS amount_awarded NUMERIC(14,2) DEFAULT 0`,
+    `CREATE TABLE IF NOT EXISTS promo_codes (code VARCHAR(64) PRIMARY KEY,bonus_amount NUMERIC(14,2) NOT NULL,bonus_type VARCHAR(24) DEFAULT 'FIXED',bonus_percent NUMERIC(6,2) DEFAULT 0,max_uses INTEGER DEFAULT 100,times_used INTEGER DEFAULT 0,is_active BOOLEAN DEFAULT TRUE,created_at TIMESTAMPTZ DEFAULT NOW())`,
+    `ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS bonus_amount NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS bonus_type VARCHAR(24) DEFAULT 'FIXED', ADD COLUMN IF NOT EXISTS bonus_percent NUMERIC(6,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS max_uses INTEGER DEFAULT 100, ADD COLUMN IF NOT EXISTS times_used INTEGER DEFAULT 0, ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE`,
+    `CREATE TABLE IF NOT EXISTS promo_redemptions (id BIGSERIAL PRIMARY KEY,user_id VARCHAR(64) NOT NULL,code VARCHAR(64) NOT NULL,amount_awarded NUMERIC(14,2) DEFAULT 0,source VARCHAR(32) DEFAULT 'REDEEM',deposit_amount NUMERIC(14,2) DEFAULT 0,txn_id VARCHAR(64) DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW())`,
+    `ALTER TABLE promo_redemptions ADD COLUMN IF NOT EXISTS amount_awarded NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS source VARCHAR(32) DEFAULT 'REDEEM', ADD COLUMN IF NOT EXISTS deposit_amount NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS txn_id VARCHAR(64) DEFAULT ''`,
     `INSERT INTO promo_codes (code,bonus_amount,max_uses) VALUES ('HULU50',50,100) ON CONFLICT (code) DO NOTHING`,
     `CREATE TABLE IF NOT EXISTS sports_bets (ticket_id VARCHAR(64) PRIMARY KEY,bet_id VARCHAR(64),user_id VARCHAR(64),username VARCHAR(128),match_id VARCHAR(64),match_title TEXT,market TEXT,odds NUMERIC(8,2),stake NUMERIC(14,2),potential_win NUMERIC(14,2),cashout_value NUMERIC(14,2),payout NUMERIC(14,2) DEFAULT 0,status VARCHAR(24) DEFAULT 'IN_PLAY',created_at TIMESTAMPTZ DEFAULT NOW(),settled_at TIMESTAMPTZ)`,
     `ALTER TABLE sports_bets ADD COLUMN IF NOT EXISTS ticket_id VARCHAR(64), ADD COLUMN IF NOT EXISTS bet_id VARCHAR(64), ADD COLUMN IF NOT EXISTS user_id VARCHAR(64), ADD COLUMN IF NOT EXISTS username VARCHAR(128), ADD COLUMN IF NOT EXISTS match_id VARCHAR(64), ADD COLUMN IF NOT EXISTS match_title TEXT, ADD COLUMN IF NOT EXISTS market TEXT, ADD COLUMN IF NOT EXISTS odds NUMERIC(8,2), ADD COLUMN IF NOT EXISTS stake NUMERIC(14,2), ADD COLUMN IF NOT EXISTS potential_win NUMERIC(14,2), ADD COLUMN IF NOT EXISTS cashout_value NUMERIC(14,2), ADD COLUMN IF NOT EXISTS payout NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS status VARCHAR(24) DEFAULT 'IN_PLAY', ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(), ADD COLUMN IF NOT EXISTS settled_at TIMESTAMPTZ`,
@@ -398,7 +403,7 @@ async function ensureSchema() {
     `CREATE TABLE IF NOT EXISTS payment_accounts (id SERIAL PRIMARY KEY,method VARCHAR(32) NOT NULL,account_name VARCHAR(120) NOT NULL,account_number VARCHAR(64) NOT NULL,owner_label VARCHAR(80) DEFAULT 'Owner',sms_agent_id INTEGER,is_active BOOLEAN DEFAULT TRUE,is_primary BOOLEAN DEFAULT FALSE,notes TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS owner_agent_ledger (id SERIAL PRIMARY KEY,entry_type VARCHAR(32) NOT NULL,method VARCHAR(32) DEFAULT 'Telebirr',agent_name VARCHAR(80) NOT NULL,account_id INTEGER,amount NUMERIC(14,2) NOT NULL,bank_ref VARCHAR(64),owner_balance_before NUMERIC(14,2) DEFAULT 0,owner_balance_after NUMERIC(14,2) DEFAULT 0,raw_sms TEXT DEFAULT '',notes TEXT DEFAULT '',actor VARCHAR(80) DEFAULT 'Admin',created_at TIMESTAMPTZ DEFAULT NOW())`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_owner_ledger_ref ON owner_agent_ledger (bank_ref) WHERE bank_ref IS NOT NULL AND bank_ref <> ''`,
-    `ALTER TABLE transactions ADD COLUMN IF NOT EXISTS net_amount NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW(), ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(), ADD COLUMN IF NOT EXISTS bank_txn_id VARCHAR(64), ADD COLUMN IF NOT EXISTS processed_by VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS agent_assigned VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS sender_account VARCHAR(128) DEFAULT '', ADD COLUMN IF NOT EXISTS recipient_name VARCHAR(120) DEFAULT '', ADD COLUMN IF NOT EXISTS remarks TEXT DEFAULT '', ADD COLUMN IF NOT EXISTS target_account_id INTEGER, ADD COLUMN IF NOT EXISTS target_account_name VARCHAR(120) DEFAULT '', ADD COLUMN IF NOT EXISTS target_account_number VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS payout_ref VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS payout_verified BOOLEAN DEFAULT FALSE`,
+    `ALTER TABLE transactions ADD COLUMN IF NOT EXISTS net_amount NUMERIC(14,2) DEFAULT 0, ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW(), ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(), ADD COLUMN IF NOT EXISTS bank_txn_id VARCHAR(64), ADD COLUMN IF NOT EXISTS processed_by VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS agent_assigned VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS sender_account VARCHAR(128) DEFAULT '', ADD COLUMN IF NOT EXISTS recipient_name VARCHAR(120) DEFAULT '', ADD COLUMN IF NOT EXISTS remarks TEXT DEFAULT '', ADD COLUMN IF NOT EXISTS promo_code VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS target_account_id INTEGER, ADD COLUMN IF NOT EXISTS target_account_name VARCHAR(120) DEFAULT '', ADD COLUMN IF NOT EXISTS target_account_number VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS payout_ref VARCHAR(64) DEFAULT '', ADD COLUMN IF NOT EXISTS payout_verified BOOLEAN DEFAULT FALSE`,
     `ALTER TABLE transactions ALTER COLUMN method SET DEFAULT '', ALTER COLUMN method DROP NOT NULL`,
     `ALTER TABLE transactions ALTER COLUMN net_amount SET DEFAULT 0, ALTER COLUMN net_amount DROP NOT NULL`,
     `ALTER TABLE transactions ALTER COLUMN username SET DEFAULT '', ALTER COLUMN username DROP NOT NULL`,
@@ -410,6 +415,7 @@ async function ensureSchema() {
     `UPDATE transactions SET bank_txn_id=NULL WHERE bank_txn_id=''`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_txn_bank_ref ON transactions (bank_txn_id) WHERE bank_txn_id IS NOT NULL AND bank_txn_id <> ''`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_promo_user_code ON promo_redemptions (user_id, code)`,
+    `CREATE INDEX IF NOT EXISTS idx_promo_redemptions_created ON promo_redemptions (created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_bets_user ON universal_bets (user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_bets_created ON universal_bets (created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_bets_status ON universal_bets (status)`,
@@ -1630,8 +1636,14 @@ app.post('/api/cashier/deposit', userAuth, limit('dep', 20, 60e3), h(async (req,
   const agentRaw = String(req.body.agentAssigned || targetAcc?.ownerLabel || AGENTS[0]).trim().slice(0, 64);
   const agent = agentRaw || AGENTS[0];
   const ref = String(req.body.bankRef || '').trim().toUpperCase() || null;
+  let promoCode = normalizePromoCode(req.body.promoCode);
   if (!(amt >= CONFIG.MIN_DEP && amt <= CONFIG.MAX_DEP)) throw new Biz(`Deposit must be between ${CONFIG.MIN_DEP} and ${CONFIG.MAX_DEP} ETB`);
   if (ref && !/^[A-Za-z0-9]{6,30}$/.test(ref)) throw new Biz('Payment reference must be 6-30 letters/numbers');
+  if (promoCode) {
+    const pv = await validatePromoForUser(pool.query.bind(pool), req.tg.id, promoCode);
+    if (!pv.ok) throw new Biz(pv.message, pv.status);
+    promoCode = pv.canonCode;
+  }
   const u = await pool.query('SELECT status FROM users WHERE user_id=$1', [req.tg.id]);
   if (!u.rows.length) throw new Biz('User not found', 404);
   if (['banned', 'suspended'].includes(String(u.rows[0].status).toLowerCase())) throw new Biz('Account is restricted. Contact support.', 403);
@@ -1639,13 +1651,13 @@ app.post('/api/cashier/deposit', userAuth, limit('dep', 20, 60e3), h(async (req,
   if (Number(p.rows[0].n) >= 5) throw new Biz('You have too many pending deposits. Wait for the cashier or cancel one.');
   const id = newId('DEP');
   await pool.query(
-    `INSERT INTO transactions (txn_id,user_id,username,type,method,amount,net_amount,agent_assigned,bank_txn_id,target_account_id,target_account_name,target_account_number,status,remarks)
-     VALUES ($1,$2,$3,'DEPOSIT',$4,$5,$5,$6,$7,$8,$9,$10,'PENDING','Pending cashier verification')`,
-    [id, req.tg.id, req.tg.username || 'player', method, amt, agent, ref, targetAcc?.id || null, targetAcc?.accountName || '', targetAcc?.accountNumber || '']
+    `INSERT INTO transactions (txn_id,user_id,username,type,method,amount,net_amount,agent_assigned,bank_txn_id,target_account_id,target_account_name,target_account_number,promo_code,status,remarks)
+     VALUES ($1,$2,$3,'DEPOSIT',$4,$5,$5,$6,$7,$8,$9,$10,$11,'PENDING','Pending cashier verification')`,
+    [id, req.tg.id, req.tg.username || 'player', method, amt, agent, ref, targetAcc?.id || null, targetAcc?.accountName || '', targetAcc?.accountNumber || '', promoCode]
   ); // reused reference -> 409
   cacheInvalidate('admin:dashboard');
-  notifyAdmins(`NEW DEPOSIT ${id}\n${fmt(amt)} ETB via ${method} (${targetAcc?.accountName || ''} · ${agent})\nPlayer: @${req.tg.username || '-'} (${req.tg.id})${ref ? '\nRef: ' + ref : ''}`);
-  res.json({ success: true, txnId: id, agent, targetAccount: targetAcc });
+  notifyAdmins(`NEW DEPOSIT ${id}\n${fmt(amt)} ETB via ${method} (${targetAcc?.accountName || ''} · ${agent})\nPlayer: @${req.tg.username || '-'} (${req.tg.id})${promoCode ? '\nPromo: ' + promoCode : ''}${ref ? '\nRef: ' + ref : ''}`);
+  res.json({ success: true, txnId: id, agent, targetAccount: targetAcc, promoCode });
 }));
 
 app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(async (req, res) => {
@@ -1690,6 +1702,12 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
   const u = await pool.query('SELECT status FROM users WHERE user_id=$1', [uid]);
   if (!u.rows.length) throw new Biz('User not found', 404);
   if (['banned', 'suspended'].includes(String(u.rows[0].status).toLowerCase())) throw new Biz('Account is restricted. Contact support.', 403);
+  let promoCode = normalizePromoCode(req.body.promoCode);
+  if (promoCode) {
+    const pv = await validatePromoForUser(pool.query.bind(pool), uid, promoCode);
+    if (!pv.ok) throw new Biz(pv.message, pv.status);
+    promoCode = pv.canonCode;
+  }
   const fails = await pool.query(`SELECT COUNT(*) n FROM transactions WHERE user_id=$1 AND type='DEPOSIT' AND status='FAILED' AND created_at > NOW() - INTERVAL '1 hour'`, [uid]);
   if (Number(fails.rows[0].n) >= 8) throw new Biz('Too many failed verifications. Try again in an hour or contact support.', 429);
 
@@ -1700,9 +1718,9 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
   for (let claimTry = 0; claimTry < 2; claimTry++) {
     try {
       await pool.query(
-        `INSERT INTO transactions (txn_id,user_id,username,type,method,amount,net_amount,agent_assigned,bank_txn_id,target_account_id,target_account_name,target_account_number,status,remarks,processed_by)
-         VALUES ($1,$2,$3,'DEPOSIT',$4,$5,$5,$6,$7,$8,$9,$10,'VERIFYING','Checking payment','AUTO')`,
-        [id, uid, req.tg.username || 'player', method, amt, initialAgent, ref, targetAcc?.id || null, targetAcc?.accountName || '', targetAcc?.accountNumber || '']
+        `INSERT INTO transactions (txn_id,user_id,username,type,method,amount,net_amount,agent_assigned,bank_txn_id,target_account_id,target_account_name,target_account_number,promo_code,status,remarks,processed_by)
+         VALUES ($1,$2,$3,'DEPOSIT',$4,$5,$5,$6,$7,$8,$9,$10,$11,'VERIFYING','Checking payment','AUTO')`,
+        [id, uid, req.tg.username || 'player', method, amt, initialAgent, ref, targetAcc?.id || null, targetAcc?.accountName || '', targetAcc?.accountNumber || '', promoCode]
       );
       break;
     } catch (e) {
@@ -1751,8 +1769,8 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
         });
       }
       const up = await pool.query(
-        `UPDATE transactions SET status='VERIFYING',amount=$1,net_amount=$1,method=$2,agent_assigned=$4,remarks='Checking payment',processed_by='AUTO',updated_at=NOW() WHERE txn_id=$3 AND status='PENDING'`,
-        [amt, method, ex.txn_id, initialAgent]
+        `UPDATE transactions SET status='VERIFYING',amount=$1,net_amount=$1,method=$2,agent_assigned=$4,promo_code=COALESCE(NULLIF($5,''),promo_code),remarks='Checking payment',processed_by='AUTO',updated_at=NOW() WHERE txn_id=$3 AND status='PENDING'`,
+        [amt, method, ex.txn_id, initialAgent, promoCode]
       );
       if (!up.rowCount) {
         if (claimTry === 0) continue;
@@ -1829,8 +1847,8 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
       }
       throw e;
     }
-    notifyAdmins(`VERIFIED DEPOSIT NEEDS APPROVAL ${id}\n${fmt(amt)} ETB via ${method} (${verifiedAgent}), ref ${finalBankRef}\nPlayer: @${req.tg.username || '-'} (${uid})`);
-    return res.json({ success: true, pending: true, txnId: id, refNo: finalBankRef, agent: verifiedAgent, message: 'Payment verified. Large deposits are approved by the cashier shortly.' });
+    notifyAdmins(`VERIFIED DEPOSIT NEEDS APPROVAL ${id}\n${fmt(amt)} ETB via ${method} (${verifiedAgent}), ref ${finalBankRef}${promoCode ? '\nPromo: ' + promoCode : ''}\nPlayer: @${req.tg.username || '-'} (${uid})`);
+    return res.json({ success: true, pending: true, txnId: id, refNo: finalBankRef, agent: verifiedAgent, promoCode, message: 'Payment verified. Large deposits are approved by the cashier shortly.' });
   }
 
   let out;
@@ -1843,7 +1861,8 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
         const dup = await c.query(`SELECT txn_id FROM transactions WHERE bank_txn_id=$1 AND txn_id<>$2 AND status IN ('APPROVED','PENDING','VERIFYING')`, [finalBankRef, id]);
         if (dup.rows.length) throw new Biz('This payment reference was already used.', 409, { status: 'AlreadyUsed', retryable: false });
       }
-      const dep = await applyDepositCredit(c, uid, amt, id, 'DEPOSIT_AUTO', 'AUTO');
+      const effectivePromo = normalizePromoCode(promoCode || t.promo_code);
+      const dep = await applyDepositCredit(c, uid, amt, id, 'DEPOSIT_AUTO', 'AUTO', { promoCode: effectivePromo });
       await c.query(`UPDATE transactions SET status='APPROVED',agent_assigned=$2,bank_txn_id=$3,remarks='Auto-verified by gateway',processed_by='AUTO',updated_at=NOW() WHERE txn_id=$1`, [id, verifiedAgent, finalBankRef]);
       return dep;
     });
@@ -1856,6 +1875,15 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
   }
   if (out.bonusAmt > 0) vaultAdd({ bonus: out.bonusAmt });
   cacheInvalidate('admin:dashboard');
+  let msg = `Deposit of ${fmt(amt)} ETB verified and added to your balance.`;
+  if (out.promoBonus > 0 && out.fdbBonus > 0) {
+    msg = `Deposit of ${fmt(amt)} ETB verified + ${fmt(out.bonusAmt)} ETB (${out.promoCode} + ${out.pct}% 1st Deposit, ${CONFIG.WAGER_REQ_MULT}x wager) credited!`;
+  } else if (out.promoBonus > 0) {
+    const pLbl = out.promoType === 'DEPOSIT_PCT' ? `${out.promoCode} +${out.promoPercent}% Promo Bonus` : `${out.promoCode} Promo Bonus`;
+    msg = `Deposit of ${fmt(amt)} ETB verified + ${fmt(out.promoBonus)} ETB (${pLbl}, ${CONFIG.WAGER_REQ_MULT}x wager) credited!`;
+  } else if (out.bonusAmt > 0) {
+    msg = `Deposit of ${fmt(amt)} ETB verified + ${fmt(out.bonusAmt)} ETB (${out.pct}% First Deposit Bonus, ${CONFIG.WAGER_REQ_MULT}x wager) credited!`;
+  }
   res.json({
     success: true,
     txnId: id,
@@ -1864,10 +1892,13 @@ app.post('/api/cashier/verify-deposit', userAuth, limit('verify', 30, 600e3), h(
     agent: verifiedAgent,
     bonusAwarded: out.bonusAmt,
     bonusWagerReq: out.bonusWr,
+    promoApplied: out.promoApplied,
+    promoCode: out.promoCode,
+    promoBonus: out.promoBonus,
+    promoPercent: out.promoPercent,
+    fdbBonus: out.fdbBonus,
     newBalance: out.after,
-    message: out.bonusAmt > 0
-      ? `Deposit of ${fmt(amt)} ETB verified + ${fmt(out.bonusAmt)} ETB (${out.pct}% First Deposit Bonus, ${CONFIG.WAGER_REQ_MULT}x wager) credited!`
-      : `Deposit of ${fmt(amt)} ETB verified and added to your balance.`
+    message: msg
   });
 }));
 
@@ -2016,34 +2047,102 @@ app.post('/api/cashier/withdraw', userAuth, limit('wd', 10, 60e3), h(async (req,
   });
 }));
 
+async function validatePromoForUser(qFn, uid, rawCode, { lock = false } = {}) {
+  const code = normalizePromoCode(rawCode);
+  if (!code) return { ok: false, status: 400, message: 'Enter a promo code' };
+  const p = (await qFn(`SELECT * FROM promo_codes WHERE UPPER(TRIM(code))=$1${lock ? ' FOR UPDATE' : ''}`, [code])).rows[0];
+  if (!p) return { ok: false, status: 404, message: 'Invalid promo code' };
+  const active = ['true', 't', '1', 'yes'].includes(String(p.is_active ?? 'false').trim().toLowerCase());
+  if (!active) return { ok: false, status: 404, message: 'Invalid or expired promo code' };
+  const canonCode = normalizePromoCode(p.code || code);
+  const timesUsed = Number(p.times_used || 0);
+  const maxUses = Number(p.max_uses || 0);
+  if (maxUses <= 0 || timesUsed >= maxUses) return { ok: false, status: 400, message: 'Promo code limit reached' };
+  const used = await qFn('SELECT 1 FROM promo_redemptions WHERE user_id=$1 AND UPPER(TRIM(code))=$2', [uid, canonCode]);
+  if (used.rows.length) return { ok: false, status: 400, message: 'You already claimed this promo code' };
+
+  const rawType = String(p.bonus_type || '').trim().toUpperCase();
+  const rawPct = num(p.bonus_percent);
+  const isPct = rawType === 'DEPOSIT_PCT' || (rawType !== 'FIXED' && rawPct > 0);
+  const bonusType = isPct ? 'DEPOSIT_PCT' : 'FIXED';
+  const bonusPercent = isPct ? Math.max(1, Math.min(200, rawPct > 0 ? rawPct : DEFAULT_PROMO_DEPOSIT_PCT)) : 0;
+  const bonusAmount = isPct ? 0 : r2(p.bonus_amount);
+  return { ok: true, row: p, canonCode, bonusType, bonusPercent, bonusAmount };
+}
+
+app.post('/api/promo/check', userAuth, limit('promochk', 30, 60e3), h(async (req, res) => {
+  const amt = r2(req.body?.amount || 0);
+  const v = await validatePromoForUser(pool.query.bind(pool), req.tg.id, req.body?.code);
+  if (!v.ok) throw new Biz(v.message, v.status);
+  const uRes = await pool.query('SELECT first_deposit_completed FROM users WHERE user_id=$1', [req.tg.id]);
+  const isFirstDeposit = uRes.rows[0]?.first_deposit_completed !== 'YES';
+  const preview = computeDepositPromoBonus({
+    amount: amt > 0 ? amt : 0,
+    promoRow: v.row,
+    isFirstDeposit,
+    firstDepMin: CONFIG.FIRST_DEP_BONUS_MIN,
+    firstDepPct: CONFIG.FIRST_DEP_BONUS_PCT,
+    wagerMult: CONFIG.WAGER_REQ_MULT
+  });
+  res.json({
+    success: true,
+    valid: true,
+    code: v.canonCode,
+    bonusType: v.bonusType,
+    bonusPercent: v.bonusPercent,
+    bonusAmount: v.bonusAmount,
+    previewBonus: amt > 0 ? preview.promoBonus : 0,
+    totalDepositBonus: amt > 0 ? preview.totalBonus : 0,
+    wagerMult: CONFIG.WAGER_REQ_MULT,
+    message: v.bonusType === 'DEPOSIT_PCT'
+      ? `Promo ${v.canonCode} active! +${v.bonusPercent}% deposit bonus (${CONFIG.WAGER_REQ_MULT}x wager)`
+      : `Promo ${v.canonCode} active! +${fmt(v.bonusAmount)} ETB bonus (${CONFIG.WAGER_REQ_MULT}x wager)`
+  });
+}));
+
 app.post('/api/promo/redeem', userAuth, limit('promo', 10, 60e3), h(async (req, res) => {
-  const code = String(req.body?.code || '').trim().toUpperCase().slice(0, 40);
+  const code = normalizePromoCode(req.body?.code);
   if (!code) throw new Biz('Enter a promo code');
   const out = await tx(async c => {
     const u = await lockUser(c, req.tg.id);
-    const p = (await c.query(`SELECT * FROM promo_codes WHERE UPPER(TRIM(code))=$1 FOR UPDATE`, [code])).rows[0];
-    if (!p) throw new Biz('Invalid promo code', 404);
-    const active = ['true', 't', '1', 'yes'].includes(String(p.is_active ?? 'false').trim().toLowerCase());
-    if (!active) throw new Biz('Invalid or expired promo code', 404);
-    const canonCode = String(p.code || code).trim().toUpperCase();
-    const timesUsed = Number(p.times_used || 0);
-    const maxUses = Number(p.max_uses || 0);
-    if (maxUses <= 0 || timesUsed >= maxUses) throw new Biz('Promo code limit reached');
-    if ((await c.query('SELECT 1 FROM promo_redemptions WHERE user_id=$1 AND UPPER(TRIM(code))=$2', [req.tg.id, canonCode])).rows.length) {
-      throw new Biz('You already claimed this promo code');
+    const v = await validatePromoForUser(c.query.bind(c), req.tg.id, code, { lock: true });
+    if (!v.ok) throw new Biz(v.message, v.status);
+    if (v.bonusType === 'DEPOSIT_PCT') {
+      return {
+        requiresDeposit: true,
+        bonusType: 'DEPOSIT_PCT',
+        bonusPercent: v.bonusPercent,
+        code: v.canonCode,
+        bonus: 0,
+        wr: 0,
+        after: num(u.balance)
+      };
     }
-    const bonus = r2(p.bonus_amount);
+    const bonus = v.bonusAmount;
     if (!(bonus > 0)) throw new Biz('Promo code has invalid bonus amount');
     const wr = r2(bonus * CONFIG.WAGER_REQ_MULT), before = num(u.balance), after = r2(before + bonus);
     await c.query(
       'UPDATE users SET balance=$1,bonus_balance=COALESCE(bonus_balance,0)+$2,wager_requirement_left=COALESCE(wager_requirement_left,0)+$3 WHERE user_id=$4',
       [after, bonus, wr, req.tg.id]
     );
-    await c.query('INSERT INTO promo_redemptions (user_id,code,amount_awarded) VALUES ($1,$2,$3)', [req.tg.id, canonCode, bonus]);
-    await c.query('UPDATE promo_codes SET times_used=COALESCE(times_used,0)+1 WHERE code=$1', [p.code]);
-    await audit(c, req.tg.id, 'PROMO_CLAIM', bonus, before, after, canonCode);
-    return { bonus, wr, after, code: canonCode };
+    await c.query(
+      `INSERT INTO promo_redemptions (user_id,code,amount_awarded,source,deposit_amount,txn_id) VALUES ($1,$2,$3,'REDEEM',0,'')`,
+      [req.tg.id, v.canonCode, bonus]
+    );
+    await c.query('UPDATE promo_codes SET times_used=COALESCE(times_used,0)+1 WHERE code=$1', [v.row.code]);
+    await audit(c, req.tg.id, 'PROMO_CLAIM', bonus, before, after, v.canonCode);
+    return { requiresDeposit: false, bonus, wr, after, code: v.canonCode };
   });
+  if (out.requiresDeposit) {
+    return res.json({
+      success: true,
+      requiresDeposit: true,
+      bonusType: 'DEPOSIT_PCT',
+      bonusPercent: out.bonusPercent,
+      code: out.code,
+      message: `Promo ${out.code} gives +${out.bonusPercent}% on your deposit! Enter it on the Deposit screen to claim.`
+    });
+  }
   vaultAdd({ bonus: out.bonus });
   cacheInvalidate('admin:dashboard');
   cacheInvalidate(`userhist:${req.tg.id}:`);
@@ -2051,38 +2150,80 @@ app.post('/api/promo/redeem', userAuth, limit('promo', 10, 60e3), h(async (req, 
 }));
 
 // ---------------------------------------------------------------- 4. admin
-async function applyDepositCredit(c, uid, amt, refId, auditAction, actor) {
+async function applyDepositCredit(c, uid, amt, refId, auditAction, actor, opts = {}) {
   const usr = (await c.query('SELECT * FROM users WHERE user_id=$1 FOR UPDATE', [uid])).rows[0];
   if (!usr) throw new Biz('User not found', 404);
   const before = num(usr.balance);
   const first = usr.first_deposit_completed !== 'YES';
-  const fdb = computeFirstDepositBonus({
+
+  const reqPromoCode = normalizePromoCode(opts?.promoCode);
+  let promoCheck = null;
+  if (reqPromoCode) {
+    const pv = await validatePromoForUser(c.query.bind(c), uid, reqPromoCode, { lock: true });
+    if (pv.ok) promoCheck = pv;
+  }
+
+  const depOut = computeDepositPromoBonus({
     amount: amt,
+    promoRow: promoCheck ? promoCheck.row : null,
     isFirstDeposit: first,
-    minAmount: CONFIG.FIRST_DEP_BONUS_MIN,
-    percent: CONFIG.FIRST_DEP_BONUS_PCT,
+    firstDepMin: CONFIG.FIRST_DEP_BONUS_MIN,
+    firstDepPct: CONFIG.FIRST_DEP_BONUS_PCT,
     wagerMult: CONFIG.WAGER_REQ_MULT
   });
+
   const afterDep = r2(before + amt);
-  const after = r2(afterDep + fdb.bonusAmount);
+  const afterFdb = r2(afterDep + depOut.fdbBonus);
+  const after = r2(afterDep + depOut.totalBonus);
   await c.query(
     `UPDATE users SET balance=$1,total_deposited=total_deposited+$2,first_deposit_completed='YES',bonus_balance=bonus_balance+$3,wager_requirement_left=wager_requirement_left+$4,deposit_odds_left=$5 WHERE user_id=$6`,
-    [after, amt, fdb.bonusAmount, fdb.wagerAdded, CONFIG.DEPOSIT_ODD_REQ, uid]
+    [after, amt, depOut.totalBonus, depOut.totalWagerAdded, CONFIG.DEPOSIT_ODD_REQ, uid]
   );
   await audit(c, uid, auditAction, amt, before, afterDep, refId);
-  if (fdb.bonusAmount > 0) {
+  if (depOut.fdbBonus > 0) {
     const bId = newId('FDB');
     await c.query(
       `INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','FirstDepositBonus',$3,$3,'APPROVED',$4,$5)`,
-      [bId, uid, fdb.bonusAmount, `First Deposit ${fdb.percent}% Bonus (${CONFIG.WAGER_REQ_MULT}x wager)`, actor]
+      [bId, uid, depOut.fdbBonus, `First Deposit ${depOut.fdbPercent}% Bonus (${CONFIG.WAGER_REQ_MULT}x wager)`, actor]
     );
-    await audit(c, uid, 'FIRST_DEPOSIT_BONUS', fdb.bonusAmount, afterDep, after, bId);
+    await audit(c, uid, 'FIRST_DEPOSIT_BONUS', depOut.fdbBonus, afterDep, afterFdb, bId);
+  }
+  if (depOut.promoBonus > 0 && promoCheck) {
+    const pId = newId('PROMO');
+    const pNote = depOut.promoType === 'DEPOSIT_PCT'
+      ? `Promo ${depOut.promoCode} +${depOut.promoPercent}% Deposit Bonus (${CONFIG.WAGER_REQ_MULT}x wager)`
+      : `Promo ${depOut.promoCode} Deposit Bonus (${CONFIG.WAGER_REQ_MULT}x wager)`;
+    await c.query(
+      `INSERT INTO transactions (txn_id,user_id,type,method,amount,net_amount,status,remarks,processed_by) VALUES ($1,$2,'BONUS','PromoDepositBonus',$3,$3,'APPROVED',$4,$5)`,
+      [pId, uid, depOut.promoBonus, pNote, actor]
+    );
+    await audit(c, uid, 'PROMO_DEPOSIT_BONUS', depOut.promoBonus, afterFdb, after, pId);
+  }
+  if (depOut.promoApplied && promoCheck) {
+    await c.query(
+      `INSERT INTO promo_redemptions (user_id,code,amount_awarded,source,deposit_amount,txn_id) VALUES ($1,$2,$3,'DEPOSIT',$4,$5)`,
+      [uid, depOut.promoCode, depOut.promoBonus, amt, refId]
+    );
+    await c.query('UPDATE promo_codes SET times_used=COALESCE(times_used,0)+1 WHERE code=$1', [promoCheck.row.code]);
   }
   if (first && amt >= CONFIG.MIN_FIRST_DEP) await creditReferral(c, uid);
   if (auditAction === 'DEPOSIT_AUTO' || auditAction === 'DEPOSIT_APPROVE') {
     await recordDepositEngagement(c, uid, amt, usr.telegram_username);
   }
-  return { before, after, first, bonusAmt: fdb.bonusAmount, bonusWr: fdb.wagerAdded, pct: fdb.percent };
+  return {
+    before,
+    after,
+    first,
+    bonusAmt: depOut.totalBonus,
+    bonusWr: depOut.totalWagerAdded,
+    pct: depOut.fdbPercent,
+    fdbBonus: depOut.fdbBonus,
+    promoApplied: depOut.promoApplied,
+    promoCode: depOut.promoCode,
+    promoType: depOut.promoType,
+    promoPercent: depOut.promoPercent,
+    promoBonus: depOut.promoBonus
+  };
 }
 
 async function creditReferral(c, uid) {
@@ -2137,6 +2278,37 @@ async function attachPlayerNames(rows) {
   });
 }
 
+async function loadRecentPromoClaims(qFn) {
+  const r = await qFn(
+    `SELECT pr.id,pr.user_id,pr.code,pr.amount_awarded,COALESCE(pr.source,'REDEEM') AS source,
+            COALESCE(pr.deposit_amount,0) AS deposit_amount,COALESCE(pr.txn_id,'') AS txn_id,pr.created_at,
+            u.telegram_username,u.full_name,COALESCE(pc.bonus_type,'FIXED') AS bonus_type,COALESCE(pc.bonus_percent,0) AS bonus_percent
+     FROM promo_redemptions pr
+     LEFT JOIN users u ON u.user_id=pr.user_id
+     LEFT JOIN promo_codes pc ON UPPER(TRIM(pc.code))=UPPER(TRIM(pr.code))
+     WHERE pr.created_at >= NOW() - INTERVAL '10 minutes'
+     ORDER BY pr.created_at DESC
+     LIMIT 150`
+  ).catch(() => ({ rows: [] }));
+  const filtered = filterRecentPromoClaims(r.rows || [], Date.now(), PROMO_CLAIM_WINDOW_MS);
+  return filtered.map(c => ({
+    id: c.id || 0,
+    userId: String(c.user_id || ''),
+    username: String(c.telegram_username || ''),
+    playerName: String(c.full_name || c.telegram_username || c.user_id || 'Player'),
+    code: normalizePromoCode(c.code),
+    amountAwarded: r2(c.amount_awarded),
+    source: String(c.source || 'REDEEM'),
+    depositAmount: r2(c.deposit_amount || 0),
+    txnId: String(c.txn_id || ''),
+    bonusType: String(c.bonus_type || 'FIXED').toUpperCase(),
+    bonusPercent: num(c.bonus_percent || 0),
+    claimedAt: c.created_at,
+    expiresAt: c.expiresAt,
+    remainingSec: Number(c.remainingSec || 0)
+  }));
+}
+
 const dashboard = h(async (req, res) => {
   const rangeInfo = parseAdminRange(req.query.range || 'all', 'all');
   const payload = await cache.getOrLoad(`admin:dashboard:${rangeInfo.key}`, 3000, async () => {
@@ -2145,7 +2317,7 @@ const dashboard = h(async (req, res) => {
     const include12hReports = !rangeInfo.ms || rangeInfo.ms > 12 * 3600 * 1000;
 
     const [
-      vault, cnt, pd, pw, rec, deps, rejDeps, wds, bets, spBets, promos, users,
+      vault, cnt, pd, pw, rec, deps, rejDeps, wds, bets, spBets, promos, recentPromoClaims, users,
       ggr, gs, gs12, spStats, retentionStats, reports12h, bonusM,
       userBetAgg, userTxAgg, rangeNewUsersRes
     ] = await Promise.all([
@@ -2160,6 +2332,7 @@ const dashboard = h(async (req, res) => {
       q(`SELECT * FROM universal_bets WHERE status<>'IN_FLIGHT' AND created_at>=$1 ORDER BY created_at DESC LIMIT 200`, [cutoffDate]),
       q(`SELECT * FROM sports_bets WHERE created_at>=$1 ORDER BY created_at DESC LIMIT 80`, [cutoffDate]).catch(() => ({ rows: [] })),
       q('SELECT * FROM promo_codes ORDER BY code'),
+      loadRecentPromoClaims(q),
       q(`SELECT u.*,(SELECT COUNT(*) FROM universal_bets b WHERE b.user_id=u.user_id) AS bet_count FROM users u ORDER BY u.balance DESC LIMIT 250`),
       q(`SELECT COALESCE(SUM(house_profit) FILTER (WHERE created_at>=date_trunc('day',NOW())),0) d,
                 COALESCE(SUM(house_profit) FILTER (WHERE created_at>=date_trunc('month',NOW())),0) m FROM universal_bets WHERE status IN ('WON','LOST')`),
@@ -2327,7 +2500,28 @@ const dashboard = h(async (req, res) => {
       pendingDeposits: pd.rows, pendingWithdrawals: pwNamed, completedHistory: rec.rows.filter(t => t.status !== 'PENDING'), recentTransactions: rec.rows,
       usersList, users: usersList, dep: deps.rows.map(fmtTx), rejectedDeposits: rejDeps.rows.map(fmtTx), wd: wdsNamed.map(fmtTx),
       bets: mergedBets,
-      promos: promos.rows.map(p => ({ c: p.code, code: p.code, d: `+${p.bonus_amount} ETB (${p.times_used}/${p.max_uses})`, on: p.is_active ? 1 : 0 })),
+      promos: promos.rows.map(p => {
+        const rawType = String(p.bonus_type || '').trim().toUpperCase();
+        const rawPct = num(p.bonus_percent);
+        const isPct = rawType === 'DEPOSIT_PCT' || (rawType !== 'FIXED' && rawPct > 0);
+        const bonusType = isPct ? 'DEPOSIT_PCT' : 'FIXED';
+        const bonusPercent = isPct ? Math.max(1, Math.min(200, rawPct > 0 ? rawPct : DEFAULT_PROMO_DEPOSIT_PCT)) : 0;
+        const label = isPct
+          ? `+${bonusPercent}% Deposit Bonus (${p.times_used}/${p.max_uses})`
+          : `+${p.bonus_amount} ETB (${p.times_used}/${p.max_uses})`;
+        return {
+          c: p.code,
+          code: p.code,
+          d: label,
+          bonusType,
+          bonusPercent,
+          bonusAmount: num(p.bonus_amount),
+          timesUsed: Number(p.times_used || 0),
+          maxUses: Number(p.max_uses || 0),
+          on: p.is_active ? 1 : 0
+        };
+      }),
+      recentPromoClaims,
       gameStats,
       kenoStats: kenoLimiter.getSnapshot(),
       retentionStats,
@@ -2397,6 +2591,10 @@ const userRow = u => {
 };
 app.get('/api/admin/master-dashboard', admin, dashboard);
 app.get('/api/admin/analytics', admin, dashboard);
+app.get('/api/admin/promo-claims', admin, h(async (_req, res) => {
+  const claims = await loadRecentPromoClaims((s, p) => pool.query(s, p));
+  res.json({ success: true, windowMinutes: 10, claims });
+}));
 
 // ---- Role login & Withdrawal Agent Portal (Withdrawals-only permissions) ----
 app.get('/api/agent/pin-status', limit('agentstat', 120, 60e3), (_req, res) => {
@@ -3135,18 +3333,33 @@ app.post('/api/admin/approve-deposit', admin, h(async (req, res) => {
     const t = (await c.query(`SELECT * FROM transactions WHERE txn_id=$1 AND type='DEPOSIT' AND status='PENDING' FOR UPDATE`, [txnId])).rows[0];
     if (!t) throw new Biz('Deposit already processed or not found');
     const amt = num(t.amount);
-    const dep = await applyDepositCredit(c, t.user_id, amt, txnId, 'DEPOSIT_APPROVE', req.actor);
+    const dep = await applyDepositCredit(c, t.user_id, amt, txnId, 'DEPOSIT_APPROVE', req.actor, { promoCode: t.promo_code });
     await payAgent(c, t.agent_assigned || req.actor, amt);
     await c.query(`UPDATE transactions SET status='APPROVED',remarks=$1,processed_by=$2,bank_txn_id=COALESCE($4,bank_txn_id),updated_at=NOW() WHERE txn_id=$3`, [`Approved by ${req.actor}`, req.actor, txnId, bankRef]);
     return { amt, uid: t.user_id, ...dep };
   });
   if (out.bonusAmt > 0) vaultAdd({ bonus: out.bonusAmt });
   cacheInvalidate('admin:dashboard');
-  alog(req, 'approve-deposit', `${txnId} ${out.amt}${out.bonusAmt > 0 ? ' +fdb ' + out.bonusAmt : ''} -> ${out.uid}`);
-  notify(out.uid, out.bonusAmt > 0
-    ? `Your deposit of ${fmt(out.amt)} ETB was approved + ${fmt(out.bonusAmt)} ETB (${out.pct}% First Deposit Bonus, ${CONFIG.WAGER_REQ_MULT}x wager) added!`
-    : `Your deposit of ${fmt(out.amt)} ETB was approved.`);
-  res.json({ success: true, bonusAwarded: out.bonusAmt, message: `Deposit ${txnId} approved (+${out.amt} ETB${out.bonusAmt > 0 ? ` + ${out.bonusAmt} ETB 20% bonus` : ''} to ${out.uid})` });
+  alog(req, 'approve-deposit', `${txnId} ${out.amt}${out.promoBonus > 0 ? ' +promo(' + out.promoCode + ') ' + out.promoBonus : ''}${out.fdbBonus > 0 ? ' +fdb ' + out.fdbBonus : ''} -> ${out.uid}`);
+  let userNote = `Your deposit of ${fmt(out.amt)} ETB was approved.`;
+  if (out.promoBonus > 0 && out.fdbBonus > 0) {
+    userNote = `Your deposit of ${fmt(out.amt)} ETB was approved + ${fmt(out.bonusAmt)} ETB (${out.promoCode} + ${out.pct}% 1st Deposit, ${CONFIG.WAGER_REQ_MULT}x wager) added!`;
+  } else if (out.promoBonus > 0) {
+    const pLbl = out.promoType === 'DEPOSIT_PCT' ? `${out.promoCode} +${out.promoPercent}% Promo Bonus` : `${out.promoCode} Promo Bonus`;
+    userNote = `Your deposit of ${fmt(out.amt)} ETB was approved + ${fmt(out.promoBonus)} ETB (${pLbl}, ${CONFIG.WAGER_REQ_MULT}x wager) added!`;
+  } else if (out.bonusAmt > 0) {
+    userNote = `Your deposit of ${fmt(out.amt)} ETB was approved + ${fmt(out.bonusAmt)} ETB (${out.pct}% First Deposit Bonus, ${CONFIG.WAGER_REQ_MULT}x wager) added!`;
+  }
+  notify(out.uid, userNote);
+  res.json({
+    success: true,
+    bonusAwarded: out.bonusAmt,
+    promoApplied: out.promoApplied,
+    promoCode: out.promoCode,
+    promoBonus: out.promoBonus,
+    promoPercent: out.promoPercent,
+    message: `Deposit ${txnId} approved (+${out.amt} ETB${out.bonusAmt > 0 ? ` + ${out.bonusAmt} ETB bonus` : ''} to ${out.uid})`
+  });
 }));
 app.post('/api/admin/reject-deposit', admin, h(async (req, res) => {
   const reason = String(req.body.reason || 'Payment verification failed').slice(0, 200);
@@ -3404,19 +3617,44 @@ if (RAIN.auto) {
 }
 
 app.post('/api/admin/create-promo', admin, h(async (req, res) => {
-  const code = String(req.body?.code || '').trim().toUpperCase().slice(0, 40);
-  const amt = r2(req.body?.bonusAmount);
+  const code = normalizePromoCode(req.body?.code);
+  const rawType = String(req.body?.bonusType || '').trim().toUpperCase();
+  const hasPctOnly = req.body?.bonusPercent != null && (req.body?.bonusAmount == null || Number(req.body?.bonusAmount) === 0);
+  const bonusType = (rawType === 'DEPOSIT_PCT' || (rawType !== 'FIXED' && hasPctOnly)) ? 'DEPOSIT_PCT' : 'FIXED';
   const max = parseInt(req.body?.maxUses || 100, 10);
-  if (!code || !(amt > 0 && amt <= 10000) || !(max > 0)) throw new Biz('Valid code, bonus amount and max uses required');
+  let amt = 0;
+  let bonusPercent = 0;
+  if (bonusType === 'DEPOSIT_PCT') {
+    bonusPercent = r2(req.body?.bonusPercent ?? DEFAULT_PROMO_DEPOSIT_PCT);
+    if (!code || !(bonusPercent >= 1 && bonusPercent <= 200) || !(max > 0)) {
+      throw new Biz('Valid code, deposit bonus % (1-200) and max uses required');
+    }
+  } else {
+    amt = r2(req.body?.bonusAmount);
+    if (!code || !(amt > 0 && amt <= 10000) || !(max > 0)) {
+      throw new Biz('Valid code, bonus amount and max uses required');
+    }
+  }
   await pool.query(
-    `INSERT INTO promo_codes (code,bonus_amount,max_uses,times_used,is_active)
-     VALUES ($1,$2,$3,0,TRUE)
-     ON CONFLICT (code) DO UPDATE SET bonus_amount=EXCLUDED.bonus_amount,max_uses=EXCLUDED.max_uses,is_active=TRUE`,
-    [code, amt, max]
+    `INSERT INTO promo_codes (code,bonus_amount,bonus_type,bonus_percent,max_uses,times_used,is_active)
+     VALUES ($1,$2,$3,$4,$5,0,TRUE)
+     ON CONFLICT (code) DO UPDATE SET bonus_amount=EXCLUDED.bonus_amount,bonus_type=EXCLUDED.bonus_type,bonus_percent=EXCLUDED.bonus_percent,max_uses=EXCLUDED.max_uses,is_active=TRUE`,
+    [code, amt, bonusType, bonusPercent, max]
   );
   cacheInvalidate('admin:dashboard');
-  alog(req, 'create-promo', `${code} +${amt} x${max}`);
-  res.json({ success: true, code, message: `Promo ${code} saved (+${amt} ETB, max ${max})` });
+  const desc = bonusType === 'DEPOSIT_PCT' ? `+${bonusPercent}% deposit x${max}` : `+${amt} x${max}`;
+  alog(req, 'create-promo', `${code} ${desc}`);
+  res.json({
+    success: true,
+    code,
+    bonusType,
+    bonusPercent,
+    bonusAmount: amt,
+    maxUses: max,
+    message: bonusType === 'DEPOSIT_PCT'
+      ? `Deposit Promo ${code} saved (+${bonusPercent}% Deposit Bonus, max ${max})`
+      : `Promo ${code} saved (+${amt} ETB, max ${max})`
+  });
 }));
 app.post('/api/admin/toggle-promo', admin, h(async (req, res) => {
   const code = String(req.body?.code || '').trim().toUpperCase().slice(0, 40);
